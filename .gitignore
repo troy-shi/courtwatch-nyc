@@ -1,0 +1,34 @@
+# Java and build output
+*.class
+*.jar
+target/
+build/
+.gradle/
+
+# IDEs
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Runtime data
+uploads/
+evidence/
+logs/
+*.log
+*.db
+
+# System and editor files
+.DS_Store
+~$*
+.~*
