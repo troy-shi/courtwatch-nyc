@@ -4,7 +4,7 @@ Tennis court schedule synchronization and attendance reporting for Fort Greene P
 
 ## Status
 
-Proposal stage. The application code has not been written yet, so there is nothing to run or deploy. The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V9.docx).
+Proposal stage. The application code has not been written yet, so there is nothing to run or deploy. The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V10.docx).
 
 ## Planned stack
 
