@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: CourtWatch NYC
+  datasource:
+    url: ${COURTWATCH_DB_URL:jdbc:postgresql://localhost:5432/courtwatch}
+    username: ${COURTWATCH_DB_USER:courtwatch}
+    password: ${COURTWATCH_DB_PASSWORD:change-me}
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: strict
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+courtwatch:
+  password-pepper: ${COURTWATCH_PASSWORD_PEPPER:development-only-change-me}
+  upload-dir: ${COURTWATCH_UPLOAD_DIR:./uploads}
+  venue:
+    name: Fort Greene Park
+    latitude: 40.6916
+    longitude: -73.9757
+    radius-meters: 250
+  evidence-executor:
+    workers: 2
+    queue-capacity: 32
+  bootstrap-admin:
+    email: ${COURTWATCH_ADMIN_EMAIL:}
+    password: ${COURTWATCH_ADMIN_PASSWORD:}
+    name: ${COURTWATCH_ADMIN_NAME:Demo Administrator}
+    permit-number: ${COURTWATCH_ADMIN_PERMIT:ADMIN-DEMO-001}
