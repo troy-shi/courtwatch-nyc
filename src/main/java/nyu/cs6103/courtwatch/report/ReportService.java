@@ -1,0 +1,162 @@
+package nyu.cs6103.courtwatch.report;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+
+import nyu.cs6103.courtwatch.account.Account;
+import nyu.cs6103.courtwatch.account.AccountRepository;
+import nyu.cs6103.courtwatch.audit.AuditRepository;
+import nyu.cs6103.courtwatch.evidence.EvidenceRepository;
+import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
+import nyu.cs6103.courtwatch.job.BackgroundJob;
+import nyu.cs6103.courtwatch.job.EvidenceExecutor;
+import nyu.cs6103.courtwatch.job.JobDispatcher;
+import nyu.cs6103.courtwatch.job.JobRepository;
+import nyu.cs6103.courtwatch.schedule.Schedule;
+import nyu.cs6103.courtwatch.schedule.ScheduleService;
+import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.sse.ScheduleEvents;
+import nyu.cs6103.courtwatch.web.ApiException;
+import nyu.cs6103.courtwatch.web.RetryLaterException;
+
+/**
+ * Accepts a player's report of their own sheet entry. Every accepted report is stored; it never
+ * touches the confirmed schedule directly. Confirmation happens later in a background job.
+ */
+@Service
+public class ReportService {
+
+    public record SubmitCommand(int court, LocalTime startTime, Report.PlayType playType, Double latitude,
+            Double longitude, List<Report.Participant> participants) {
+    }
+
+    public record SubmitResult(long reportId, Report.Status status, String reason) {
+    }
+
+    private final ScheduleService schedules;
+    private final ReportRepository reports;
+    private final EvidenceStorage storage;
+    private final EvidenceRepository evidence;
+    private final JobRepository jobs;
+    private final EvidenceExecutor executor;
+    private final JobDispatcher dispatcher;
+    private final AuditRepository audit;
+    private final ScheduleEvents events;
+    private final Venue venue;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+    public ReportService(ScheduleService schedules, ReportRepository reports, EvidenceStorage storage,
+            EvidenceRepository evidence, JobRepository jobs, EvidenceExecutor executor, JobDispatcher dispatcher,
+            AuditRepository audit, ScheduleEvents events, Venue venue, PlatformTransactionManager transactionManager,
+            Clock clock) {
+        this.schedules = schedules;
+        this.reports = reports;
+        this.storage = storage;
+        this.evidence = evidence;
+        this.jobs = jobs;
+        this.executor = executor;
+        this.dispatcher = dispatcher;
+        this.audit = audit;
+        this.events = events;
+        this.venue = venue;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.clock = clock;
+    }
+
+    public SubmitResult submit(Account reporter, SubmitCommand command, MultipartFile photo) {
+        // Server receipt time is the official report time; nothing time-related comes from the browser.
+        OffsetDateTime receivedAt = OffsetDateTime.now(clock);
+        LocalDate today = receivedAt.toLocalDate();
+        Schedule schedule = schedules.requirePublished(today);
+        List<Report.Participant> participants = validate(reporter, command, receivedAt.toLocalTime());
+
+        if (!executor.hasCapacity()) {
+            throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
+        }
+
+        EvidenceStorage.StagedEvidence staged = storage.stage(photo);
+        try {
+            return transactions.execute(status -> {
+                storage.deleteOnRollback(staged);
+                double distance = venue.distanceMeters(command.latitude(), command.longitude());
+                boolean inside = distance <= venue.radiusMeters();
+                Report.Status initial = inside ? Report.Status.PENDING_PROCESSING : Report.Status.REJECTED;
+                String reason = inside ? null : "The submitted location is outside the venue area.";
+
+                long reportId = reports.insert(new ReportRepository.NewReport(schedule.id(), reporter.id(),
+                        command.court(), command.startTime(), command.playType(), command.latitude(),
+                        command.longitude(), inside, Math.round(distance * 10) / 10.0, initial, reason,
+                        Report.Source.PLAYER, receivedAt));
+                for (Report.Participant participant : participants) {
+                    reports.insertParticipant(reportId, participant);
+                }
+                evidence.insert(reportId, staged, receivedAt);
+                if (inside) {
+                    jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId,
+                            receivedAt);
+                    dispatcher.wakeAfterCommit();
+                }
+                audit.record(reporter.id(), "REPORT_SUBMITTED", "REPORT", reportId, initial.name(), receivedAt);
+                events.publishAfterCommit(today, "report");
+                return new SubmitResult(reportId, initial, reason);
+            });
+        } catch (RuntimeException exception) {
+            storage.deleteQuietly(staged.path());
+            throw exception;
+        }
+    }
+
+    private List<Report.Participant> validate(Account reporter, SubmitCommand command, LocalTime now) {
+        if (command.playType() == null) {
+            throw ApiException.badRequest("Choose singles or doubles.");
+        }
+        if (!Venue.isValidCourt(command.court())) {
+            throw ApiException.badRequest("Court must be between 1 and " + Venue.COURT_COUNT + ".");
+        }
+        if (command.startTime() == null || !Venue.isValidSession(command.startTime(), command.playType().durationHours())) {
+            throw ApiException.badRequest("Sessions start on the hour and must end by 8 p.m.");
+        }
+        if (!command.startTime().plusHours(command.playType().durationHours()).isAfter(now)) {
+            throw ApiException.badRequest("That session has already ended.");
+        }
+        if (command.latitude() == null || command.longitude() == null
+                || Math.abs(command.latitude()) > 90 || Math.abs(command.longitude()) > 180) {
+            throw ApiException.badRequest("Current location is required.");
+        }
+        List<Report.Participant> input = command.participants() == null ? List.of() : command.participants();
+        if (input.size() != command.playType().players()) {
+            throw ApiException.badRequest(command.playType() + " needs exactly " + command.playType().players()
+                    + " players.");
+        }
+        List<Report.Participant> normalized = new ArrayList<>();
+        Set<String> permits = new HashSet<>();
+        for (int i = 0; i < input.size(); i++) {
+            Report.Participant participant = input.get(i);
+            if (participant.fullName() == null || participant.fullName().isBlank() || participant.fullName().length() > 100
+                    || participant.permitNumber() == null || !participant.permitNumber().trim().matches("[A-Za-z0-9-]{1,40}")) {
+                throw ApiException.badRequest("Each player needs a name and a permit number.");
+            }
+            String permit = AccountRepository.normalizePermit(participant.permitNumber());
+            if (!permits.add(permit)) {
+                throw ApiException.badRequest("Each player must have a different permit number.");
+            }
+            normalized.add(new Report.Participant(i + 1, participant.fullName().trim(), permit));
+        }
+        if (!permits.contains(reporter.permitNumber())) {
+            throw ApiException.badRequest("You can only report a session you are playing in.");
+        }
+        return normalized;
+    }
+}

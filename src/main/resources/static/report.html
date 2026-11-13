@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Report · CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header></header>
+<main>
+  <form class="panel" id="form">
+    <h1>Report your sheet entry</h1>
+    <p class="muted">Sign the paper sheet first, then report the court and time and take a live photo of your entry.
+      The server records the time it receives the report.</p>
+    <div class="row">
+      <div>
+        <label for="court">Court</label>
+        <select id="court"></select>
+      </div>
+      <div>
+        <label for="time">Start time</label>
+        <select id="time"></select>
+      </div>
+      <div>
+        <label for="playType">Play type</label>
+        <select id="playType">
+          <option value="SINGLES">Singles (1 hour, 2 players)</option>
+          <option value="DOUBLES">Doubles (2 hours, 4 players)</option>
+        </select>
+      </div>
+    </div>
+    <h2 style="margin-top:16px">Players</h2>
+    <div id="players"></div>
+    <label for="photo">Live photo of your sheet entry</label>
+    <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment">
+    <div id="demoPhoto" hidden>
+      <button type="button" class="secondary" id="makePhoto">Use a synthetic test photo instead</button>
+      <p class="muted" id="photoNote"></p>
+    </div>
+    <button type="submit" id="submit">Send report with current location</button>
+    <div id="message" class="message" role="status"></div>
+  </form>
+  <section class="panel">
+    <h2>My reports</h2>
+    <ul class="list" id="mine"></ul>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script src="js/synthetic-photo.js"></script>
+<script>
+  const els = Object.fromEntries(['court', 'time', 'playType', 'players', 'photo', 'demoPhoto', 'makePhoto',
+    'photoNote', 'submit', 'message', 'mine'].map((id) => [id, document.getElementById(id)]));
+  let user;
+  let synthetic = null;
+
+  for (let c = 1; c <= 6; c++) els.court.add(new Option('Court ' + c, c));
+  for (let h = 7; h <= 19; h++) {
+    const t = String(h).padStart(2, '0') + ':00';
+    els.time.add(new Option(t, t));
+  }
+
+  function renderPlayers() {
+    const count = els.playType.value === 'DOUBLES' ? 4 : 2;
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const mine = i === 0;
+      html += '<div class="row"><div><label for="n' + i + '">' + (mine ? 'Your' : 'Player ' + (i + 1)) + ' name</label>'
+        + '<input id="n' + i + '" required ' + (mine ? 'readonly value="' + CW.escape(user.fullName) + '"' : '') + '></div>'
+        + '<div><label for="p' + i + '">Permit number</label>'
+        + '<input id="p' + i + '" required ' + (mine ? 'readonly value="' + CW.escape(user.permitNumber) + '"' : '') + '></div></div>';
+    }
+    els.players.innerHTML = html;
+  }
+
+  async function loadMine() {
+    const reports = await CW.api('/api/reports/mine');
+    els.mine.innerHTML = reports.length ? reports.map((r) => '<li><strong>Court ' + r.court + ' · ' + r.startTime
+      + '</strong> ' + r.playType.toLowerCase() + ' <span class="badge">' + r.status.replace('_', ' ') + '</span>'
+      + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + '</li>').join('')
+      : '<li class="muted">No reports yet.</li>';
+  }
+
+  els.playType.addEventListener('change', renderPlayers);
+  els.photo.addEventListener('change', () => { synthetic = null; els.photoNote.textContent = ''; });
+  els.makePhoto.addEventListener('click', async () => {
+    synthetic = await SyntheticPhoto.create({ name: user.fullName, permit: user.permitNumber,
+      court: els.court.value, time: els.time.value });
+    els.photoNote.textContent = 'Synthetic photo ready for court ' + els.court.value + ' at ' + els.time.value + '.';
+  });
+
+  document.getElementById('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const photo = synthetic || els.photo.files[0];
+    if (!photo) return CW.show(els.message, 'Take a photo of your entry first.', false);
+    els.submit.disabled = true;
+    try {
+      const location = await CW.currentLocation();
+      const form = new FormData();
+      form.append('court', els.court.value);
+      form.append('startTime', els.time.value);
+      form.append('playType', els.playType.value);
+      form.append('latitude', location.latitude);
+      form.append('longitude', location.longitude);
+      const count = els.playType.value === 'DOUBLES' ? 4 : 2;
+      for (let i = 0; i < count; i++) {
+        form.append('participantName', document.getElementById('n' + i).value);
+        form.append('participantPermit', document.getElementById('p' + i).value);
+      }
+      form.append('photo', photo);
+      const result = await CW.api('/api/reports', { method: 'POST', form });
+      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report received. It is being checked now.',
+        result.status !== 'REJECTED');
+      synthetic = null;
+      els.photoNote.textContent = '';
+      await loadMine();
+      setTimeout(loadMine, 2500);
+    } catch (e) {
+      CW.show(els.message, e.message, false);
+    } finally {
+      els.submit.disabled = false;
+    }
+  });
+
+  (async () => {
+    await CW.renderHeader('report.html');
+    user = await CW.requireSignIn();
+    const cfg = await CW.config();
+    els.demoPhoto.hidden = !cfg.demoMode;
+    renderPlayers();
+    await loadMine();
+  })().catch((e) => CW.show(els.message, e.message, false));
+</script>
+</body>
+</html>

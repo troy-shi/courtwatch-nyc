@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header></header>
+<main>
+  <section class="panel" id="demoPanel" hidden>
+    <h2>Demo test clock</h2>
+    <p class="muted" id="clockNow"></p>
+    <div class="row">
+      <div><label for="clockAt">Set server time</label><input id="clockAt" type="datetime-local"></div>
+    </div>
+    <div class="actions">
+      <button id="setClock">Set time</button>
+      <button id="resetClock" class="secondary">Back to real time</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Publish a day's sheet</h2>
+    <div class="row"><div><label for="publishDate">Date</label><input id="publishDate" type="date"></div></div>
+    <button id="publish">Publish</button>
+  </section>
+
+  <section class="panel">
+    <h2>Reports waiting for review</h2>
+    <ul class="list" id="reviews"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Transcribe the whole sheet</h2>
+    <p class="muted">Add bookings by people who do not use the app, and rows observed blank.</p>
+    <div class="row">
+      <div><label for="tDate">Date</label><input id="tDate" type="date"></div>
+      <div><label for="tCourt">Court</label><select id="tCourt"></select></div>
+      <div><label for="tTime">Start</label><select id="tTime"></select></div>
+      <div><label for="tState">Row</label>
+        <select id="tState">
+          <option value="BOOKED|SINGLES">Booked, singles</option>
+          <option value="BOOKED|DOUBLES">Booked, doubles</option>
+          <option value="BLANK|">Blank</option>
+        </select></div>
+    </div>
+    <button id="transcribe">Record row</button>
+  </section>
+
+  <section class="panel">
+    <h2>Warnings to decide</h2>
+    <ul class="list" id="warnings"></ul>
+  </section>
+  <div id="message" class="message" role="status"></div>
+</main>
+<script src="js/app.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const message = $('message');
+  const ok = (text) => CW.show(message, text);
+  const fail = (e) => CW.show(message, e.message, false);
+
+  for (let c = 1; c <= 6; c++) $('tCourt').add(new Option('Court ' + c, c));
+  for (let h = 7; h <= 19; h++) { const t = String(h).padStart(2, '0') + ':00'; $('tTime').add(new Option(t, t)); }
+
+  async function loadReviews() {
+    const items = await CW.api('/api/admin/reports?status=PENDING_REVIEW');
+    $('reviews').innerHTML = items.length ? items.map((item) => {
+      const r = item.report;
+      const ocr = item.ocr ? 'Text recognition: ' + CW.escape([item.ocr.name, item.ocr.permitNumber,
+        item.ocr.court && 'court ' + item.ocr.court, item.ocr.startTime].filter(Boolean).join(', ') || 'nothing read')
+        + ' (confidence ' + Number(item.ocr.confidence).toFixed(2) + ')' : 'No text recognition result';
+      return '<li><strong>#' + r.id + ' Court ' + r.court + ' · ' + r.startTime + '</strong> ' + r.playType.toLowerCase()
+        + ' by ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
+        + '<br><span class="muted">' + CW.escape(r.reason || '') + '</span>'
+        + '<br><span class="muted">Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ')
+        + (item.distanceMeters != null ? ' · ' + item.distanceMeters + ' m from venue center' : '') + '</span>'
+        + '<br><span class="muted">' + ocr + '</span>'
+        + (item.evidenceReady ? '<img class="thumb" alt="Processed photo of the sheet entry" src="/api/admin/reports/' + r.id + '/evidence?thumbnail=true">' : '')
+        + '<div class="actions"><button data-approve="' + r.id + '">Approve</button>'
+        + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
+        + '<button class="danger" data-flag="' + r.id + '">Reject as suspected false report</button></div></li>';
+    }).join('') : '<li class="muted">Nothing to review.</li>';
+  }
+
+  async function loadWarnings() {
+    const items = await CW.api('/api/admin/warnings');
+    $('warnings').innerHTML = items.length ? items.map((w) => '<li><strong>' + w.type.replaceAll('_', ' ').toLowerCase()
+      + '</strong> · ' + CW.escape(w.accountName) + ' · ' + CW.escape(w.date || '') + (w.court ? ' court ' + w.court + ' ' + w.startTime : '')
+      + ' <span class="badge">' + w.status + '</span>'
+      + (w.latestExplanation ? '<br><span class="muted">Explanation: ' + CW.escape(w.latestExplanation) + '</span>' : '')
+      + '<div class="actions"><button class="danger" data-confirm="' + w.id + '">Confirm warning</button>'
+      + '<button class="secondary" data-dismiss="' + w.id + '">Dismiss</button></div></li>').join('')
+      : '<li class="muted">No open warnings.</li>';
+  }
+
+  async function loadClock() {
+    const clock = await CW.api('/api/admin/demo/clock');
+    $('clockNow').textContent = 'Server time: ' + clock.now.replace('T', ' ').slice(0, 16) + (clock.shifted ? ' (test clock)' : ' (real time)');
+  }
+
+  document.body.addEventListener('click', async (event) => {
+    const d = event.target.dataset || {};
+    try {
+      if (d.approve) {
+        const result = await CW.api('/api/admin/reports/' + d.approve + '/approve', { method: 'POST' });
+        ok('Report ' + d.approve + ': ' + result.outcome + (result.reason ? ' — ' + result.reason : ''));
+      } else if (d.reject || d.flag) {
+        const id = d.reject || d.flag;
+        await CW.api('/api/admin/reports/' + id + '/reject', { method: 'POST',
+          json: { reason: d.flag ? 'Suspected false report.' : 'Rejected after review.', suspectedFalseReport: !!d.flag } });
+        ok('Report ' + id + ' rejected.');
+      } else if (d.confirm || d.dismiss) {
+        const id = d.confirm || d.dismiss;
+        const result = await CW.api('/api/admin/warnings/' + id + '/decision', { method: 'POST',
+          json: { decision: d.confirm ? 'CONFIRM' : 'DISMISS' } });
+        ok('Warning ' + id + ': ' + result.status);
+      } else {
+        return;
+      }
+      await Promise.all([loadReviews(), loadWarnings()]);
+    } catch (e) { fail(e); }
+  });
+
+  $('publish').onclick = async () => {
+    try { await CW.api('/api/admin/schedules', { method: 'POST', json: { date: $('publishDate').value } }); ok('Published.'); }
+    catch (e) { fail(e); }
+  };
+
+  $('transcribe').onclick = async () => {
+    const [state, playType] = $('tState').value.split('|');
+    try {
+      const result = await CW.api('/api/admin/schedules/' + $('tDate').value + '/transcriptions', { method: 'POST',
+        json: { entries: [{ court: Number($('tCourt').value), startTime: $('tTime').value, state, playType: playType || null }] } });
+      const r = result.results[0];
+      ok('Court ' + r.court + ' ' + r.startTime + ': ' + r.outcome + (r.reason ? ' — ' + r.reason : ''));
+    } catch (e) { fail(e); }
+  };
+
+  $('setClock').onclick = async () => {
+    try { await CW.api('/api/admin/demo/clock', { method: 'POST', json: { dateTime: $('clockAt').value } }); await loadClock(); ok('Test clock set.'); }
+    catch (e) { fail(e); }
+  };
+  $('resetClock').onclick = async () => {
+    try { await CW.api('/api/admin/demo/clock/reset', { method: 'POST' }); await loadClock(); ok('Back to real time.'); }
+    catch (e) { fail(e); }
+  };
+
+  (async () => {
+    const user = await CW.renderHeader('admin.html');
+    if (!user.authenticated || user.role !== 'ADMIN') { location.href = 'login.html'; return; }
+    const cfg = await CW.config();
+    $('publishDate').value = cfg.today;
+    $('tDate').value = cfg.today;
+    if (cfg.demoMode) { $('demoPanel').hidden = false; await loadClock(); }
+    await Promise.all([loadReviews(), loadWarnings()]);
+    setInterval(() => { loadReviews(); loadWarnings(); }, 10000);
+  })().catch(fail);
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+package nyu.cs6103.courtwatch.admin;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import nyu.cs6103.courtwatch.audit.AuditRepository;
+import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.report.Report;
+import nyu.cs6103.courtwatch.report.ReportRepository;
+import nyu.cs6103.courtwatch.schedule.Schedule;
+import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
+import nyu.cs6103.courtwatch.schedule.ScheduleService;
+import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.sse.ScheduleEvents;
+import nyu.cs6103.courtwatch.web.ApiException;
+
+/**
+ * Whole-sheet transcription by an administrator, which covers bookings by people who do not use
+ * the app. Booked rows become administrator reports and pass through the same constrained
+ * confirmation as player reports; blank rows are stored as timestamped observations.
+ */
+@Service
+public class TranscriptionService {
+
+    public enum RowState { BOOKED, BLANK }
+
+    public record Entry(
+            @Min(1) @Max(6) int court,
+            @NotBlank String startTime,
+            @NotNull RowState state,
+            String playType) {
+    }
+
+    public record EntryResult(int court, String startTime, RowState state, String outcome, String reason) {
+    }
+
+    private final ScheduleService scheduleService;
+    private final ScheduleRepository schedules;
+    private final ReportRepository reports;
+    private final ConfirmationService confirmations;
+    private final AuditRepository audit;
+    private final ScheduleEvents events;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+    public TranscriptionService(ScheduleService scheduleService, ScheduleRepository schedules,
+            ReportRepository reports, ConfirmationService confirmations, AuditRepository audit, ScheduleEvents events,
+            PlatformTransactionManager transactionManager, Clock clock) {
+        this.scheduleService = scheduleService;
+        this.schedules = schedules;
+        this.reports = reports;
+        this.confirmations = confirmations;
+        this.audit = audit;
+        this.events = events;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.clock = clock;
+    }
+
+    public List<EntryResult> transcribe(LocalDate date, List<Entry> entries, long adminId) {
+        Schedule schedule = scheduleService.requirePublished(date);
+        List<EntryResult> results = new ArrayList<>();
+        for (Entry entry : entries) {
+            LocalTime start = parse(entry.startTime());
+            if (entry.state() == RowState.BLANK) {
+                if (!Venue.isValidSession(start, 1)) {
+                    throw ApiException.badRequest("Invalid time " + entry.startTime() + ".");
+                }
+                transactions.executeWithoutResult(status -> {
+                    OffsetDateTime now = OffsetDateTime.now(clock);
+                    schedules.insertBlankObservation(schedule.id(), entry.court(), start, adminId, now);
+                    audit.record(adminId, "SHEET_BLANK_OBSERVED", "SCHEDULE", schedule.id(),
+                            "court=" + entry.court() + " time=" + start, now);
+                    events.publishAfterCommit(date, "transcription");
+                });
+                results.add(new EntryResult(entry.court(), start.toString(), entry.state(), "OBSERVED_BLANK", null));
+                continue;
+            }
+
+            Report.PlayType playType = parsePlayType(entry.playType());
+            if (!Venue.isValidSession(start, playType.durationHours())) {
+                throw ApiException.badRequest("Invalid time " + entry.startTime() + " for " + playType + ".");
+            }
+            long reportId = transactions.execute(status -> {
+                OffsetDateTime now = OffsetDateTime.now(clock);
+                long id = reports.insert(new ReportRepository.NewReport(schedule.id(), adminId, entry.court(), start,
+                        playType, null, null, false, null, Report.Status.PENDING_REVIEW, null,
+                        Report.Source.ADMIN_TRANSCRIPTION, now));
+                audit.record(adminId, "SHEET_BOOKING_TRANSCRIBED", "REPORT", id, null, now);
+                return id;
+            });
+            ConfirmationService.Result result = confirmations.confirm(reportId, adminId);
+            results.add(new EntryResult(entry.court(), start.toString(), entry.state(), result.outcome().name(),
+                    result.reason()));
+        }
+        return results;
+    }
+
+    private static LocalTime parse(String value) {
+        try {
+            return LocalTime.parse(value);
+        } catch (DateTimeParseException exception) {
+            throw ApiException.badRequest("Start time must look like 09:00.");
+        }
+    }
+
+    private static Report.PlayType parsePlayType(String value) {
+        if (value == null) {
+            return Report.PlayType.SINGLES;
+        }
+        try {
+            return Report.PlayType.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw ApiException.badRequest("Choose singles or doubles.");
+        }
+    }
+}

@@ -1,0 +1,163 @@
+package nyu.cs6103.courtwatch.warning;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class WarningRepository {
+
+    public record Warning(long id, Long sessionId, Long reportId, long accountId, String type, String status,
+            OffsetDateTime createdAt, OffsetDateTime decidedAt) {
+    }
+
+    public record WarningView(long id, String type, String status, LocalDate date, Integer court, String startTime,
+            String accountName, OffsetDateTime createdAt, OffsetDateTime decidedAt, String latestExplanation) {
+    }
+
+    private static final String VIEW_SELECT = """
+            SELECT w.id, w.warning_type, w.status, w.created_at, w.decided_at, a.full_name,
+                   COALESCE(sp.schedule_date, rp.schedule_date) AS schedule_date,
+                   COALESCE(cs.court_number, r.court_number) AS court_number,
+                   COALESCE(cs.start_time, r.start_time) AS start_time,
+                   (SELECT e.explanation FROM warning_explanations e WHERE e.warning_id = w.id
+                    ORDER BY e.submitted_at DESC, e.id DESC LIMIT 1) AS latest_explanation
+            FROM warnings w
+            JOIN accounts a ON a.id = w.account_id
+            LEFT JOIN confirmed_sessions cs ON cs.id = w.session_id
+            LEFT JOIN published_schedules sp ON sp.id = cs.schedule_id
+            LEFT JOIN reports r ON r.id = w.report_id
+            LEFT JOIN published_schedules rp ON rp.id = r.schedule_id
+            """;
+
+    private final JdbcClient jdbc;
+
+    public WarningRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** The unique key makes a retried attendance job a no-op instead of a duplicate warning. */
+    public boolean insertSessionWarning(long sessionId, long accountId, String type, OffsetDateTime at) {
+        return jdbc.sql("""
+                INSERT INTO warnings (session_id, account_id, warning_type, created_at)
+                VALUES (:sessionId, :accountId, :type, :at)
+                ON CONFLICT (session_id, account_id, warning_type) DO NOTHING
+                """)
+                .param("sessionId", sessionId)
+                .param("accountId", accountId)
+                .param("type", type)
+                .param("at", at)
+                .update() == 1;
+    }
+
+    public boolean insertReportWarning(long reportId, long accountId, String type, OffsetDateTime at) {
+        return jdbc.sql("""
+                INSERT INTO warnings (report_id, account_id, warning_type, created_at)
+                VALUES (:reportId, :accountId, :type, :at)
+                ON CONFLICT (report_id, account_id, warning_type) WHERE report_id IS NOT NULL DO NOTHING
+                """)
+                .param("reportId", reportId)
+                .param("accountId", accountId)
+                .param("type", type)
+                .param("at", at)
+                .update() == 1;
+    }
+
+    public Optional<Warning> lockById(long id) {
+        return jdbc.sql("""
+                SELECT id, session_id, report_id, account_id, warning_type, status, created_at, decided_at
+                FROM warnings WHERE id = :id FOR UPDATE
+                """)
+                .param("id", id)
+                .query(this::map)
+                .optional();
+    }
+
+    public void updateStatus(long id, String status) {
+        jdbc.sql("UPDATE warnings SET status = :status WHERE id = :id")
+                .param("id", id)
+                .param("status", status)
+                .update();
+    }
+
+    public void decide(long id, String status, long adminId, OffsetDateTime at) {
+        jdbc.sql("UPDATE warnings SET status = :status, decided_by = :adminId, decided_at = :at WHERE id = :id")
+                .param("id", id)
+                .param("status", status)
+                .param("adminId", adminId)
+                .param("at", at)
+                .update();
+    }
+
+    public void insertExplanation(long warningId, long accountId, String text, OffsetDateTime at) {
+        jdbc.sql("""
+                INSERT INTO warning_explanations (warning_id, submitted_by, explanation, submitted_at)
+                VALUES (:warningId, :accountId, :text, :at)
+                """)
+                .param("warningId", warningId)
+                .param("accountId", accountId)
+                .param("text", text)
+                .param("at", at)
+                .update();
+    }
+
+    public List<WarningView> listForAccount(long accountId) {
+        return jdbc.sql(VIEW_SELECT + " WHERE w.account_id = :accountId ORDER BY w.created_at DESC, w.id DESC")
+                .param("accountId", accountId)
+                .query(this::mapView)
+                .list();
+    }
+
+    public List<WarningView> listByStatuses(List<String> statuses) {
+        return jdbc.sql(VIEW_SELECT + " WHERE w.status IN (:statuses) ORDER BY w.created_at, w.id")
+                .param("statuses", statuses)
+                .query(this::mapView)
+                .list();
+    }
+
+    public int countConfirmed(long accountId) {
+        return jdbc.sql("SELECT COUNT(*) FROM warnings WHERE account_id = :accountId AND status = 'CONFIRMED'")
+                .param("accountId", accountId)
+                .query(Integer.class)
+                .single();
+    }
+
+    private Warning map(ResultSet rs, int row) throws SQLException {
+        long sessionId = rs.getLong("session_id");
+        boolean noSession = rs.wasNull();
+        long reportId = rs.getLong("report_id");
+        boolean noReport = rs.wasNull();
+        return new Warning(
+                rs.getLong("id"),
+                noSession ? null : sessionId,
+                noReport ? null : reportId,
+                rs.getLong("account_id"),
+                rs.getString("warning_type"),
+                rs.getString("status"),
+                rs.getObject("created_at", OffsetDateTime.class),
+                rs.getObject("decided_at", OffsetDateTime.class));
+    }
+
+    private WarningView mapView(ResultSet rs, int row) throws SQLException {
+        int court = rs.getInt("court_number");
+        boolean noCourt = rs.wasNull();
+        java.time.LocalTime start = rs.getObject("start_time", java.time.LocalTime.class);
+        return new WarningView(
+                rs.getLong("id"),
+                rs.getString("warning_type"),
+                rs.getString("status"),
+                rs.getObject("schedule_date", LocalDate.class),
+                noCourt ? null : court,
+                start == null ? null : start.toString(),
+                rs.getString("full_name"),
+                rs.getObject("created_at", OffsetDateTime.class),
+                rs.getObject("decided_at", OffsetDateTime.class),
+                rs.getString("latest_explanation"));
+    }
+}

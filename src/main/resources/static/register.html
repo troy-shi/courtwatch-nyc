@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register · CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header></header>
+<main>
+  <form class="panel" id="form">
+    <h1>Create an account</h1>
+    <p class="muted">Use test data only. Each permit number can be linked to one account.</p>
+    <label for="fullName">Name as written on the sheet</label>
+    <input id="fullName" required maxlength="100">
+    <label for="permit">Test permit number</label>
+    <input id="permit" required maxlength="40" pattern="[A-Za-z0-9-]+">
+    <label for="email">Email</label>
+    <input id="email" type="email" required autocomplete="username">
+    <label for="password">Password (at least 8 characters)</label>
+    <input id="password" type="password" required minlength="8" autocomplete="new-password">
+    <button type="submit">Register</button>
+    <div id="message" class="message" role="status"></div>
+  </form>
+</main>
+<script src="js/app.js"></script>
+<script>
+  CW.renderHeader('register.html');
+  document.getElementById('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = document.getElementById('message');
+    try {
+      await CW.api('/api/auth/register', { method: 'POST', json: {
+        fullName: document.getElementById('fullName').value,
+        permitNumber: document.getElementById('permit').value,
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value } });
+      CW.show(message, 'Account created. You can sign in now.');
+      setTimeout(() => { location.href = 'login.html'; }, 900);
+    } catch (e) {
+      const fields = e.data && e.data.fields ? ' ' + Object.entries(e.data.fields).map(([k, v]) => k + ': ' + v).join('; ') : '';
+      CW.show(message, e.message + fields, false);
+    }
+  });
+</script>
+</body>
+</html>

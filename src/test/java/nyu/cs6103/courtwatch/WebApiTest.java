@@ -1,0 +1,101 @@
+package nyu.cs6103.courtwatch;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+
+import nyu.cs6103.courtwatch.account.Account;
+import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
+import nyu.cs6103.courtwatch.support.SyntheticPhotos;
+
+@AutoConfigureMockMvc
+class WebApiTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private PasswordEncoder passwords;
+
+    private static final String REGISTER = """
+            {"fullName":"Avery Test","permitNumber":"test-1001","email":"Avery@CourtWatch.test","password":"long-enough-1"}
+            """;
+
+    @Test
+    void registrationLinksOnePermitToOneAccount() throws Exception {
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(REGISTER))
+                .andExpect(status().isCreated());
+        // Same email in different case.
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"fullName":"Other","permitNumber":"TEST-2002","email":"avery@courtwatch.test","password":"long-enough-1"}
+                """)).andExpect(status().isConflict());
+        // Same permit in different case.
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"fullName":"Other","permitNumber":"TEST-1001","email":"other@courtwatch.test","password":"long-enough-1"}
+                """)).andExpect(status().isConflict());
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"fullName":"","permitNumber":"x","email":"not-an-email","password":"short"}
+                """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
+
+        String hash = jdbc.sql("SELECT password_hash FROM accounts").query(String.class).single();
+        assertThat(hash).startsWith("$2a$12$").doesNotContain("long-enough-1");
+    }
+
+    @Test
+    void loginWorksWithPepperedPasswordAndRejectsWrongPassword() throws Exception {
+        accounts.insert("Avery Test", "TEST-1001", "avery@courtwatch.test", passwords.encode("long-enough-1"),
+                Account.Role.PLAYER);
+
+        mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery@courtwatch.test")
+                .param("password", "wrong-password")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery@courtwatch.test")
+                .param("password", "long-enough-1")).andExpect(status().isOk());
+    }
+
+    @Test
+    void protectedEndpointsReturnStatusCodesInsteadOfRedirects() throws Exception {
+        player("Avery Test", "TEST-1001");
+        mvc.perform(get("/api/reports/mine")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/reports").with(user("test-1001@courtwatch.test").roles("PLAYER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/check-ins").contentType(MediaType.APPLICATION_JSON).content("{\"sessionId\":1}")
+                .with(user("test-1001@courtwatch.test").roles("PLAYER")))
+                .andExpect(status().isForbidden()); // Missing CSRF token.
+        mvc.perform(get("/api/public/schedules/2026-11-16")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(false));
+    }
+
+    @Test
+    void playerUploadsReportThroughMultipartEndpoint() throws Exception {
+        publishDay(admin());
+        Account avery = player("Avery Test", "TEST-1001");
+        MockMultipartFile photo = new MockMultipartFile("photo", "entry.png", "image/png",
+                SyntheticPhotos.entry("Avery Test", "TEST-1001", 4, "10:00", 0.95));
+
+        mvc.perform(multipart("/api/reports").file(photo)
+                .param("court", "4").param("startTime", "10:00").param("playType", "singles")
+                .param("latitude", String.valueOf(INSIDE_LAT)).param("longitude", String.valueOf(INSIDE_LON))
+                .param("participantName", "Avery Test", "Guest Player")
+                .param("participantPermit", "TEST-1001", "GUEST-77")
+                .with(csrf()).with(user(avery.email()).roles("PLAYER")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_PROCESSING"));
+
+        drainJobs();
+        mvc.perform(get("/api/public/schedules/2026-11-16"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cells[?(@.court == 4 && @.time == '10:00')].state").value("CONFIRMED"));
+    }
+}

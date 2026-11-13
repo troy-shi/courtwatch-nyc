@@ -31,14 +31,26 @@ management:
 courtwatch:
   password-pepper: ${COURTWATCH_PASSWORD_PEPPER:development-only-change-me}
   upload-dir: ${COURTWATCH_UPLOAD_DIR:./uploads}
+  time-zone: America/New_York
+  adjustable-clock: false
+  demo-mode: false
   venue:
     name: Fort Greene Park
-    latitude: 40.6916
-    longitude: -73.9757
-    radius-meters: 250
+    latitude: ${COURTWATCH_VENUE_LATITUDE:40.6916}
+    longitude: ${COURTWATCH_VENUE_LONGITUDE:-73.9757}
+    radius-meters: ${COURTWATCH_VENUE_RADIUS_METERS:250}
   evidence-executor:
     workers: 2
     queue-capacity: 32
+  jobs:
+    auto-poll: true
+    poll-millis: 1000
+    max-attempts: 3
+    lease-seconds: 300
+    retry-delay-seconds: 10
+  ocr:
+    engine: demo
+    confidence-threshold: 0.80
   bootstrap-admin:
     email: ${COURTWATCH_ADMIN_EMAIL:}
     password: ${COURTWATCH_ADMIN_PASSWORD:}

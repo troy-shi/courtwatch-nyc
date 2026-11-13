@@ -1,0 +1,86 @@
+package nyu.cs6103.courtwatch.admin;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import nyu.cs6103.courtwatch.account.CurrentAccounts;
+import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.evidence.EvidenceRepository;
+import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
+import nyu.cs6103.courtwatch.report.Report;
+import nyu.cs6103.courtwatch.web.ApiException;
+
+@RestController
+@RequestMapping("/api/admin/reports")
+public class AdminReportController {
+
+    private final ReviewService reviews;
+    private final EvidenceRepository evidence;
+    private final EvidenceStorage storage;
+    private final CurrentAccounts currentAccounts;
+
+    public AdminReportController(ReviewService reviews, EvidenceRepository evidence, EvidenceStorage storage,
+            CurrentAccounts currentAccounts) {
+        this.reviews = reviews;
+        this.evidence = evidence;
+        this.storage = storage;
+        this.currentAccounts = currentAccounts;
+    }
+
+    public record RejectRequest(@Size(max = 300) String reason, boolean suspectedFalseReport) {
+    }
+
+    @GetMapping
+    public List<ReviewService.ReviewItem> list(@RequestParam(defaultValue = "PENDING_REVIEW") String status) {
+        try {
+            return reviews.list(Report.Status.valueOf(status.toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException exception) {
+            throw ApiException.badRequest("Unknown report status.");
+        }
+    }
+
+    /** Serves only the re-encoded copy, never the original upload with its metadata. */
+    @GetMapping("/{id}/evidence")
+    public ResponseEntity<byte[]> evidence(@PathVariable long id, @RequestParam(defaultValue = "false") boolean thumbnail)
+            throws IOException {
+        EvidenceRepository.EvidenceFile file = evidence.findByReport(id)
+                .filter(found -> "READY".equals(found.processingStatus()))
+                .orElseThrow(() -> ApiException.notFound("No processed photo for this report."));
+        Path path = storage.resolve("processed", thumbnail ? file.thumbnailName() : file.processedName());
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(Files.readAllBytes(path));
+    }
+
+    @PostMapping("/{id}/approve")
+    public ConfirmationService.Result approve(@PathVariable long id, Authentication authentication) {
+        return reviews.approve(id, currentAccounts.require(authentication).id());
+    }
+
+    @PostMapping("/{id}/reject")
+    public Map<String, String> reject(@PathVariable long id, @Valid @RequestBody RejectRequest request,
+            Authentication authentication) {
+        reviews.reject(id, currentAccounts.require(authentication).id(), request.reason(),
+                request.suspectedFalseReport());
+        return Map.of("status", "REJECTED");
+    }
+}

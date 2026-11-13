@@ -23,6 +23,7 @@ build/
 
 # Runtime data
 uploads/
+.courtwatch-demo/
 evidence/
 logs/
 *.log

@@ -1,0 +1,84 @@
+package nyu.cs6103.courtwatch.web;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    ResponseEntity<Map<String, Object>> handleApi(ApiException exception) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.status());
+        if (exception instanceof RetryLaterException retry) {
+            response.header(HttpHeaders.RETRY_AFTER, Integer.toString(retry.retryAfterSeconds()));
+        }
+        return response.body(body(exception.code(), exception.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException exception) {
+        Map<String, Object> body = body("VALIDATION_FAILED", "Some fields are missing or invalid.");
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (FieldError error : exception.getBindingResult().getFieldErrors()) {
+            fields.putIfAbsent(error.getField(), error.getDefaultMessage());
+        }
+        body.put("fields", fields);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MissingServletRequestParameterException.class,
+            MissingServletRequestPartException.class,
+            MethodArgumentTypeMismatchException.class })
+    ResponseEntity<Map<String, Object>> handleMalformed(Exception exception) {
+        return ResponseEntity.badRequest().body(body("BAD_REQUEST", "The request is malformed or incomplete."));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Map<String, Object>> handleTooLarge(MaxUploadSizeExceededException exception) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .body(body("UPLOAD_TOO_LARGE", "The photo is larger than the upload limit."));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Map<String, Object>> handleDenied(AccessDeniedException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body("FORBIDDEN", "You do not have access to this action."));
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<Map<String, Object>> handleUnexpected(Exception exception) {
+        // The correlation id lets the log line be matched to a user report without leaking details.
+        String correlationId = UUID.randomUUID().toString();
+        log.error("Unhandled error correlationId={}", correlationId, exception);
+        Map<String, Object> body = body("INTERNAL_ERROR", "Something went wrong. Please try again.");
+        body.put("correlationId", correlationId);
+        return ResponseEntity.internalServerError().body(body);
+    }
+
+    private static Map<String, Object> body(String code, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", code);
+        body.put("message", message);
+        return body;
+    }
+}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header></header>
+<main>
+  <section class="panel">
+    <h1>Court schedule</h1>
+    <p class="muted">Confirmed reports from the paper sheet. A slot without a report is unknown, not free.</p>
+    <div class="row">
+      <div>
+        <label for="date">Date</label>
+        <input id="date" type="date">
+      </div>
+      <div>
+        <label>Status</label>
+        <p id="status" class="muted">Loading…</p>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="grid-wrap" id="grid"></div>
+    <div class="legend">
+      <span style="--swatch: var(--confirmed)">Confirmed</span>
+      <span style="--swatch: var(--blank)">Observed blank</span>
+      <span style="--swatch: var(--conflict)">Conflict</span>
+      <span style="--swatch: var(--unknown)">Unknown</span>
+    </div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+  const dateInput = document.getElementById('date');
+  const statusEl = document.getElementById('status');
+  const gridEl = document.getElementById('grid');
+  let stream;
+
+  function time(value) {
+    return value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  }
+
+  async function load() {
+    const grid = await CW.api('/api/public/schedules/' + dateInput.value);
+    if (!grid.published) {
+      gridEl.innerHTML = '<p class="muted">No sheet has been published for this date.</p>';
+      return;
+    }
+    const byKey = new Map(grid.cells.map((c) => [c.court + '|' + c.time, c]));
+    let html = '<table class="grid"><thead><tr><th scope="col">Time</th>';
+    for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
+    html += '</tr></thead><tbody>';
+    for (const hour of grid.hours) {
+      html += '<tr><th scope="row">' + hour + '</th>';
+      for (const court of grid.courts) {
+        const cell = byKey.get(court + '|' + hour);
+        const label = { CONFIRMED: cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles', OBSERVED_BLANK: 'Blank',
+          CONFLICT: 'Conflict', UNKNOWN: 'Unknown' }[cell.state];
+        const extra = [];
+        if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
+        if (cell.pendingReports) extra.push(cell.pendingReports + ' checking');
+        if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
+        html += '<td class="' + cell.state + '">' + label
+          + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '') + '</td>';
+      }
+      html += '</tr>';
+    }
+    gridEl.innerHTML = html + '</tbody></table>';
+  }
+
+  // Server-Sent Events: the server pushes a message after each committed change; EventSource reconnects on its own.
+  function subscribe() {
+    if (stream) stream.close();
+    stream = new EventSource('/api/public/schedules/' + dateInput.value + '/stream');
+    stream.addEventListener('open', () => { statusEl.textContent = 'Live updates on'; });
+    stream.addEventListener('schedule', () => load());
+    stream.addEventListener('error', () => { statusEl.textContent = 'Reconnecting…'; });
+  }
+
+  (async () => {
+    await CW.renderHeader('index.html');
+    const cfg = await CW.config();
+    dateInput.value = cfg.today;
+    dateInput.addEventListener('change', () => { load(); subscribe(); });
+    await load();
+    subscribe();
+  })().catch((e) => { statusEl.textContent = e.message; });
+</script>
+</body>
+</html>

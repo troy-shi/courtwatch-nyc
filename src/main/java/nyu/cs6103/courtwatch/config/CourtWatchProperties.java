@@ -6,14 +6,28 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record CourtWatchProperties(
         String passwordPepper,
         String uploadDir,
+        String timeZone,
+        boolean adjustableClock,
+        boolean demoMode,
         Venue venue,
         EvidenceExecutor evidenceExecutor,
+        Jobs jobs,
+        Ocr ocr,
         BootstrapAdmin bootstrapAdmin) {
 
     public record Venue(String name, double latitude, double longitude, double radiusMeters) {
     }
 
     public record EvidenceExecutor(int workers, int queueCapacity) {
+    }
+
+    /**
+     * autoPoll is turned off in tests so they can drain the job table deterministically.
+     */
+    public record Jobs(boolean autoPoll, long pollMillis, int maxAttempts, long leaseSeconds, long retryDelaySeconds) {
+    }
+
+    public record Ocr(String engine, double confidenceThreshold) {
     }
 
     public record BootstrapAdmin(String email, String password, String name, String permitNumber) {

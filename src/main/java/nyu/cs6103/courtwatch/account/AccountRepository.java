@@ -39,6 +39,16 @@ public class AccountRepository {
                 .optional();
     }
 
+    public Optional<Long> findActiveIdByPermit(String permitNumber) {
+        return jdbc.sql("""
+                SELECT id FROM accounts
+                WHERE permit_number = :permit AND status = 'ACTIVE'
+                """)
+                .param("permit", normalizePermit(permitNumber))
+                .query(Long.class)
+                .optional();
+    }
+
     public long insert(String fullName, String permitNumber, String email, String passwordHash, Account.Role role) {
         return jdbc.sql("""
                 INSERT INTO accounts (full_name, permit_number, email, password_hash, role)
@@ -46,7 +56,7 @@ public class AccountRepository {
                 RETURNING id
                 """)
                 .param("fullName", fullName.trim())
-                .param("permitNumber", permitNumber.trim().toUpperCase(Locale.ROOT))
+                .param("permitNumber", normalizePermit(permitNumber))
                 .param("email", normalizeEmail(email))
                 .param("passwordHash", passwordHash)
                 .param("role", role.name())
@@ -68,5 +78,9 @@ public class AccountRepository {
 
     private String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static String normalizePermit(String permitNumber) {
+        return permitNumber.trim().toUpperCase(Locale.ROOT);
     }
 }
