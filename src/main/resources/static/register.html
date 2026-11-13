@@ -81,10 +81,11 @@
         email: $('email').value,
         password: $('password').value,
         verificationCode: $('code').value.trim() } });
-      CW.show(message, 'Account created. Your permit number is ' + created.permitNumber
-        + '. Write it on the paper sheet when you book. You can sign in now.');
+      CW.show(message, 'Account created and signed in. Your permit number is ' + created.permitNumber
+        + '. Write it on the paper sheet when you book.');
       $('form').querySelector('button[type=submit]').disabled = true;
-      setTimeout(() => { location.href = 'login.html'; }, 6000);
+      await CW.renderHeader('register.html');
+      setTimeout(() => { location.href = 'index.html'; }, 5000);
     } catch (e) {
       CW.show(message, explain(e), false);
     }

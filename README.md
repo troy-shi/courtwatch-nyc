@@ -13,6 +13,17 @@ First working version. The core flows run end to end with synthetic data, and th
 - HTML, CSS, and vanilla JavaScript served by Spring Boot; Server-Sent Events for live updates
 - Tests: JUnit 5, Spring Boot Test, MockMvc, and a real embedded PostgreSQL (`io.zonky.test:embedded-postgres`)
 
+### Third-party libraries
+
+All application logic is written for this project; these libraries come from Maven Central (versions in `pom.xml`):
+
+| Library | Used for |
+|---|---|
+| Spring Boot starters: web MVC, JDBC, security, validation, mail, actuator, Flyway | HTTP server, `JdbcClient` and transactions, sign-in and CSRF, request validation, SMTP, health check, schema migrations |
+| PostgreSQL JDBC driver, `flyway-database-postgresql` | Database access and migrations |
+| `io.zonky.test:embedded-postgres` (test scope) | Real PostgreSQL for tests and the local demo without installing a database |
+| JUnit 5, AssertJ, Spring Boot Test, Spring Security Test (test scope) | Tests |
+
 ## Run the demo (no database install needed)
 
 Requirements: a JDK 17 or newer on `PATH` (or `JAVA_HOME`). Maven is downloaded by the wrapper.
@@ -75,11 +86,17 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Player | Change the other players on an open report | Same rules as a new report; court and time need a new report and photo |
 | Player | Cancel a confirmed booking | Only the reporter, and only strictly before the start time |
 | Player | Name, password (needs the current password), email (needs a code sent to the new address; then sign in again) | Page **Account** |
+| Player | See who booked a slot (names only, never permit numbers) | Select a booked slot on **Schedule** while signed in; visitors who are not signed in see no names |
+| Player | Add their own session to a phone calendar (`.ics`) | **Check in → Add to calendar** |
 | Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
 | Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
 | Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
+
+Players listed in a session get an email when it is confirmed, cancelled, or revoked, and a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log.
+
+Other pages: selecting an empty slot on **Schedule** opens **Report** with that court and time filled in; `kiosk.html` is a full-screen, self-updating view of today's grid for a screen at the courts. New accounts are signed in right after registration.
 
 Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
 
@@ -107,7 +124,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. The venue area can b
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 44 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 50 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -118,6 +135,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |
 | `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; assigned permits skip taken numbers, wrong guesses use none, and 20 simultaneous registrations get 20 distinct permits |
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
+| `SchedulingFeaturesTest` | Registration signs the user in; signed-in players see who booked a slot without permit numbers, visitors get 401; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `WebApiTest` | Registration assigns sequential unique permits and rejects a registered email in any case; peppered BCrypt login; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
 
 ## Where each advanced concept lives
@@ -133,18 +151,20 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | Database-enforced concurrency | `db/migration/V1__initial_schema.sql`, `V2__report_pipeline.sql`, `V4__permit_number_sequence.sql` (permit numbers from a sequence; unique slot rows, partial unique indexes for confirmed reports and accepted check-ins, one session per player per day) |
 | Scheduled work | `attendance/AttendanceScheduler`, `JobDispatcher.scheduledPoll`, SSE heartbeat |
 | Email verification | `verification/EmailVerificationService` (HMAC-hashed codes, row lock on guesses), `EmailVerificationRepository` (one conditional upsert enforces rate limits), `MailConfig` (SMTP or demo log) |
-| Password hashing | `account/PepperedPasswordEncoder` (BCrypt cost 12 + environment pepper) |
+| Observability | `web/RequestIdFilter` (request id on every log line and in `X-Request-Id`; background jobs log as `job-<id>`) |
+| Notifications | `notification/NotificationHandler` (durable jobs), `notification/MailConfig` (one `Mailer`: SMTP or log) |
+| Password hashing | `account/PepperedPasswordEncoder` (BCrypt cost 12 + environment pepper), `account/LoginThrottle` (blocks repeated wrong passwords) |
 
 ## What is not done yet
 
 - **Real handwriting recognition.** `ocr/DemoOcrEngine` only reads the text layer that synthetic test photos carry. Real camera photos always get zero confidence and go to an administrator. A Tesseract implementation of `OcrEngine` is not written.
 - **HTTPS deployment.** The app runs locally over HTTP. Phone geolocation needs HTTPS outside `localhost`; the demo profile falls back to the configured venue center.
-- **Notifications about changes.** Players see cancellations and revocations on their own pages; no email is sent about them.
 - **Live-camera enforcement.** The page asks for the camera (`capture`), but a browser cannot prove a photo was not chosen from the gallery.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
-- **Notifications** are written to the log; no email is sent.
+- **Real email in the demo** needs your own SMTP settings in `.env` (see above); otherwise emails are written to the log.
+- **Sign-in throttling** is kept in memory, which suits this single-server prototype; several servers would need it in the database.
 - **Optional proposal features** (formal appeals, seven-day restriction after three confirmed warnings, AI-assisted review, historical trends) are not started.
-- **Checklist items not yet covered**: correlation IDs on every log line (only unexpected errors have one), an HTTP-level SSE test, a formal accessibility pass, slides, a fallback recording, and a written grading-evidence matrix.
+- **Checklist items not yet covered**: an HTTP-level SSE test, a formal accessibility pass, slides, a fallback recording, and a written grading-evidence matrix.
 
 ## Deviations from the implementation plan
 

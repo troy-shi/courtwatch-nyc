@@ -10,6 +10,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import nyu.cs6103.courtwatch.audit.AuditRepository;
+import nyu.cs6103.courtwatch.job.BackgroundJob;
+import nyu.cs6103.courtwatch.job.JobDispatcher;
+import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
@@ -37,19 +40,23 @@ public class SessionChangeService {
     private final ScheduleRepository schedules;
     private final AuditRepository audit;
     private final ScheduleEvents events;
+    private final JobRepository jobs;
+    private final JobDispatcher dispatcher;
     private final TransactionTemplate transactions;
     private final ZoneId zone;
     private final Clock clock;
 
     public SessionChangeService(ReportRepository reports, SessionRepository sessions, WarningRepository warnings,
-            ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
-            PlatformTransactionManager transactionManager, ZoneId venueZone, Clock clock) {
+            ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events, JobRepository jobs,
+            JobDispatcher dispatcher, PlatformTransactionManager transactionManager, ZoneId venueZone, Clock clock) {
         this.reports = reports;
         this.sessions = sessions;
         this.warnings = warnings;
         this.schedules = schedules;
         this.audit = audit;
         this.events = events;
+        this.jobs = jobs;
+        this.dispatcher = dispatcher;
         this.transactions = new TransactionTemplate(transactionManager);
         this.zone = venueZone;
         this.clock = clock;
@@ -79,6 +86,7 @@ public class SessionChangeService {
             sessions.end(session.id(), SessionRepository.Status.CANCELLED, accountId, "Cancelled by the player.", now);
             reports.updateStatus(reportId, Report.Status.CANCELLED, "Cancelled by the player before the start.", now);
             audit.record(accountId, "SESSION_CANCELLED", "SESSION", session.id(), "report=" + reportId, now);
+            notifyPlayers(BackgroundJob.NOTIFY_SESSION_CANCELLED, session.id(), now);
             publish(report.scheduleId(), "cancelled");
             return new ChangeResult(reportId, Change.CANCELLED, session.id());
         });
@@ -103,9 +111,16 @@ public class SessionChangeService {
             int dismissed = warnings.dismissOpenForSession(sessionId, adminId, now);
             audit.record(adminId, "SESSION_REVOKED", "SESSION", sessionId,
                     safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed + ")", now);
+            notifyPlayers(BackgroundJob.NOTIFY_SESSION_REVOKED, session.id(), now);
             publish(session.scheduleId(), "revoked");
             return new ChangeResult(reportId, Change.REVOKED, sessionId);
         });
+    }
+
+    /** Stored in the same transaction as the change, so the email goes out only if the change commits. */
+    private void notifyPlayers(String jobType, long sessionId, OffsetDateTime now) {
+        jobs.enqueue(jobType, "SESSION", sessionId, jobType.toLowerCase() + ":" + sessionId, now);
+        dispatcher.wakeAfterCommit();
     }
 
     private void publish(long scheduleId, String reason) {

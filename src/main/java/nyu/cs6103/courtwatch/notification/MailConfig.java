@@ -1,4 +1,4 @@
-package nyu.cs6103.courtwatch.verification;
+package nyu.cs6103.courtwatch.notification;
 
 import java.util.Properties;
 
@@ -13,12 +13,14 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.util.StringUtils;
 
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
+import nyu.cs6103.courtwatch.verification.VerificationMailer;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.RetryLaterException;
 
 /**
- * Chooses how codes are delivered: SMTP when a mail host is configured, the server log in the
- * labeled demo profile, and otherwise registration is unavailable rather than silently unverified.
+ * One mail channel for the whole app: SMTP when a mail host is configured, otherwise the server log.
+ * Registration codes refuse the log channel outside the labeled demo profile, so accounts are never
+ * created unverified by accident.
  */
 @Configuration
 public class MailConfig {
@@ -26,40 +28,52 @@ public class MailConfig {
     private static final Logger log = LoggerFactory.getLogger(MailConfig.class);
 
     @Bean
-    VerificationMailer verificationMailer(CourtWatchProperties properties) {
+    Mailer mailer(CourtWatchProperties properties) {
         CourtWatchProperties.Mail mail = properties.mail();
         if (mail != null && StringUtils.hasText(mail.host())) {
             return smtp(mail);
         }
-        if (properties.demoMode()) {
-            log.warn("No mail server configured; demo profile prints verification codes to this log");
-            return new VerificationMailer() {
-                @Override
-                public Delivery delivery() {
-                    return Delivery.SERVER_LOG;
-                }
-
-                @Override
-                public void send(String email, String code, int validMinutes) {
-                    log.warn("DEMO ONLY (no mail server): verification code for {} is {}", email, code);
-                }
-            };
-        }
-        return new VerificationMailer() {
+        boolean demo = properties.demoMode();
+        log.warn("No mail server configured; emails are written to this log{}", demo ? " (demo profile)" : " without content");
+        return new Mailer() {
             @Override
-            public Delivery delivery() {
-                return Delivery.EMAIL;
+            public boolean delivers() {
+                return false;
             }
 
             @Override
-            public void send(String email, String code, int validMinutes) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
-                        "Email delivery is not set up on this server, so new accounts cannot be verified.");
+            public void send(String to, String subject, String text) {
+                if (demo) {
+                    log.warn("DEMO ONLY (no mail server): email to {}: {} | {}", to, subject, text.replace('\n', ' '));
+                } else {
+                    log.info("Email not sent (no mail server): {}", subject);
+                }
             }
         };
     }
 
-    private static VerificationMailer smtp(CourtWatchProperties.Mail mail) {
+    @Bean
+    VerificationMailer verificationMailer(Mailer mailer, CourtWatchProperties properties) {
+        return new VerificationMailer() {
+            @Override
+            public Delivery delivery() {
+                return mailer.delivers() ? Delivery.EMAIL : Delivery.SERVER_LOG;
+            }
+
+            @Override
+            public void send(String email, String code, int validMinutes) {
+                if (!mailer.delivers() && !properties.demoMode()) {
+                    throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
+                            "Email delivery is not set up on this server, so new accounts cannot be verified.");
+                }
+                mailer.send(email, "CourtWatch NYC verification code", "Your CourtWatch NYC verification code is "
+                        + code + ".\n\nIt expires in " + validMinutes + " minutes. If you did not ask for it, you can "
+                        + "ignore this email.");
+            }
+        };
+    }
+
+    private static Mailer smtp(CourtWatchProperties.Mail mail) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(mail.host());
         sender.setPort(mail.port());
@@ -74,25 +88,23 @@ public class MailConfig {
         props.put("mail.smtp.writetimeout", "10000");
         String from = StringUtils.hasText(mail.from()) ? mail.from() : mail.username();
 
-        return new VerificationMailer() {
+        return new Mailer() {
             @Override
-            public Delivery delivery() {
-                return Delivery.EMAIL;
+            public boolean delivers() {
+                return true;
             }
 
             @Override
-            public void send(String email, String code, int validMinutes) {
+            public void send(String to, String subject, String text) {
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(from);
-                message.setTo(email);
-                message.setSubject("CourtWatch NYC verification code");
-                message.setText("Your CourtWatch NYC verification code is " + code + ".\n\n"
-                        + "It expires in " + validMinutes + " minutes. If you did not try to create an account, "
-                        + "you can ignore this email.");
+                message.setTo(to);
+                message.setSubject(subject);
+                message.setText(text);
                 try {
                     sender.send(message);
                 } catch (MailException exception) {
-                    log.warn("Could not send verification email: {}", exception.getClass().getSimpleName());
+                    log.warn("Could not send email: {}", exception.getClass().getSimpleName());
                     throw new RetryLaterException("We could not send the email right now. Try again in a minute.", 60);
                 }
             }

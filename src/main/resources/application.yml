@@ -25,6 +25,11 @@ server:
         http-only: true
         same-site: strict
 
+logging:
+  pattern:
+    # Request id (or job-<id>) on every log line; see RequestIdFilter.
+    level: "%5p [%X{requestId:-}]"
+
 management:
   endpoints:
     web:

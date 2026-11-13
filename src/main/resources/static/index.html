@@ -11,7 +11,8 @@
 <main>
   <section class="panel">
     <h1>Court schedule</h1>
-    <p class="muted">Confirmed reports from the paper sheet. "Available" means an administrator saw the row blank on the sheet; a slot without any report is unknown, not free.</p>
+    <p class="muted">Confirmed reports from the paper sheet. "Available" means an administrator saw the row blank on the sheet; a slot without any report is unknown, not free.
+      Select a slot to report it or to see who booked it. <a href="kiosk.html">Open the kiosk view</a></p>
     <div class="row">
       <div>
         <label for="date">Date</label>
@@ -32,63 +33,53 @@
       <span style="--swatch: var(--unknown)">Unknown</span>
     </div>
   </section>
+  <section class="panel" id="details" hidden aria-live="polite"></section>
 </main>
 <script src="js/app.js"></script>
+<script src="js/grid.js"></script>
 <script>
   const dateInput = document.getElementById('date');
-  const statusEl = document.getElementById('status');
-  const gridEl = document.getElementById('grid');
-  let stream;
+  const details = document.getElementById('details');
+  let today;
+  let user;
 
-  function time(value) {
-    return value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  function showDetails(html) {
+    details.innerHTML = html;
+    details.hidden = false;
+    details.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  async function load() {
-    const grid = await CW.api('/api/public/schedules/' + dateInput.value);
-    if (!grid.published) {
-      gridEl.innerHTML = '<p class="muted">No sheet has been published for this date.</p>';
-      return;
+  async function openSlot({ court, time, state }) {
+    const title = '<h2>Court ' + court + ' · ' + time + '</h2>';
+    // CONFLICT on the grid means a confirmed booking that a later sheet observation contradicts.
+    if (state === 'CONFIRMED' || state === 'CONFLICT') {
+      const note = state === 'CONFLICT' ? '<p class="muted">A later look at the sheet showed this row blank; an administrator will check.</p>' : '';
+      if (!user.authenticated) return showDetails(title + note + '<p>Booked. <a href="login.html">Sign in</a> to see who booked it.</p>');
+      const slot = await CW.api('/api/schedules/' + dateInput.value + '/slots/' + court + '/' + time);
+      if (!slot.booked) return showDetails(title + '<p class="muted">This booking was just cancelled.</p>');
+      return showDetails(title + note + '<p>' + slot.playType.toLowerCase() + ' from ' + slot.startTime + ' for ' + slot.durationHours
+        + ' hour' + (slot.durationHours > 1 ? 's' : '') + (slot.youArePlaying ? ' · you are playing' : '') + '</p>'
+        + '<ul class="list">' + slot.players.map((name) => '<li>' + CW.escape(name) + '</li>').join('') + '</ul>');
     }
-    const byKey = new Map(grid.cells.map((c) => [c.court + '|' + c.time, c]));
-    let html = '<table class="grid"><thead><tr><th scope="col">Time</th>';
-    for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
-    html += '</tr></thead><tbody>';
-    for (const hour of grid.hours) {
-      html += '<tr><th scope="row">' + hour + '</th>';
-      for (const court of grid.courts) {
-        const cell = byKey.get(court + '|' + hour);
-        const label = { CONFIRMED: cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles', OBSERVED_BLANK: 'Available',
-          CONFLICT: 'Conflict', UNKNOWN: 'Unknown' }[cell.state];
-        const extra = [];
-        if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
-        if (cell.pendingReports) extra.push(cell.pendingReports + ' checking');
-        if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
-        html += '<td class="' + cell.state + '">' + label
-          + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '') + '</td>';
-      }
-      html += '</tr>';
+    if (dateInput.value !== today) {
+      return showDetails(title + '<p class="muted">Reports can only be sent for today\'s sheet.</p>');
     }
-    gridEl.innerHTML = html + '</tbody></table>';
-  }
-
-  // Server-Sent Events: the server pushes a message after each committed change; EventSource reconnects on its own.
-  function subscribe() {
-    if (stream) stream.close();
-    stream = new EventSource('/api/public/schedules/' + dateInput.value + '/stream');
-    stream.addEventListener('open', () => { statusEl.textContent = 'Live updates on'; });
-    stream.addEventListener('schedule', () => load());
-    stream.addEventListener('error', () => { statusEl.textContent = 'Reconnecting…'; });
+    showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?court=' + court
+      + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
   }
 
   (async () => {
-    await CW.renderHeader('index.html');
-    const cfg = await CW.config();
-    dateInput.value = cfg.today;
-    dateInput.addEventListener('change', () => { load(); subscribe(); });
-    await load();
-    subscribe();
-  })().catch((e) => { statusEl.textContent = e.message; });
+    user = await CW.renderHeader('index.html');
+    today = (await CW.config()).today;
+    dateInput.value = today;
+    const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
+      date: () => dateInput.value, clickable: true });
+    dateInput.addEventListener('change', () => { details.hidden = true; refresh(); });
+    document.getElementById('grid').addEventListener('click', (event) => {
+      const cell = event.target.closest('button.cell');
+      if (cell) openSlot(cell.dataset).catch((e) => showDetails('<p class="message show error">' + CW.escape(e.message) + '</p>'));
+    });
+  })().catch((e) => { document.getElementById('status').textContent = e.message; });
 </script>
 </body>
 </html>

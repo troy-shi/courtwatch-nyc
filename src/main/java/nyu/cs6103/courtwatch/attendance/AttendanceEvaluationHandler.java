@@ -2,6 +2,7 @@ package nyu.cs6103.courtwatch.attendance;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,8 +36,8 @@ public class AttendanceEvaluationHandler implements JobHandler {
     }
 
     @Override
-    public String jobType() {
-        return BackgroundJob.EVALUATE_ATTENDANCE;
+    public Set<String> jobTypes() {
+        return Set.of(BackgroundJob.EVALUATE_ATTENDANCE);
     }
 
     @Override

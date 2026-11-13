@@ -2,10 +2,12 @@ package nyu.cs6103.courtwatch.web;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -92,8 +94,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> handleUnexpected(Exception exception) {
-        // The correlation id lets the log line be matched to a user report without leaking details.
-        String correlationId = UUID.randomUUID().toString();
+        // The request id is on every log line of this request, so a user report leads straight to them.
+        String correlationId = Optional.ofNullable(MDC.get(RequestIdFilter.MDC_KEY)).orElseGet(() -> UUID.randomUUID().toString());
         log.error("Unhandled error correlationId={}", correlationId, exception);
         Map<String, Object> body = body("INTERNAL_ERROR", "Something went wrong. Please try again.");
         body.put("correlationId", correlationId);

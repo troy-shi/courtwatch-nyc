@@ -48,6 +48,19 @@ public class SessionRepository {
         return jdbc.sql(SELECT + " WHERE cs.id = :id").param("id", id).query(this::map).optional();
     }
 
+    /** The active session holding this court hour, if any (only active sessions own slot rows). */
+    public Optional<Session> findActiveAt(LocalDate date, int court, LocalTime slot) {
+        return jdbc.sql(SELECT + """
+                JOIN confirmed_slots s ON s.session_id = cs.id
+                WHERE ps.schedule_date = :date AND s.court_number = :court AND s.slot_time = :slot
+                """)
+                .param("date", date)
+                .param("court", court)
+                .param("slot", slot)
+                .query(this::map)
+                .optional();
+    }
+
     /**
      * Locks the session row. Callers lock the source report first, the same order confirmation
      * uses, so a cancellation and a confirmation never deadlock.
@@ -88,6 +101,18 @@ public class SessionRepository {
                 session.startTime().toString(), session.durationHours(), session.playType(), session.status().name(),
                 session.sourceReportId(), session.source(), session.endReason(), session.endedAt(),
                 participants(session.id()))).toList();
+    }
+
+    /** Emails of the listed players who have an active account; they get notified about changes. */
+    public List<String> recipientEmails(long sessionId) {
+        return jdbc.sql("""
+                SELECT a.email FROM session_participants sp JOIN accounts a ON a.id = sp.account_id
+                WHERE sp.session_id = :id AND a.status = 'ACTIVE'
+                ORDER BY sp.position_number
+                """)
+                .param("id", sessionId)
+                .query(String.class)
+                .list();
     }
 
     public List<Participant> participants(long sessionId) {

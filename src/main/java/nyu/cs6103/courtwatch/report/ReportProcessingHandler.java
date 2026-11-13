@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,8 +76,8 @@ public class ReportProcessingHandler implements JobHandler {
     }
 
     @Override
-    public String jobType() {
-        return BackgroundJob.PROCESS_REPORT;
+    public Set<String> jobTypes() {
+        return Set.of(BackgroundJob.PROCESS_REPORT);
     }
 
     @Override

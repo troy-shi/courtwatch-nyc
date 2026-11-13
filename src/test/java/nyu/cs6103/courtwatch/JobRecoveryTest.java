@@ -3,6 +3,7 @@ package nyu.cs6103.courtwatch;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.OffsetDateTime;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -29,8 +30,8 @@ class JobRecoveryTest extends PostgresIntegrationTest {
         JobHandler alwaysFailingHandler() {
             return new JobHandler() {
                 @Override
-                public String jobType() {
-                    return ALWAYS_FAILS;
+                public Set<String> jobTypes() {
+                    return Set.of(ALWAYS_FAILS);
                 }
 
                 @Override
@@ -59,7 +60,8 @@ class JobRecoveryTest extends PostgresIntegrationTest {
 
         drainJobs();
 
-        assertThat(count("SELECT COUNT(*) FROM background_jobs WHERE status = 'COMPLETED'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM background_jobs WHERE job_type = 'PROCESS_REPORT' AND status = 'COMPLETED'"))
+                .isEqualTo(1);
         assertThat(reportStatus(reportId)).isEqualTo("CONFIRMED");
     }
 

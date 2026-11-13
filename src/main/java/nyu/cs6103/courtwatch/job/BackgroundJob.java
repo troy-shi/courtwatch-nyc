@@ -5,4 +5,7 @@ public record BackgroundJob(long id, String jobType, String aggregateType, long 
     public static final String PROCESS_REPORT = "PROCESS_REPORT";
     public static final String EVALUATE_ATTENDANCE = "EVALUATE_ATTENDANCE";
     public static final String NOTIFY_WARNING_DECISION = "NOTIFY_WARNING_DECISION";
+    public static final String NOTIFY_SESSION_CONFIRMED = "NOTIFY_SESSION_CONFIRMED";
+    public static final String NOTIFY_SESSION_CANCELLED = "NOTIFY_SESSION_CANCELLED";
+    public static final String NOTIFY_SESSION_REVOKED = "NOTIFY_SESSION_REVOKED";
 }

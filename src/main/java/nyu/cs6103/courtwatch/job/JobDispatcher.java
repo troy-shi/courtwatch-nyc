@@ -13,17 +13,18 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
+import nyu.cs6103.courtwatch.web.RequestIdFilter;
 
 /**
  * Moves durable jobs from the database into the bounded executor. It claims only as many rows
@@ -46,7 +47,9 @@ public class JobDispatcher {
             CourtWatchProperties properties, Clock clock) {
         this.jobs = jobs;
         this.executor = executor;
-        this.handlers = handlers.stream().collect(Collectors.toMap(JobHandler::jobType, Function.identity()));
+        this.handlers = handlers.stream()
+                .flatMap(handler -> handler.jobTypes().stream().map(type -> Map.entry(type, handler)))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         this.config = properties.jobs();
         this.clock = clock;
     }
@@ -138,6 +141,7 @@ public class JobDispatcher {
 
     private void run(BackgroundJob job) {
         JobHandler handler = handlers.get(job.jobType());
+        MDC.put(RequestIdFilter.MDC_KEY, "job-" + job.id());
         try {
             if (handler == null) {
                 throw new IllegalStateException("No handler for job type " + job.jobType());
@@ -150,6 +154,8 @@ public class JobDispatcher {
                     job.aggregateId(), job.attempts(), exception.toString());
             OffsetDateTime retryAt = OffsetDateTime.now(clock).plusSeconds(config.retryDelaySeconds() * job.attempts());
             jobs.retryOrFail(job.id(), job.attempts(), config.maxAttempts(), exception.toString(), retryAt);
+        } finally {
+            MDC.remove(RequestIdFilter.MDC_KEY);
         }
     }
 }

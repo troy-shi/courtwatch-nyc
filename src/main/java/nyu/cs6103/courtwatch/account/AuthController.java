@@ -4,7 +4,14 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import nyu.cs6103.courtwatch.verification.EmailVerificationService;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -27,10 +36,14 @@ public class AuthController {
 
     private final EmailVerificationService verification;
     private final AccountRepository accounts;
+    private final UserDetailsService userDetails;
+    private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
-    public AuthController(EmailVerificationService verification, AccountRepository accounts) {
+    public AuthController(EmailVerificationService verification, AccountRepository accounts,
+            UserDetailsService userDetails) {
         this.verification = verification;
         this.accounts = accounts;
+        this.userDetails = userDetails;
     }
 
     public record CodeRequest(@NotBlank @Email @Size(max = 254) String email) {
@@ -53,12 +66,32 @@ public class AuthController {
         return verification.sendCode(request.email());
     }
 
-    /** Step 2: create the account only when the emailed code matches; the server assigns the permit number. */
+    /**
+     * Step 2: create the account only when the emailed code matches; the server assigns the permit
+     * number. The new user is signed in right away, so there is no second login form.
+     */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public EmailVerificationService.Registered register(@Valid @RequestBody RegisterRequest request) {
-        return verification.register(request.fullName(), request.email(), request.password(),
-                request.verificationCode());
+    public EmailVerificationService.Registered register(@Valid @RequestBody RegisterRequest request,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        EmailVerificationService.Registered created = verification.register(request.fullName(), request.email(),
+                request.password(), request.verificationCode());
+        signIn(request.email(), httpRequest, httpResponse);
+        return created;
+    }
+
+    /** Same result as a form login: a fresh session id (no session fixation) holding the security context. */
+    private void signIn(String email, HttpServletRequest request, HttpServletResponse response) {
+        UserDetails user = userDetails.loadUserByUsername(email);
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(user, null,
+                user.getAuthorities());
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
+        }
+        contextRepository.saveContext(context, request, response);
     }
 
     @GetMapping("/me")

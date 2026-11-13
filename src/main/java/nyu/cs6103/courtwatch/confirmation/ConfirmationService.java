@@ -18,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
+import nyu.cs6103.courtwatch.job.BackgroundJob;
+import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.Schedule;
@@ -46,18 +48,20 @@ public class ConfirmationService {
     private final ScheduleRepository schedules;
     private final AuditRepository audit;
     private final ScheduleEvents events;
+    private final JobRepository jobs;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public ConfirmationService(ReportRepository reports, ConfirmationRepository confirmations,
             AccountRepository accounts, ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
-            PlatformTransactionManager transactionManager, Clock clock) {
+            JobRepository jobs, PlatformTransactionManager transactionManager, Clock clock) {
         this.reports = reports;
         this.confirmations = confirmations;
         this.accounts = accounts;
         this.schedules = schedules;
         this.audit = audit;
         this.events = events;
+        this.jobs = jobs;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -118,6 +122,8 @@ public class ConfirmationService {
         audit.record(actorId, actorId == null ? "REPORT_AUTO_CONFIRMED" : "REPORT_APPROVED", "REPORT", reportId,
                 "session=" + sessionId, now);
         events.publishAfterCommit(scheduleDate(report), "confirmed");
+        // Picked up by the next poll; waking the dispatcher here would create a dependency cycle.
+        jobs.enqueue(BackgroundJob.NOTIFY_SESSION_CONFIRMED, "SESSION", sessionId, "notify-confirmed:" + sessionId, now);
         return new Result(Outcome.CONFIRMED, null, sessionId);
     }
 

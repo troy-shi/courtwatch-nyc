@@ -1,18 +1,26 @@
 package nyu.cs6103.courtwatch.support;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.context.annotation.Primary;
 
+import nyu.cs6103.courtwatch.notification.Mailer;
 import nyu.cs6103.courtwatch.verification.VerificationMailer;
 import nyu.cs6103.courtwatch.web.RetryLaterException;
 
-/** Test mailer: remembers the last code per address instead of sending email. */
+/** Test mailer: remembers codes and messages instead of sending email. */
 @Primary
-public class RecordingMailer implements VerificationMailer {
+public class RecordingMailer implements VerificationMailer, Mailer {
+
+    public record Message(String to, String subject, String text) {
+    }
+
+    private final List<Message> messages = new CopyOnWriteArrayList<>();
 
     private final Map<String, String> lastCode = new ConcurrentHashMap<>();
     private final AtomicInteger sends = new AtomicInteger();
@@ -32,6 +40,20 @@ public class RecordingMailer implements VerificationMailer {
         lastCode.put(email, code);
     }
 
+    @Override
+    public boolean delivers() {
+        return true;
+    }
+
+    @Override
+    public void send(String to, String subject, String text) {
+        messages.add(new Message(to, subject, text));
+    }
+
+    public List<Message> messages() {
+        return List.copyOf(messages);
+    }
+
     public String codeFor(String email) {
         return lastCode.get(email.toLowerCase());
     }
@@ -46,6 +68,7 @@ public class RecordingMailer implements VerificationMailer {
 
     public void reset() {
         lastCode.clear();
+        messages.clear();
         sends.set(0);
         failNext.set(false);
     }

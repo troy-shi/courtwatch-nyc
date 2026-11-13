@@ -182,6 +182,10 @@
     user = await CW.requireSignIn();
     const cfg = await CW.config();
     els.demoPhoto.hidden = !cfg.demoMode;
+    // Coming from a slot on the schedule page: preselect its court and time.
+    const params = new URLSearchParams(location.search);
+    if (params.get('court')) els.court.value = params.get('court');
+    if (params.get('time')) els.time.value = params.get('time');
     renderPlayers();
     await loadMine();
   })().catch((e) => CW.show(els.message, e.message, false));

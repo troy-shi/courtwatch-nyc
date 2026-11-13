@@ -25,6 +25,7 @@
     const sessions = await CW.api('/api/sessions/mine');
     list.innerHTML = sessions.length ? sessions.map((s) => '<li><strong>Court ' + s.court + ' · ' + s.startTime
       + '</strong> ' + s.playType.toLowerCase() + ' (' + s.durationHours + 'h) '
+      + '<a href="/api/sessions/' + s.sessionId + '/calendar.ics">Add to calendar</a> '
       + (s.checkedIn ? '<span class="badge">Checked in</span>'
         : s.attendanceTracked ? '<button data-id="' + s.sessionId + '">Check in here</button>'
           : '<span class="muted">Attendance not tracked: not every player has an account.</span>')

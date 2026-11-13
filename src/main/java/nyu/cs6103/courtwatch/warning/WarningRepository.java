@@ -69,6 +69,10 @@ public class WarningRepository {
                 .update() == 1;
     }
 
+    public Optional<Long> findAccountId(long warningId) {
+        return jdbc.sql("SELECT account_id FROM warnings WHERE id = :id").param("id", warningId).query(Long.class).optional();
+    }
+
     public Optional<Warning> lockById(long id) {
         return jdbc.sql("""
                 SELECT id, session_id, report_id, account_id, warning_type, status, created_at, decided_at
@@ -105,6 +109,10 @@ public class WarningRepository {
                 .param("text", text)
                 .param("at", at)
                 .update();
+    }
+
+    public Optional<WarningView> findView(long id) {
+        return jdbc.sql(VIEW_SELECT + " WHERE w.id = :id").param("id", id).query(this::mapView).optional();
     }
 
     public List<WarningView> listForAccount(long accountId) {

@@ -96,6 +96,11 @@ td.CONFIRMED { background: var(--confirmed); color: var(--confirmed-text); }
 td.OBSERVED_BLANK { background: var(--blank); }
 td.CONFLICT { background: var(--conflict); color: var(--conflict-text); }
 td.UNKNOWN { background: var(--unknown); color: var(--muted); }
+table.grid td:has(button.cell) { padding: 0; }
+button.cell { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px; cursor: pointer; }
+button.cell:hover { filter: brightness(0.95); }
+button.cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+a.button { display: inline-block; padding: 6px 12px; border-radius: 6px; background: var(--accent); color: var(--accent-text); text-decoration: none; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 0.9rem; }
 .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--swatch); }
@@ -108,3 +113,7 @@ td.UNKNOWN { background: var(--unknown); color: var(--muted); }
 .actions button { margin-top: 6px; }
 
 header .who { color: var(--accent-text); opacity: 0.85; font-size: 0.9em; }
+
+body.kiosk main { max-width: none; }
+.kiosk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+body.kiosk table.grid th, body.kiosk table.grid td { font-size: 1.1rem; padding: 10px; }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kiosk · CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="kiosk">
+<main>
+  <div class="kiosk-head">
+    <h1 id="venue">CourtWatch NYC</h1>
+    <p><strong id="clock"></strong> · <span id="status" class="muted">Loading…</span></p>
+  </div>
+  <div class="grid-wrap" id="grid"></div>
+  <div class="legend">
+    <span style="--swatch: var(--confirmed)">Confirmed</span>
+    <span style="--swatch: var(--blank)">Available</span>
+    <span style="--swatch: var(--conflict)">Conflict</span>
+    <span style="--swatch: var(--unknown)">Unknown: no report yet, check the paper sheet</span>
+  </div>
+</main>
+<script src="js/app.js"></script>
+<script src="js/grid.js"></script>
+<script>
+  // Full-screen view of today's grid for a screen at the courts. It updates itself through live updates.
+  (async () => {
+    const cfg = await CW.config();
+    document.getElementById('venue').textContent = cfg.venueName + ' courts';
+    const clock = document.getElementById('clock');
+    const tick = () => { clock.textContent = new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }); };
+    tick();
+    setInterval(tick, 30000);
+    CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'), date: () => cfg.today });
+  })().catch((e) => { document.getElementById('status').textContent = e.message; });
+</script>
+</body>
+</html>
