@@ -19,7 +19,7 @@ public record Report(
         Source source,
         OffsetDateTime receivedAt) {
 
-    public enum Status { PENDING_PROCESSING, PENDING_REVIEW, CONFIRMED, CONFLICT, REJECTED }
+    public enum Status { PENDING_PROCESSING, PENDING_REVIEW, CONFIRMED, CONFLICT, REJECTED, CANCELLED, REVOKED }
 
     public enum Source { PLAYER, ADMIN_TRANSCRIPTION }
 
@@ -42,6 +42,11 @@ public record Report(
         public int players() {
             return players;
         }
+    }
+
+    /** Not confirmed and not finished: the player may still withdraw it or change the players. */
+    public boolean isOpen() {
+        return isUndecided() || status == Status.CONFLICT;
     }
 
     public boolean isUndecided() {

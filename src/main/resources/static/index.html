@@ -11,7 +11,7 @@
 <main>
   <section class="panel">
     <h1>Court schedule</h1>
-    <p class="muted">Confirmed reports from the paper sheet. A slot without a report is unknown, not free.</p>
+    <p class="muted">Confirmed reports from the paper sheet. "Available" means an administrator saw the row blank on the sheet; a slot without any report is unknown, not free.</p>
     <div class="row">
       <div>
         <label for="date">Date</label>
@@ -27,7 +27,7 @@
     <div class="grid-wrap" id="grid"></div>
     <div class="legend">
       <span style="--swatch: var(--confirmed)">Confirmed</span>
-      <span style="--swatch: var(--blank)">Observed blank</span>
+      <span style="--swatch: var(--blank)">Available</span>
       <span style="--swatch: var(--conflict)">Conflict</span>
       <span style="--swatch: var(--unknown)">Unknown</span>
     </div>
@@ -58,7 +58,7 @@
       html += '<tr><th scope="row">' + hour + '</th>';
       for (const court of grid.courts) {
         const cell = byKey.get(court + '|' + hour);
-        const label = { CONFIRMED: cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles', OBSERVED_BLANK: 'Blank',
+        const label = { CONFIRMED: cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles', OBSERVED_BLANK: 'Available',
           CONFLICT: 'Conflict', UNKNOWN: 'Unknown' }[cell.state];
         const extra = [];
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));

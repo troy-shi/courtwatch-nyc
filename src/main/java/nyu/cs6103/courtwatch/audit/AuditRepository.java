@@ -1,6 +1,7 @@
 package nyu.cs6103.courtwatch.audit;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -31,5 +32,24 @@ public class AuditRepository {
                 .param("details", details)
                 .param("at", at)
                 .update();
+    }
+
+    public record AuditEntry(long id, OffsetDateTime at, String actorName, String actorRole, String eventType,
+            String aggregateType, Long aggregateId, String details) {
+    }
+
+    /** Newest changes first, with who made them; a null actor means the system did it. */
+    public List<AuditEntry> recent(int limit) {
+        return jdbc.sql("""
+                SELECT e.id, e.created_at, a.full_name, a.role, e.event_type, e.aggregate_type, e.aggregate_id, e.details
+                FROM audit_events e LEFT JOIN accounts a ON a.id = e.actor_id
+                ORDER BY e.created_at DESC, e.id DESC
+                LIMIT :limit
+                """)
+                .param("limit", limit)
+                .query((rs, row) -> new AuditEntry(rs.getLong("id"), rs.getObject("created_at", OffsetDateTime.class),
+                        rs.getString("full_name"), rs.getString("role"), rs.getString("event_type"),
+                        rs.getString("aggregate_type"), (Long) rs.getObject("aggregate_id"), rs.getString("details")))
+                .list();
     }
 }

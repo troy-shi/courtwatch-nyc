@@ -36,9 +36,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     private static final List<DemoPlayer> PLAYERS = List.of(
             new DemoPlayer("Avery Test", "TEST-1001", "avery@courtwatch.test"),
-            new DemoPlayer("Blair Sample", "TEST-1002", "blair@courtwatch.test"),
-            new DemoPlayer("Casey Demo", "TEST-1003", "casey@courtwatch.test"),
-            new DemoPlayer("Devon Mock", "TEST-1004", "devon@courtwatch.test"));
+            new DemoPlayer("Blair Sample", "TEST-1002", "blair@courtwatch.test"));
 
     private final AccountRepository accounts;
     private final RegistrationService registration;

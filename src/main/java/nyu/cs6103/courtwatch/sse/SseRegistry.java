@@ -11,6 +11,8 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -86,6 +88,13 @@ public class SseRegistry {
                 log.debug("Removed disconnected SSE client for {}", date);
             }
         }
+    }
+
+    /** Closes open streams first, so graceful shutdown does not wait for browsers that never disconnect. */
+    @EventListener(ContextClosedEvent.class)
+    void completeAllOnShutdown() {
+        subscribers.values().forEach(forDate -> forDate.forEach(SseEmitter::complete));
+        subscribers.clear();
     }
 
     @PreDestroy

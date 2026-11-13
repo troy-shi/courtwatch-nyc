@@ -105,10 +105,12 @@ public class ScheduleRepository {
 
     public List<BlankRow> latestBlankObservations(long scheduleId) {
         return jdbc.sql("""
-                SELECT court_number, slot_time, MAX(observed_at) AS observed_at
-                FROM sheet_observations
-                WHERE schedule_id = :scheduleId AND observed_state = 'BLANK'
-                GROUP BY court_number, slot_time
+                SELECT court_number, slot_time, observed_at
+                FROM (SELECT DISTINCT ON (court_number, slot_time) court_number, slot_time, observed_state, observed_at
+                      FROM sheet_observations
+                      WHERE schedule_id = :scheduleId
+                      ORDER BY court_number, slot_time, observed_at DESC, id DESC) latest
+                WHERE observed_state = 'BLANK'
                 """)
                 .param("scheduleId", scheduleId)
                 .query((rs, row) -> new BlankRow(
@@ -119,10 +121,21 @@ public class ScheduleRepository {
     }
 
     public void insertBlankObservation(long scheduleId, int court, LocalTime slot, long adminId, OffsetDateTime at) {
+        insertObservation(scheduleId, court, slot, "BLANK", adminId, at);
+    }
+
+    /** A CLEARED observation hides earlier blank ones, so the slot shows as unknown again. */
+    public void insertClearedObservation(long scheduleId, int court, LocalTime slot, long adminId, OffsetDateTime at) {
+        insertObservation(scheduleId, court, slot, "CLEARED", adminId, at);
+    }
+
+    private void insertObservation(long scheduleId, int court, LocalTime slot, String state, long adminId,
+            OffsetDateTime at) {
         jdbc.sql("""
                 INSERT INTO sheet_observations (schedule_id, court_number, slot_time, observed_state, observed_by, observed_at)
-                VALUES (:scheduleId, :court, :slot, 'BLANK', :adminId, :at)
+                VALUES (:scheduleId, :court, :slot, :state, :adminId, :at)
                 """)
+                .param("state", state)
                 .param("scheduleId", scheduleId)
                 .param("court", court)
                 .param("slot", slot)

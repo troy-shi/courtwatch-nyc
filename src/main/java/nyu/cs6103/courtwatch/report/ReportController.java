@@ -10,7 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -18,7 +21,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
+import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.web.ApiException;
 
 @RestController
@@ -27,12 +35,21 @@ public class ReportController {
 
     private final ReportService reportService;
     private final ReportRepository reports;
+    private final SessionChangeService changes;
     private final CurrentAccounts currentAccounts;
 
-    public ReportController(ReportService reportService, ReportRepository reports, CurrentAccounts currentAccounts) {
+    public ReportController(ReportService reportService, ReportRepository reports, SessionChangeService changes,
+            CurrentAccounts currentAccounts) {
         this.reportService = reportService;
         this.reports = reports;
+        this.changes = changes;
         this.currentAccounts = currentAccounts;
+    }
+
+    public record PlayerInput(@Size(max = 100) String fullName, @Size(max = 40) String permitNumber) {
+    }
+
+    public record PlayersRequest(@NotEmpty @Size(max = 4) List<@Valid PlayerInput> players) {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -62,6 +79,32 @@ public class ReportController {
     @GetMapping("/mine")
     public List<ReportRepository.ReportSummary> mine(Authentication authentication) {
         return reports.listByReporter(currentAccounts.require(authentication).id());
+    }
+
+    /** Withdraws an open report, or cancels its confirmed session if it has not started yet. */
+    @PostMapping("/{id}/cancel")
+    public SessionChangeService.ChangeResult cancel(@PathVariable long id, Authentication authentication) {
+        return changes.cancelByPlayer(id, currentAccounts.require(authentication).id());
+    }
+
+    @GetMapping("/{id}/participants")
+    public List<Report.Participant> participants(@PathVariable long id, Authentication authentication) {
+        Account account = currentAccounts.require(authentication);
+        reports.findById(id).filter(report -> report.reporterId() == account.id())
+                .orElseThrow(() -> ApiException.notFound("Report not found."));
+        return reports.participants(id);
+    }
+
+    /** Changes the players of a report that is not confirmed yet. Court and time need a new report and photo. */
+    @PutMapping("/{id}/participants")
+    public List<Report.Participant> editParticipants(@PathVariable long id, @Valid @RequestBody PlayersRequest request,
+            Authentication authentication) {
+        List<Report.Participant> players = new ArrayList<>();
+        for (int i = 0; i < request.players().size(); i++) {
+            PlayerInput input = request.players().get(i);
+            players.add(new Report.Participant(i + 1, input.fullName(), input.permitNumber()));
+        }
+        return reportService.editParticipants(currentAccounts.require(authentication), id, players);
     }
 
     private static LocalTime parseTime(String value) {

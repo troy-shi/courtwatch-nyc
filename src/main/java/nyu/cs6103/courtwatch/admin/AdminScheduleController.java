@@ -39,7 +39,7 @@ public class AdminScheduleController {
     public record PublishRequest(@NotNull LocalDate date) {
     }
 
-    public record TranscriptionRequest(@NotEmpty @Valid List<TranscriptionService.Entry> entries) {
+    public record TranscriptionRequest(@NotEmpty List<TranscriptionService.@Valid Entry> entries) {
     }
 
     @PostMapping

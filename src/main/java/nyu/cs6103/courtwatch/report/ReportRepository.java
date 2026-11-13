@@ -72,6 +72,10 @@ public class ReportRepository {
                 .update();
     }
 
+    public void deleteParticipants(long reportId) {
+        jdbc.sql("DELETE FROM report_participants WHERE report_id = :reportId").param("reportId", reportId).update();
+    }
+
     public Optional<Report> findById(long id) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM reports WHERE id = :id")
                 .param("id", id)

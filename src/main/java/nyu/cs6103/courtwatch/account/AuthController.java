@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import nyu.cs6103.courtwatch.verification.EmailVerificationService;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -23,30 +25,40 @@ import jakarta.validation.constraints.Size;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final RegistrationService registration;
+    private final EmailVerificationService verification;
     private final AccountRepository accounts;
 
-    public AuthController(RegistrationService registration, AccountRepository accounts) {
-        this.registration = registration;
+    public AuthController(EmailVerificationService verification, AccountRepository accounts) {
+        this.verification = verification;
         this.accounts = accounts;
+    }
+
+    public record CodeRequest(@NotBlank @Email @Size(max = 254) String email) {
     }
 
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String fullName,
-            @NotBlank @Size(max = 40) @Pattern(regexp = "[A-Za-z0-9-]+", message = "use letters, digits, and dashes")
-            String permitNumber,
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 72) String password) {
+            @NotBlank @Size(min = 8, max = 72) String password,
+            @NotBlank @Pattern(regexp = "\\d{6}", message = "enter the 6-digit code from the email")
+            String verificationCode) {
     }
 
     public record Me(boolean authenticated, Long id, String fullName, String permitNumber, String email, String role) {
     }
 
+    /** Step 1 of registration: email a six-digit code to the address. */
+    @PostMapping("/verification-code")
+    public EmailVerificationService.CodeSent sendCode(@Valid @RequestBody CodeRequest request) {
+        return verification.sendCode(request.email());
+    }
+
+    /** Step 2: create the account only when the emailed code matches; the server assigns the permit number. */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> register(@Valid @RequestBody RegisterRequest request) {
-        long id = registration.register(request.fullName(), request.permitNumber(), request.email(), request.password());
-        return Map.of("id", id);
+    public EmailVerificationService.Registered register(@Valid @RequestBody RegisterRequest request) {
+        return verification.register(request.fullName(), request.email(), request.password(),
+                request.verificationCode());
     }
 
     @GetMapping("/me")

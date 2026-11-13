@@ -58,7 +58,8 @@ const CW = (() => {
     const user = await me();
     const links = [['index.html', 'Schedule']];
     if (user.authenticated) {
-      links.push(['report.html', 'Report'], ['checkin.html', 'Check in'], ['warnings.html', 'Warnings']);
+      links.push(['report.html', 'Report'], ['checkin.html', 'Check in'], ['warnings.html', 'Warnings'],
+        ['account.html', 'Account']);
       if (user.role === 'ADMIN') links.push(['admin.html', 'Admin']);
     }
     header.innerHTML = '<span class="brand">CourtWatch NYC</span>';
@@ -70,6 +71,10 @@ const CW = (() => {
       header.appendChild(a);
     }
     if (user.authenticated) {
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = user.fullName + ' · ' + user.permitNumber;
+      header.appendChild(who);
       const out = document.createElement('button');
       out.className = 'link';
       out.textContent = 'Sign out';

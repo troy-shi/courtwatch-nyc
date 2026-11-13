@@ -1,6 +1,9 @@
 spring:
   application:
     name: CourtWatch NYC
+  config:
+    # Local, Git-ignored settings (KEY=VALUE lines). Real environment variables still win.
+    import: optional:file:./.env[.properties]
   datasource:
     url: ${COURTWATCH_DB_URL:jdbc:postgresql://localhost:5432/courtwatch}
     username: ${COURTWATCH_DB_USER:courtwatch}
@@ -48,6 +51,19 @@ courtwatch:
     max-attempts: 3
     lease-seconds: 300
     retry-delay-seconds: 10
+  mail:
+    # Leave the host empty to disable email. The demo profile then prints codes to the server log.
+    host: ${COURTWATCH_MAIL_HOST:}
+    port: ${COURTWATCH_MAIL_PORT:465}
+    ssl: ${COURTWATCH_MAIL_SSL:true}
+    username: ${COURTWATCH_MAIL_USERNAME:}
+    password: ${COURTWATCH_MAIL_PASSWORD:}
+    from: ${COURTWATCH_MAIL_FROM:}
+  verification:
+    code-ttl-minutes: 10
+    resend-cooldown-seconds: 60
+    max-sends-per-hour: 5
+    max-attempts: 5
   ocr:
     engine: demo
     confidence-threshold: 0.80

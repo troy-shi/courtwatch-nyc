@@ -43,8 +43,9 @@ public class AttendanceEvaluationHandler implements JobHandler {
     public void handle(BackgroundJob job) {
         long sessionId = job.aggregateId();
         transactions.executeWithoutResult(status -> {
-            if (attendance.lockSessionForEvaluation(sessionId).isPresent()) {
-                return;
+            AttendanceRepository.EvaluationLock lock = attendance.lockSessionForEvaluation(sessionId);
+            if (lock.evaluatedAt() != null || !lock.active()) {
+                return; // Already evaluated, or cancelled/revoked: no warnings for an ended session.
             }
             OffsetDateTime now = OffsetDateTime.now(clock);
             int created = 0;

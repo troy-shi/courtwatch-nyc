@@ -160,4 +160,16 @@ public class WarningRepository {
                 rs.getObject("decided_at", OffsetDateTime.class),
                 rs.getString("latest_explanation"));
     }
+
+    /** Open warnings of a revoked session no longer apply. Returns how many were dismissed. */
+    public int dismissOpenForSession(long sessionId, long adminId, OffsetDateTime at) {
+        return jdbc.sql("""
+                UPDATE warnings SET status = 'DISMISSED', decided_at = :at, decided_by = :adminId
+                WHERE session_id = :sessionId AND status IN ('PENDING', 'EXPLAINED')
+                """)
+                .param("sessionId", sessionId)
+                .param("adminId", adminId)
+                .param("at", at)
+                .update();
+    }
 }

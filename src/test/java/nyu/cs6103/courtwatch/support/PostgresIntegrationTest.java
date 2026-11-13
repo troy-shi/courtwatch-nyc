@@ -11,6 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -36,6 +37,7 @@ import nyu.cs6103.courtwatch.schedule.ScheduleService;
         "courtwatch.password-pepper=test-only-pepper",
         "spring.datasource.hikari.maximum-pool-size=30",
         "logging.level.io.zonky.test.db.postgres=WARN" })
+@Import(RecordingMailer.class)
 public abstract class PostgresIntegrationTest {
 
     /** A Monday in the venue's time zone; tests move the clock within this day. */
@@ -68,15 +70,20 @@ public abstract class PostgresIntegrationTest {
     protected ReportService reportService;
     @Autowired
     protected JobDispatcher dispatcher;
+    @Autowired
+    protected RecordingMailer mailer;
 
     @BeforeEach
     void resetDatabaseAndClock() {
         jdbc.sql("""
                 TRUNCATE audit_events, background_jobs, warning_explanations, warnings, check_ins,
                          session_participants, confirmed_slots, confirmed_sessions, ocr_results, evidence_files,
-                         report_participants, sheet_observations, reports, published_schedules, accounts
+                         report_participants, sheet_observations, reports, published_schedules, accounts,
+                         email_verifications
                 RESTART IDENTITY CASCADE
                 """).update();
+        jdbc.sql("ALTER SEQUENCE permit_number_seq RESTART").update();
+        mailer.reset();
         setTime(LocalTime.of(8, 0));
     }
 

@@ -47,6 +47,9 @@ public class CheckInService {
         if (!attendance.isParticipant(sessionId, accountId)) {
             throw ApiException.forbidden("You are not listed as a player in this session.");
         }
+        if (!session.active()) {
+            throw new ConflictException("This session was cancelled or revoked.");
+        }
         if (!session.attendanceTracked()) {
             throw new ConflictException("Attendance is not tracked because not every player has an account.");
         }

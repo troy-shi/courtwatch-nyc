@@ -14,7 +14,10 @@ import org.springframework.stereotype.Repository;
 public class AttendanceRepository {
 
     public record SessionInfo(long id, LocalDate date, int court, LocalTime startTime, int durationHours,
-            String playType, boolean attendanceTracked, OffsetDateTime evaluatedAt) {
+            String playType, boolean attendanceTracked, OffsetDateTime evaluatedAt, boolean active) {
+    }
+
+    public record EvaluationLock(OffsetDateTime evaluatedAt, boolean active) {
     }
 
     public record MySession(long sessionId, LocalDate date, int court, String startTime, int durationHours,
@@ -30,7 +33,7 @@ public class AttendanceRepository {
     public Optional<SessionInfo> findSession(long sessionId) {
         return jdbc.sql("""
                 SELECT cs.id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours, cs.play_type,
-                       cs.attendance_tracked, cs.attendance_evaluated_at
+                       cs.attendance_tracked, cs.attendance_evaluated_at, cs.status
                 FROM confirmed_sessions cs JOIN published_schedules ps ON ps.id = cs.schedule_id
                 WHERE cs.id = :id
                 """)
@@ -43,7 +46,8 @@ public class AttendanceRepository {
                         rs.getInt("duration_hours"),
                         rs.getString("play_type"),
                         rs.getBoolean("attendance_tracked"),
-                        rs.getObject("attendance_evaluated_at", OffsetDateTime.class)))
+                        rs.getObject("attendance_evaluated_at", OffsetDateTime.class),
+                        "ACTIVE".equals(rs.getString("status"))))
                 .optional();
     }
 
@@ -64,7 +68,7 @@ public class AttendanceRepository {
                 FROM session_participants sp
                 JOIN confirmed_sessions cs ON cs.id = sp.session_id
                 JOIN published_schedules ps ON ps.id = cs.schedule_id
-                WHERE sp.account_id = :accountId AND ps.schedule_date = :date
+                WHERE sp.account_id = :accountId AND ps.schedule_date = :date AND cs.status = 'ACTIVE'
                 ORDER BY cs.start_time
                 """)
                 .param("accountId", accountId)
@@ -122,7 +126,7 @@ public class AttendanceRepository {
         return jdbc.sql("""
                 SELECT cs.id
                 FROM confirmed_sessions cs JOIN published_schedules ps ON ps.id = cs.schedule_id
-                WHERE cs.attendance_tracked AND cs.attendance_evaluated_at IS NULL
+                WHERE cs.attendance_tracked AND cs.attendance_evaluated_at IS NULL AND cs.status = 'ACTIVE'
                   AND ((ps.schedule_date + cs.start_time + make_interval(hours => cs.duration_hours))
                        AT TIME ZONE :zone) <= :now
                 ORDER BY cs.id
@@ -133,14 +137,15 @@ public class AttendanceRepository {
                 .list();
     }
 
-    public Optional<OffsetDateTime> lockSessionForEvaluation(long sessionId) {
+    /** Locks the session; a cancellation or revocation holds the same lock, so they never interleave. */
+    public EvaluationLock lockSessionForEvaluation(long sessionId) {
         return jdbc.sql("""
-                SELECT attendance_evaluated_at FROM confirmed_sessions WHERE id = :id FOR UPDATE
+                SELECT attendance_evaluated_at, status FROM confirmed_sessions WHERE id = :id FOR UPDATE
                 """)
                 .param("id", sessionId)
-                .query((rs, row) -> Optional.ofNullable(rs.getObject("attendance_evaluated_at", OffsetDateTime.class)))
-                .optional()
-                .orElseThrow();
+                .query((rs, row) -> new EvaluationLock(rs.getObject("attendance_evaluated_at", OffsetDateTime.class),
+                        "ACTIVE".equals(rs.getString("status"))))
+                .single();
     }
 
     public List<Long> participantsWithoutAcceptedCheckIn(long sessionId) {

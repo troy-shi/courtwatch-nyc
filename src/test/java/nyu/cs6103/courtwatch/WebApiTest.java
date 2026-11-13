@@ -29,27 +29,39 @@ class WebApiTest extends PostgresIntegrationTest {
     @Autowired
     private PasswordEncoder passwords;
 
-    private static final String REGISTER = """
-            {"fullName":"Avery Test","permitNumber":"test-1001","email":"Avery@CourtWatch.test","password":"long-enough-1"}
-            """;
+    private String requestCode(String email) throws Exception {
+        mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}")).andExpect(status().isOk());
+        return mailer.codeFor(email);
+    }
+
+    private static String registration(String name, String email, String code) {
+        return """
+                {"fullName":"%s","email":"%s","password":"long-enough-1","verificationCode":"%s"}
+                """.formatted(name, email, code);
+    }
 
     @Test
-    void registrationLinksOnePermitToOneAccount() throws Exception {
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(REGISTER))
-                .andExpect(status().isCreated());
-        // Same email in different case.
+    void registrationAssignsAUniquePermitToEachAccount() throws Exception {
+        String code = requestCode("Avery@CourtWatch.test");
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(registration("Avery Test", "Avery@CourtWatch.test", code)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.permitNumber").value("TEST-1001"));
+        // Same email in different case: no code is even sent.
+        mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"avery@courtwatch.test\"}")).andExpect(status().isConflict());
+        String otherCode = requestCode("other@courtwatch.test");
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(registration("Other", "other@courtwatch.test", otherCode)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.permitNumber").value("TEST-1002"));
         mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"Other","permitNumber":"TEST-2002","email":"avery@courtwatch.test","password":"long-enough-1"}
-                """)).andExpect(status().isConflict());
-        // Same permit in different case.
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"Other","permitNumber":"TEST-1001","email":"other@courtwatch.test","password":"long-enough-1"}
-                """)).andExpect(status().isConflict());
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"","permitNumber":"x","email":"not-an-email","password":"short"}
+                {"fullName":"","email":"not-an-email","password":"short"}
                 """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
 
-        String hash = jdbc.sql("SELECT password_hash FROM accounts").query(String.class).single();
+        String hash = jdbc.sql("SELECT password_hash FROM accounts WHERE permit_number = 'TEST-1001'")
+                .query(String.class).single();
         assertThat(hash).startsWith("$2a$12$").doesNotContain("long-enough-1");
     }
 
@@ -75,6 +87,9 @@ class WebApiTest extends PostgresIntegrationTest {
                 .andExpect(status().isForbidden()); // Missing CSRF token.
         mvc.perform(get("/api/public/schedules/2026-11-16")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.published").value(false));
+        // Missing static files are a plain 404, not a logged server error.
+        mvc.perform(get("/favicon.ico")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("NOT_FOUND"));
     }
 
     @Test

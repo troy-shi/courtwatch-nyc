@@ -33,6 +33,22 @@
   </section>
 
   <section class="panel">
+    <h2>Disputed reports</h2>
+    <p class="muted">Reports that lost a slot or broke the one-session-per-day rule. After the session holding the slot is
+      cancelled or revoked, you can approve one of these instead.</p>
+    <ul class="list" id="disputes"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Confirmed sessions</h2>
+    <div class="row">
+      <div><label for="sDate">Date</label><input id="sDate" type="date"></div>
+    </div>
+    <button class="secondary" id="loadSessions">Show sessions</button>
+    <ul class="list" id="sessions"></ul>
+  </section>
+
+  <section class="panel">
     <h2>Transcribe the whole sheet</h2>
     <p class="muted">Add bookings by people who do not use the app, and rows observed blank.</p>
     <div class="row">
@@ -43,7 +59,8 @@
         <select id="tState">
           <option value="BOOKED|SINGLES">Booked, singles</option>
           <option value="BOOKED|DOUBLES">Booked, doubles</option>
-          <option value="BLANK|">Blank</option>
+          <option value="BLANK|">Blank (shows as Available)</option>
+          <option value="CLEAR|">Clear an earlier blank (back to Unknown)</option>
         </select></div>
     </div>
     <button id="transcribe">Record row</button>
@@ -52,6 +69,21 @@
   <section class="panel">
     <h2>Warnings to decide</h2>
     <ul class="list" id="warnings"></ul>
+  </section>
+  <section class="panel">
+    <h2>Accounts</h2>
+    <div class="row">
+      <div><label for="accountQuery">Search by name, email, or permit</label><input id="accountQuery" maxlength="100"></div>
+    </div>
+    <button class="secondary" id="searchAccounts">Search</button>
+    <ul class="list" id="accounts"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Change log</h2>
+    <p class="muted">Every decision and change, newest first.</p>
+    <button class="secondary" id="loadAudit">Refresh</button>
+    <ul class="list" id="audit"></ul>
   </section>
   <div id="message" class="message" role="status"></div>
 </main>
@@ -66,8 +98,13 @@
   for (let h = 7; h <= 19; h++) { const t = String(h).padStart(2, '0') + ':00'; $('tTime').add(new Option(t, t)); }
 
   async function loadReviews() {
-    const items = await CW.api('/api/admin/reports?status=PENDING_REVIEW');
-    $('reviews').innerHTML = items.length ? items.map((item) => {
+    await renderReports('PENDING_REVIEW', 'reviews', 'Approve', 'Nothing to review.');
+    await renderReports('CONFLICT', 'disputes', 'Approve instead', 'No disputed reports.');
+  }
+
+  async function renderReports(status, listId, approveLabel, emptyText) {
+    const items = await CW.api('/api/admin/reports?status=' + status);
+    $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
       const ocr = item.ocr ? 'Text recognition: ' + CW.escape([item.ocr.name, item.ocr.permitNumber,
         item.ocr.court && 'court ' + item.ocr.court, item.ocr.startTime].filter(Boolean).join(', ') || 'nothing read')
@@ -79,10 +116,44 @@
         + (item.distanceMeters != null ? ' · ' + item.distanceMeters + ' m from venue center' : '') + '</span>'
         + '<br><span class="muted">' + ocr + '</span>'
         + (item.evidenceReady ? '<img class="thumb" alt="Processed photo of the sheet entry" src="/api/admin/reports/' + r.id + '/evidence?thumbnail=true">' : '')
-        + '<div class="actions"><button data-approve="' + r.id + '">Approve</button>'
+        + '<div class="actions"><button data-approve="' + r.id + '">' + approveLabel + '</button>'
         + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
         + '<button class="danger" data-flag="' + r.id + '">Reject as suspected false report</button></div></li>';
-    }).join('') : '<li class="muted">Nothing to review.</li>';
+    }).join('') : '<li class="muted">' + emptyText + '</li>';
+  }
+
+  async function loadSessions() {
+    const date = $('sDate').value;
+    if (!date) return;
+    const items = await CW.api('/api/admin/sessions?date=' + date);
+    $('sessions').innerHTML = items.length ? items.map((s) => '<li><strong>Court ' + s.court + ' · ' + s.startTime
+      + '</strong> ' + s.playType.toLowerCase() + ' <span class="badge">' + s.status + '</span>'
+      + (s.source === 'ADMIN_TRANSCRIPTION' ? ' <span class="muted">from sheet transcription</span>' : '')
+      + '<br><span class="muted">Players: ' + s.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)
+        + (p.checkedIn ? ' (checked in)' : '')).join(', ') + '</span>'
+      + (s.endReason ? '<br><span class="muted">' + CW.escape(s.endReason) + '</span>' : '')
+      + (s.status === 'ACTIVE' ? '<div class="actions"><button class="danger" data-revoke="' + s.id + '">Revoke session</button></div>' : '')
+      + '</li>').join('') : '<li class="muted">No confirmed sessions on this date.</li>';
+  }
+
+  async function loadAccounts() {
+    const items = await CW.api('/api/admin/accounts?q=' + encodeURIComponent($('accountQuery').value));
+    $('accounts').innerHTML = items.length ? items.map((a) => '<li><strong>' + CW.escape(a.fullName) + '</strong> · '
+      + CW.escape(a.permitNumber) + ' · ' + CW.escape(a.email) + ' <span class="badge">' + a.role + '</span> '
+      + '<span class="badge">' + a.status + '</span>'
+      + (a.role === 'PLAYER' ? '<div class="actions">' + (a.status === 'ACTIVE'
+        ? '<button class="danger" data-disable="' + a.id + '">Disable account</button>'
+        : '<button data-enable="' + a.id + '">Enable account</button>') + '</div>' : '')
+      + '</li>').join('') : '<li class="muted">No accounts found.</li>';
+  }
+
+  async function loadAudit() {
+    const items = await CW.api('/api/admin/audit?limit=50');
+    $('audit').innerHTML = items.length ? items.map((e) => '<li><strong>' + e.eventType.replaceAll('_', ' ').toLowerCase()
+      + '</strong> · ' + CW.escape(e.aggregateType.toLowerCase() + (e.aggregateId != null ? ' #' + e.aggregateId : ''))
+      + '<br><span class="muted">' + new Date(e.at).toLocaleString() + ' · '
+      + CW.escape(e.actorName ? e.actorName + ' (' + e.actorRole.toLowerCase() + ')' : 'system')
+      + (e.details ? ' · ' + CW.escape(e.details) : '') + '</span></li>').join('') : '<li class="muted">No changes yet.</li>';
   }
 
   async function loadWarnings() {
@@ -112,6 +183,17 @@
         await CW.api('/api/admin/reports/' + id + '/reject', { method: 'POST',
           json: { reason: d.flag ? 'Suspected false report.' : 'Rejected after review.', suspectedFalseReport: !!d.flag } });
         ok('Report ' + id + ' rejected.');
+      } else if (d.revoke) {
+        const reason = prompt('Reason for revoking this session (shown to the reporter):', 'Revoked by an administrator.');
+        if (reason === null) return;
+        await CW.api('/api/admin/sessions/' + d.revoke + '/revoke', { method: 'POST', json: { reason } });
+        ok('Session ' + d.revoke + ' revoked. The slot is free again.');
+        await loadSessions();
+      } else if (d.disable || d.enable) {
+        const id = d.disable || d.enable;
+        const result = await CW.api('/api/admin/accounts/' + id + '/' + (d.disable ? 'disable' : 'enable'), { method: 'POST' });
+        ok('Account ' + id + ': ' + result.status);
+        await loadAccounts();
       } else if (d.confirm || d.dismiss) {
         const id = d.confirm || d.dismiss;
         const result = await CW.api('/api/admin/warnings/' + id + '/decision', { method: 'POST',
@@ -120,9 +202,13 @@
       } else {
         return;
       }
-      await Promise.all([loadReviews(), loadWarnings()]);
+      await Promise.all([loadReviews(), loadWarnings(), loadAudit()]);
     } catch (e) { fail(e); }
   });
+
+  $('loadSessions').onclick = () => loadSessions().catch(fail);
+  $('searchAccounts').onclick = () => loadAccounts().catch(fail);
+  $('loadAudit').onclick = () => loadAudit().catch(fail);
 
   $('publish').onclick = async () => {
     try { await CW.api('/api/admin/schedules', { method: 'POST', json: { date: $('publishDate').value } }); ok('Published.'); }
@@ -154,8 +240,9 @@
     const cfg = await CW.config();
     $('publishDate').value = cfg.today;
     $('tDate').value = cfg.today;
+    $('sDate').value = cfg.today;
     if (cfg.demoMode) { $('demoPanel').hidden = false; await loadClock(); }
-    await Promise.all([loadReviews(), loadWarnings()]);
+    await Promise.all([loadReviews(), loadWarnings(), loadSessions(), loadAccounts(), loadAudit()]);
     setInterval(() => { loadReviews(); loadWarnings(); }, 10000);
   })().catch(fail);
 </script>

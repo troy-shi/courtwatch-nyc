@@ -72,19 +72,29 @@ public class ReviewService {
         }).toList();
     }
 
+    /**
+     * Approves a report waiting for review, or a disputed (CONFLICT) report, for example after the
+     * session that held its slot was cancelled or revoked. Approval still goes through the same
+     * constrained confirmation, so it can never overwrite an active session.
+     */
     public ConfirmationService.Result approve(long reportId, long adminId) {
-        Report report = reports.findById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
-        if (report.status() != Report.Status.PENDING_REVIEW) {
-            throw new ConflictException("Only reports waiting for review can be approved.");
-        }
-        // Approval still goes through the same constrained confirmation; it cannot overwrite a slot.
+        transactions.executeWithoutResult(status -> {
+            Report report = reports.lockById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
+            if (report.status() == Report.Status.CONFLICT) {
+                OffsetDateTime now = OffsetDateTime.now(clock);
+                reports.updateStatus(reportId, Report.Status.PENDING_REVIEW, "Reconsidered by an administrator.", now);
+                audit.record(adminId, "REPORT_RECONSIDERED", "REPORT", reportId, null, now);
+            } else if (report.status() != Report.Status.PENDING_REVIEW) {
+                throw new ConflictException("Only reports waiting for review or disputed reports can be approved.");
+            }
+        });
         return confirmations.confirm(reportId, adminId);
     }
 
     public void reject(long reportId, long adminId, String reason, boolean suspectedFalseReport) {
         transactions.executeWithoutResult(status -> {
             Report report = reports.lockById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
-            if (!report.isUndecided()) {
+            if (!report.isOpen()) {
                 throw new ConflictException("This report has already been decided.");
             }
             OffsetDateTime now = OffsetDateTime.now(clock);

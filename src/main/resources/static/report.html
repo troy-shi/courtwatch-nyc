@@ -73,13 +73,68 @@
     els.players.innerHTML = html;
   }
 
+  const OPEN = ['PENDING_PROCESSING', 'PENDING_REVIEW', 'CONFLICT'];
+
   async function loadMine() {
     const reports = await CW.api('/api/reports/mine');
-    els.mine.innerHTML = reports.length ? reports.map((r) => '<li><strong>Court ' + r.court + ' · ' + r.startTime
-      + '</strong> ' + r.playType.toLowerCase() + ' <span class="badge">' + r.status.replace('_', ' ') + '</span>'
-      + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + '</li>').join('')
-      : '<li class="muted">No reports yet.</li>';
+    els.mine.innerHTML = reports.length ? reports.map((r) => {
+      let actions = '';
+      if (OPEN.includes(r.status)) {
+        actions = '<div class="actions"><button class="secondary" data-edit="' + r.id + '" data-type="' + r.playType + '">Change players</button>'
+          + '<button class="secondary" data-cancel="' + r.id + '">Withdraw report</button></div>';
+      } else if (r.status === 'CONFIRMED') {
+        actions = '<div class="actions"><button class="danger" data-cancel="' + r.id + '" data-confirmed="1">Cancel booking</button></div>';
+      }
+      return '<li id="r' + r.id + '"><strong>' + CW.escape(r.date) + ' · Court ' + r.court + ' · ' + r.startTime
+        + '</strong> ' + r.playType.toLowerCase() + ' <span class="badge">' + r.status.replaceAll('_', ' ') + '</span>'
+        + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + actions
+        + '<div class="edit" hidden></div></li>';
+    }).join('') : '<li class="muted">No reports yet.</li>';
   }
+
+  async function openEditor(id, playType) {
+    const box = document.querySelector('#r' + id + ' .edit');
+    const players = await CW.api('/api/reports/' + id + '/participants');
+    const count = playType === 'DOUBLES' ? 4 : 2;
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const p = players[i] || { fullName: '', permitNumber: '' };
+      const mine = i === 0;
+      html += '<div class="row"><div><label for="e' + id + 'n' + i + '">' + (mine ? 'Your' : 'Player ' + (i + 1)) + ' name</label>'
+        + '<input id="e' + id + 'n' + i + '" value="' + CW.escape(mine ? user.fullName : p.fullName) + '"' + (mine ? ' readonly' : '') + '></div>'
+        + '<div><label for="e' + id + 'p' + i + '">Permit number</label>'
+        + '<input id="e' + id + 'p' + i + '" value="' + CW.escape(mine ? user.permitNumber : p.permitNumber) + '"' + (mine ? ' readonly' : '') + '></div></div>';
+    }
+    box.innerHTML = html + '<p class="muted">Court and time cannot be changed here: withdraw this report and send a new one with a new photo.</p>'
+      + '<button data-save="' + id + '" data-count="' + count + '">Save players</button>';
+    box.hidden = false;
+  }
+
+  els.mine.addEventListener('click', async (event) => {
+    const d = event.target.dataset || {};
+    try {
+      if (d.edit) {
+        await openEditor(d.edit, d.type);
+      } else if (d.save) {
+        const players = [];
+        for (let i = 0; i < Number(d.count); i++) {
+          players.push({ fullName: document.getElementById('e' + d.save + 'n' + i).value,
+            permitNumber: document.getElementById('e' + d.save + 'p' + i).value });
+        }
+        await CW.api('/api/reports/' + d.save + '/participants', { method: 'PUT', json: { players } });
+        CW.show(els.message, 'Players updated.');
+        await loadMine();
+      } else if (d.cancel) {
+        const question = d.confirmed ? 'Cancel this booking? The court slot becomes free for others.' : 'Withdraw this report?';
+        if (!confirm(question)) return;
+        const result = await CW.api('/api/reports/' + d.cancel + '/cancel', { method: 'POST' });
+        CW.show(els.message, result.change === 'CANCELLED' ? 'Booking cancelled.' : 'Report withdrawn.');
+        await loadMine();
+      }
+    } catch (e) {
+      CW.show(els.message, e.message, false);
+    }
+  });
 
   els.playType.addEventListener('change', renderPlayers);
   els.photo.addEventListener('change', () => { synthetic = null; els.photoNote.textContent = ''; });

@@ -36,10 +36,26 @@ rm -rf .courtwatch-demo
 | Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
 | Player | `avery@courtwatch.test` | `demo-player-2026` | TEST-1001 |
 | Player | `blair@courtwatch.test` | `demo-player-2026` | TEST-1002 |
-| Player | `casey@courtwatch.test` | `demo-player-2026` | TEST-1003 |
-| Player | `devon@courtwatch.test` | `demo-player-2026` | TEST-1004 |
 
-Today's sheet is published automatically in the demo profile.
+Today's sheet is published automatically in the demo profile. Seeded accounts skip email verification; anyone else registers on **Register** with an emailed code.
+
+### Registration with an email code
+
+Registering asks only for a name, email, and password: press **Email me a code**, then enter the six-digit code with the rest of the form. The server assigns the test permit number (`TEST-1001` to `TEST-9999`, from the PostgreSQL sequence `permit_number_seq`, skipping numbers already taken), shows it after registration, and the page header shows it afterwards. The code is stored only as an HMAC, expires after 10 minutes, allows 5 guesses, can be resent once a minute (at most 5 times an hour), and is consumed in the same transaction that creates the account.
+
+To send real email, put SMTP settings in a `.env` file in the project folder (Git ignores it; the app reads it on start). For Gmail, turn on 2-Step Verification, create an App Password at <https://myaccount.google.com/apppasswords>, and use that 16-character password, not your Google password:
+
+```
+COURTWATCH_MAIL_HOST=smtp.gmail.com
+COURTWATCH_MAIL_PORT=465
+COURTWATCH_MAIL_SSL=true
+COURTWATCH_MAIL_USERNAME=your-address@gmail.com
+COURTWATCH_MAIL_PASSWORD=your-app-password
+```
+
+Other providers work the same way (for QQ Mail: `smtp.qq.com`, port 465, and the SMTP authorization code from QQ Mail settings).
+
+Without a mail host, the demo profile prints the code in the server log and the page says so; outside the demo profile, registration is refused rather than left unverified.
 
 ### Five-minute demo path
 
@@ -49,6 +65,23 @@ Today's sheet is published automatically in the demo profile.
 4. Upload a normal photo (no synthetic text layer). It goes to **Admin → Reports waiting for review**, where the administrator sees the processed thumbnail and approves or rejects it.
 5. As the administrator, record whole-sheet rows under **Transcribe the whole sheet** (booked or blank).
 6. Use **Admin → Demo test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
+7. Before a confirmed session starts, Avery presses **Cancel booking** under **My reports**. The slot frees up live; the administrator approves Blair's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
+
+## Changing things after a report
+
+| Who | Can change | Limits |
+|---|---|---|
+| Player | Withdraw an open report (processing, waiting for review, or disputed) | Only their own reports |
+| Player | Change the other players on an open report | Same rules as a new report; court and time need a new report and photo |
+| Player | Cancel a confirmed booking | Only the reporter, and only strictly before the start time |
+| Player | Name, password (needs the current password), email (needs a code sent to the new address; then sign in again) | Page **Account** |
+| Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
+| Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
+| Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
+| Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
+| Administrator | Read the change log of every decision and change | **Admin → Change log** |
+
+Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
 
 Location: the browser asks for real location. In the demo profile, if location is unavailable (for example on a phone over plain HTTP), the pages fall back to the configured venue center so the classroom demo works.
 
@@ -74,7 +107,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. The venue area can b
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 26 tests, 0 failures.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 44 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -83,7 +116,9 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision |
 | `JobRecoveryTest` | A job left `RUNNING` by a crashed process is recovered and finished; failing jobs retry then become `FAILED`; concurrent claims never return the same job |
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |
-| `WebApiTest` | Registration uniqueness (email and permit, case-insensitive); peppered BCrypt login; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
+| `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; assigned permits skip taken numbers, wrong guesses use none, and 20 simultaneous registrations get 20 distinct permits |
+| `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
+| `WebApiTest` | Registration assigns sequential unique permits and rejects a registered email in any case; peppered BCrypt login; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
 
 ## Where each advanced concept lives
 
@@ -93,16 +128,18 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | Server-Sent Events | `sse/SseRegistry` (thread-safe registry, heartbeat, dedicated broadcaster thread), `sse/ScheduleEvents` (publish after commit) |
 | Multithreading and backpressure | `job/EvidenceExecutor` (bounded `ThreadPoolExecutor` + `ArrayBlockingQueue`), `job/JobDispatcher` (claims only what the pool can take), `ReportService` (503 + `Retry-After` when the queue is full) |
 | Durable background jobs | `job/JobRepository` (`FOR UPDATE SKIP LOCKED`, lease-based restart recovery, retries), handlers in `report/`, `attendance/`, `warning/` |
+| Changes after confirmation | `confirmation/SessionChangeService` (report row lock, then session row lock), `SessionRepository`, `V5__modifications.sql` |
 | JDBC transactions | `confirmation/ConfirmationService` (`TransactionTemplate`; slot claim and conflict recording in separate transactions), `WarningService`, `CheckInService` |
-| Database-enforced concurrency | `db/migration/V1__initial_schema.sql`, `V2__report_pipeline.sql` (unique slot rows, partial unique indexes for confirmed reports and accepted check-ins, one session per player per day) |
+| Database-enforced concurrency | `db/migration/V1__initial_schema.sql`, `V2__report_pipeline.sql`, `V4__permit_number_sequence.sql` (permit numbers from a sequence; unique slot rows, partial unique indexes for confirmed reports and accepted check-ins, one session per player per day) |
 | Scheduled work | `attendance/AttendanceScheduler`, `JobDispatcher.scheduledPoll`, SSE heartbeat |
+| Email verification | `verification/EmailVerificationService` (HMAC-hashed codes, row lock on guesses), `EmailVerificationRepository` (one conditional upsert enforces rate limits), `MailConfig` (SMTP or demo log) |
 | Password hashing | `account/PepperedPasswordEncoder` (BCrypt cost 12 + environment pepper) |
 
 ## What is not done yet
 
 - **Real handwriting recognition.** `ocr/DemoOcrEngine` only reads the text layer that synthetic test photos carry. Real camera photos always get zero confidence and go to an administrator. A Tesseract implementation of `OcrEngine` is not written.
 - **HTTPS deployment.** The app runs locally over HTTP. Phone geolocation needs HTTPS outside `localhost`; the demo profile falls back to the configured venue center.
-- **Administrator conflict resolution.** Administrators can see disputes, approve, and reject, but cannot revoke an already confirmed session to replace it.
+- **Notifications about changes.** Players see cancellations and revocations on their own pages; no email is sent about them.
 - **Live-camera enforcement.** The page asks for the camera (`capture`), but a browser cannot prove a photo was not chosen from the gallery.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
 - **Notifications** are written to the log; no email is sent.

@@ -106,3 +106,5 @@ td.UNKNOWN { background: var(--unknown); color: var(--muted); }
 .thumb { max-width: 220px; border: 1px solid var(--line); border-radius: 4px; display: block; margin: 6px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions button { margin-top: 6px; }
+
+header .who { color: var(--accent-text); opacity: 0.85; font-size: 0.9em; }

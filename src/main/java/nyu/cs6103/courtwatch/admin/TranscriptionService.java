@@ -36,7 +36,8 @@ import nyu.cs6103.courtwatch.web.ApiException;
 @Service
 public class TranscriptionService {
 
-    public enum RowState { BOOKED, BLANK }
+    /** CLEAR withdraws an earlier blank observation, so the slot shows as unknown again. */
+    public enum RowState { BOOKED, BLANK, CLEAR }
 
     public record Entry(
             @Min(1) @Max(6) int court,
@@ -75,18 +76,24 @@ public class TranscriptionService {
         List<EntryResult> results = new ArrayList<>();
         for (Entry entry : entries) {
             LocalTime start = parse(entry.startTime());
-            if (entry.state() == RowState.BLANK) {
+            if (entry.state() == RowState.BLANK || entry.state() == RowState.CLEAR) {
                 if (!Venue.isValidSession(start, 1)) {
                     throw ApiException.badRequest("Invalid time " + entry.startTime() + ".");
                 }
+                boolean blank = entry.state() == RowState.BLANK;
                 transactions.executeWithoutResult(status -> {
                     OffsetDateTime now = OffsetDateTime.now(clock);
-                    schedules.insertBlankObservation(schedule.id(), entry.court(), start, adminId, now);
-                    audit.record(adminId, "SHEET_BLANK_OBSERVED", "SCHEDULE", schedule.id(),
-                            "court=" + entry.court() + " time=" + start, now);
+                    if (blank) {
+                        schedules.insertBlankObservation(schedule.id(), entry.court(), start, adminId, now);
+                    } else {
+                        schedules.insertClearedObservation(schedule.id(), entry.court(), start, adminId, now);
+                    }
+                    audit.record(adminId, blank ? "SHEET_BLANK_OBSERVED" : "SHEET_OBSERVATION_CLEARED", "SCHEDULE",
+                            schedule.id(), "court=" + entry.court() + " time=" + start, now);
                     events.publishAfterCommit(date, "transcription");
                 });
-                results.add(new EntryResult(entry.court(), start.toString(), entry.state(), "OBSERVED_BLANK", null));
+                results.add(new EntryResult(entry.court(), start.toString(), entry.state(),
+                        blank ? "OBSERVED_BLANK" : "CLEARED", null));
                 continue;
             }
 

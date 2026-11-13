@@ -28,6 +28,7 @@ import nyu.cs6103.courtwatch.schedule.ScheduleService;
 import nyu.cs6103.courtwatch.schedule.Venue;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.web.ApiException;
+import nyu.cs6103.courtwatch.web.ConflictException;
 import nyu.cs6103.courtwatch.web.RetryLaterException;
 
 /**
@@ -118,6 +119,28 @@ public class ReportService {
         }
     }
 
+    /**
+     * The reporter may correct the other players while the report is still open (not confirmed).
+     * The report row lock serializes this with background processing and confirmation.
+     */
+    public List<Report.Participant> editParticipants(Account reporter, long reportId, List<Report.Participant> participants) {
+        return transactions.execute(status -> {
+            Report report = reports.lockById(reportId)
+                    .filter(found -> found.reporterId() == reporter.id())
+                    .orElseThrow(() -> ApiException.notFound("Report not found."));
+            if (!report.isOpen()) {
+                throw new ConflictException("Players can only be changed before the report is confirmed.");
+            }
+            List<Report.Participant> normalized = validateParticipants(reporter, report.playType(), participants);
+            reports.deleteParticipants(reportId);
+            normalized.forEach(participant -> reports.insertParticipant(reportId, participant));
+            OffsetDateTime now = OffsetDateTime.now(clock);
+            audit.record(reporter.id(), "REPORT_PLAYERS_CHANGED", "REPORT", reportId,
+                    normalized.stream().map(Report.Participant::permitNumber).toList().toString(), now);
+            return normalized;
+        });
+    }
+
     private List<Report.Participant> validate(Account reporter, SubmitCommand command, LocalTime now) {
         if (command.playType() == null) {
             throw ApiException.badRequest("Choose singles or doubles.");
@@ -135,10 +158,15 @@ public class ReportService {
                 || Math.abs(command.latitude()) > 90 || Math.abs(command.longitude()) > 180) {
             throw ApiException.badRequest("Current location is required.");
         }
-        List<Report.Participant> input = command.participants() == null ? List.of() : command.participants();
-        if (input.size() != command.playType().players()) {
-            throw ApiException.badRequest(command.playType() + " needs exactly " + command.playType().players()
-                    + " players.");
+        return validateParticipants(reporter, command.playType(), command.participants());
+    }
+
+    /** Same rules for a new report and for a later change of players: right count, distinct permits, reporter included. */
+    static List<Report.Participant> validateParticipants(Account reporter, Report.PlayType playType,
+            List<Report.Participant> participants) {
+        List<Report.Participant> input = participants == null ? List.of() : participants;
+        if (input.size() != playType.players()) {
+            throw ApiException.badRequest(playType + " needs exactly " + playType.players() + " players.");
         }
         List<Report.Participant> normalized = new ArrayList<>();
         Set<String> permits = new HashSet<>();
