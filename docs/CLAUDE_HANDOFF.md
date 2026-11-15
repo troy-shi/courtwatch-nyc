@@ -1,114 +1,87 @@
-# Claude Implementation Handoff
+# Handoff
 
-## Starting point
+Read this first when continuing CourtWatch NYC in a new session (Claude, GPT, or Codex). Last updated 2026-11-14 at commit `18b12a7` on branch `feature/first-working-version`.
 
-Continue from branch `feature/first-working-version`.
+## Where things are
 
-The repository currently contains:
+- **Code:** branch `feature/first-working-version`. `main` holds only the proposal (`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`).
+- **User's optimization list:** GitHub issue #1 (pinned). The user dictates items in chat; append each as a `- [ ]` line in the issue body (read the current body first, then `gh issue edit 1 --body-file`). Do not fix items until the user says the list is ready; then fix them all in one pass, tick them, and add the commit under "处理记录".
+- **Requirements check and reference projects:** GitHub issue #2, with a checklist of borrowable ideas (ticked ones are done).
+- **Implementation contract:** `docs/IMPLEMENTATION_PLAN.md`. **What users see:** `README.md`.
 
-- a Spring Boot 4.1.2 / Java 17 Maven project with Maven Wrapper;
-- the proposed PostgreSQL schema in `V1__initial_schema.sql`;
-- configuration properties and environment-variable placeholders;
-- account JDBC repository, registration service, BCrypt-plus-pepper password encoder;
-- Spring Security configuration and optional administrator bootstrap;
-- the reviewed architecture and acceptance checklist in `IMPLEMENTATION_PLAN.md`.
+## Working rules from the user
 
-The current source compiles with:
+1. No Claude attribution in commits or PRs (no `Co-Authored-By`, no "Generated with" line).
+2. Keep code lean: extend existing classes and shared helpers rather than adding parallel ones; no unused imports.
+3. After a larger change, give the user a short review list of features or logic that may be unnecessary or weak. Remove nothing until the user decides.
+4. Synthetic data only. Never commit `.env`, passwords, keys, real names, real permit numbers, or real sheet photos.
+5. The user writes in Chinese; answer in Chinese. Do not raise originality, page limits, or due dates.
+6. Run `./mvnw test` before every commit and report the real result.
+
+## Run and test
 
 ```bash
-./mvnw -DskipTests compile
+./mvnw spring-boot:test-run   # demo at http://localhost:8080 with embedded PostgreSQL (port 54329)
+./mvnw test                   # 50 tests, all against a real embedded PostgreSQL
+rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
-It is a foundation, not a complete application. Do not describe unfinished flows as implemented.
+- Demo accounts: `admin@courtwatch.test` / `demo-admin-2026`; players `avery@` and `blair@courtwatch.test` / `demo-player-2026`.
+- Only one demo instance can run: it locks `.courtwatch-demo/postgres` and port 8080. A second, separate instance: `-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`.
+- Stop with Ctrl+C (the app closes before the database). Closing the terminal tab may leave an orphan `postgres` process holding the lock.
+- `.env` (Git-ignored) is read at start through `spring.config.import`. Without `COURTWATCH_MAIL_HOST`, the demo prints verification codes and notification emails to the log. Gmail needs an App Password; the user fills it in themselves.
+- No Docker on the development machine, so tests use `io.zonky.test:embedded-postgres` instead of Testcontainers.
+- The `gh` token lacks the `workflow` scope, so `.github/workflows` files cannot be pushed until the user runs `gh auth refresh -s workflow`.
 
-## Non-negotiable architecture rules
+## Architecture rules (still binding)
 
-1. Use plain JDBC repositories and explicit transaction boundaries. Do not introduce JPA/Hibernate.
-2. A submitted report is append-only evidence. It must not directly overwrite a confirmed slot.
-3. PostgreSQL constraints are the final concurrency authority; do not rely on an in-memory lock.
-4. Confirming doubles must insert both hourly slots in one transaction. A conflict on either slot rolls back everything.
-5. Store every accepted report. A losing report becomes `CONFLICT`; it is not deleted.
-6. Persist background jobs in the same transaction as the business change that creates them.
-7. Workers claim durable jobs using row locking such as `FOR UPDATE SKIP LOCKED`.
-8. The bounded Java executor controls resource use, but the database job table prevents work loss after restart.
-9. OCR is behind an interface and never bypasses location, time, identity, or slot-conflict validation.
-10. Use server receipt time for reports and check-ins. Inject `Clock` into time-sensitive services.
-11. Warning generation creates pending warnings only. An administrator must confirm a warning before it counts.
-12. Publish SSE updates only after a successful transaction commit.
-13. Use only synthetic names, permits, locations, and evidence in tests and demo data.
+1. Plain JDBC (`JdbcClient`) with explicit transactions (`TransactionTemplate`). No JPA.
+2. Reports are append-only evidence; only their status moves. Nothing is hard-deleted.
+3. PostgreSQL constraints decide races: unique `confirmed_slots`, partial unique indexes for confirmed reports, accepted check-ins, and live participants per day.
+4. Doubles insert both hourly slots in one transaction; a conflict on either rolls back everything.
+5. Lock order everywhere: report row, then session row (confirmation, cancellation, revocation).
+6. Background jobs are inserted in the same transaction as the change; workers claim with `FOR UPDATE SKIP LOCKED`; stale `RUNNING` jobs are requeued; a handler may own several job types (`JobHandler.jobTypes()`).
+7. Server receipt time only; inject `Clock` (tests freeze it with `AdjustableClock`).
+8. Warnings start pending; only an administrator's decision makes them count.
+9. SSE is published only after commit (`ScheduleEvents.publishAfterCommit`).
+10. Public pages never show names or permit numbers; signed-in users may see booker names (never permits).
 
-## Implementation order
+## What is implemented
 
-### Phase 1: runnable foundation
+| Area | Behavior | Main code |
+|---|---|---|
+| Registration | Emailed 6-digit code (HMAC-stored, 10-minute expiry, 5 guesses, resend cooldown and hourly cap in one conditional upsert); permit `TEST-1001…9999` assigned from a sequence; signed in right after | `verification/EmailVerificationService`, `account/AuthController`, `V3`, `V4` |
+| Account | Change name, password (needs current one), email (needs a code; then sign in again); sign-in throttle (5 failures per email and address in 15 minutes) | `account/AccountService`, `AccountController`, `LoginThrottle` |
+| Reports | Multipart upload, geofence, magic-byte check, metadata stripping, demo OCR, auto-confirm or review; withdraw open reports; change players while open | `report/*`, `evidence/*`, `ocr/*` |
+| Sessions | Confirm (doubles atomic), cancel by reporter before start, revoke by administrator (dismisses open warnings); ended sessions free slots and players through partial indexes | `confirmation/ConfirmationService`, `SessionChangeService`, `SessionRepository`, `V5` |
+| Admin | Publish sheet, review, approve disputed reports instead, transcribe booked, blank, or clear rows, revoke sessions, disable accounts, change log | `admin/*`, `admin.html` |
+| Attendance | Check-in strictly inside the session window with location; scheduled evaluation creates pending warnings; ended sessions skipped | `attendance/*`, `warning/*` |
+| Pages | Clickable grid (empty slot opens Report prefilled; booked slot shows names to signed-in users), kiosk view, calendar export (`.ics`) | `static/js/grid.js`, `index.html`, `kiosk.html`, `schedule/SlotDetailsController` |
+| Notifications | Booking confirmed, cancelled, revoked, and warning decisions emailed through durable jobs; one `Mailer` (SMTP or log) | `notification/*` |
+| Operations | Request id on every log line and in `X-Request-Id` (jobs log as `job-<id>`); closed SSE streams are not errors; clean shutdown order | `web/RequestIdFilter`, `web/ApiExceptionHandler`, `sse/SseRegistry` |
 
-- Add API error handling with safe JSON responses.
-- Complete registration, authentication status, logout support, and authorization tests.
-- Implement administrator schedule publication.
-- Implement the public 6-court, 7 a.m.-8 p.m. grid.
-- Build accessible, mobile-friendly static pages for registration, login, the public grid, and administrator publication.
-- Add local PostgreSQL setup instructions and a deterministic demo-data profile.
+Tests: `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `CourtWatchNycApplicationTests`.
 
-### Phase 2: report and confirmation pipeline
+## Gotchas
 
-- Add report submission, participant validation, geofence validation, and safe evidence storage.
-- Add a durable background-job repository and bounded `ThreadPoolExecutor`.
-- Define `OcrEngine` and provide a deterministic demo implementation before optional Tesseract integration.
-- Implement administrator review and whole-sheet transcription.
-- Implement transactional singles/doubles confirmation and conflict retention.
+- `ConfirmationService` must not inject `JobDispatcher` (dependency cycle through `ReportProcessingHandler`); it only enqueues, and the 1-second poll picks the job up.
+- Tests share one Spring context. `PostgresIntegrationTest` truncates tables, restarts `permit_number_seq`, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
+- The grid shows `CONFLICT` only for a confirmed booking contradicted by a later blank observation; disputed reports without a booking show as `UNKNOWN` with a count.
+- Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
+- New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 5).
 
-### Phase 3: attendance and real-time behavior
+## Waiting for the user's decision
 
-- Implement time-window/location check-in with idempotency.
-- Add scheduled attendance evaluation and pending warnings.
-- Add user explanations and administrator warning decisions.
-- Add an SSE registry, reconnect behavior, and after-commit notifications.
+Review list given on 2026-11-13; nothing removed yet:
 
-### Phase 4: proof and presentation
+1. Kiosk view, 2. calendar export, 3. change players, 4. change email, 5. clear blank row: possibly unnecessary.
+6. Permit numbers assigned by the app do not match reality (players write their real NYC Parks permit on the sheet); alternative: user enters their own, still unique.
+7. Only the reporter can cancel; partners cannot.
+8. Every signed-in user can see who booked any slot; alternative: only that session's players and administrators.
 
-- Add PostgreSQL integration tests, including two separate 50-client tests:
-  - all 50 concurrent report submissions are retained;
-  - exactly one of 50 concurrent confirmations for the same slot succeeds.
-- Add a doubles rollback test proving no partial first slot remains.
-- Test duplicate check-ins, time boundaries, job retry/restart recovery, upload validation, and authorization.
-- Finish README setup/run/reset commands, synthetic demo data, and a five-minute demo script.
+## Not done yet
 
-## Required code structure
-
-Keep controllers thin and organize code by feature. A recommended package structure is:
-
-```text
-account/
-schedule/
-report/
-confirmation/
-evidence/
-job/
-attendance/
-warning/
-sse/
-admin/
-config/
-web/
-```
-
-Each feature should normally have request/response DTOs, a service containing business rules, and a JDBC repository containing SQL. Avoid a generic CRUD service layer.
-
-## Concurrency-test pattern
-
-Use 50 independent tasks, a ready latch, and one start latch so the database operations begin together. Each confirmation call must cross a Spring transactional proxy and obtain its own transaction/connection.
-
-After the test, assert:
-
-```text
-reports stored          = 50
-confirmed reports       = 1
-confirmed occupied slot = 1
-conflict reports        = 49
-lost reports            = 0
-```
-
-Do not weaken the assertion to merely checking that the HTTP requests returned.
-
-## Completion rule
-
-After every phase, run the relevant tests and update `README.md` truthfully. Do not move to optional OCR improvements until PostgreSQL concurrency and transaction tests pass. Before final delivery, compare the implementation against every checkbox in `IMPLEMENTATION_PLAN.md`.
+- Real handwriting recognition (Tesseract via Tess4J needs Tesseract installed): the biggest gap against the proposal.
+- HTTPS deployment (proposal milestone December 3–9).
+- Administrator court blocking, presentation slides, fallback recording, GitHub Actions CI.
+- Proposal V11 says users register with a test permit number; registration now assigns it. Tell the user if the proposal should change.
