@@ -26,7 +26,8 @@ public class ReviewService {
 
     public record ReviewItem(ReportRepository.ReportSummary report, String reporterName, String reporterPermit,
             List<Report.Participant> participants, BigDecimal distanceMeters, boolean locationValid,
-            OcrResultRepository.StoredReading ocr, boolean evidenceReady, List<Report.Participant> replacedParticipants) {
+            OcrResultRepository.StoredReading ocr, boolean evidenceReady, List<Report.Participant> replacedParticipants,
+            String siteCode) {
     }
 
     private final ReportRepository reports;
@@ -60,7 +61,7 @@ public class ReviewService {
             Map<Boolean, List<Report.Participant>> lists = players.getOrDefault(row.summary().id(), Map.of());
             return new ReviewItem(row.summary(), row.reporterName(), row.reporterPermit(),
                     lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(), row.ocr(),
-                    row.evidenceReady(), lists.getOrDefault(false, List.of()));
+                    row.evidenceReady(), lists.getOrDefault(false, List.of()), row.siteCode());
         }).toList();
     }
 

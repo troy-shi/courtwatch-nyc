@@ -23,7 +23,6 @@ import nyu.cs6103.courtwatch.schedule.GridService;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.sse.SseRegistry;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
-import nyu.cs6103.courtwatch.support.SyntheticPhotos;
 import nyu.cs6103.courtwatch.web.ApiException;
 
 class EvidenceAndSseTest extends PostgresIntegrationTest {
@@ -62,7 +61,8 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
 
         assertThatThrownBy(() -> reportService.submit(avery, new nyu.cs6103.courtwatch.report.ReportService.SubmitCommand(
                 venue().id(), 1, java.time.LocalTime.of(9, 0), nyu.cs6103.courtwatch.report.Report.PlayType.SINGLES, 1,
-                INSIDE_LAT, INSIDE_LON, List.of(participant(avery), guest("Guest", "GUEST-1"))), fake))
+                INSIDE_LAT, INSIDE_LON, List.of(participant(avery), guest("Guest", "GUEST-1")),
+                siteCode(avery, 1, "09:00").id()), fake))
                 .isInstanceOf(ApiException.class).hasMessageContaining("JPEG or PNG");
         assertThat(count("SELECT COUNT(*) FROM reports")).isZero();
     }
@@ -112,8 +112,7 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
         submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 2, "09:00");
-        submitSingles(player("Blair Sample", "TEST-1002"), guest("Guest", "GUEST-2"), 2, "09:00",
-                SyntheticPhotos.entry("Blair Sample", "TEST-1002", 2, "09:00", 0.95));
+        submitMatchingSingles(player("Blair Sample", "TEST-1002"), guest("Guest", "GUEST-2"), 2, "09:00");
         drainJobs();
         // Two workers may process the reports in either order; exactly one wins the slot.
         assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFIRMED'")).isEqualTo(1);

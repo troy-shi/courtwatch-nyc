@@ -46,6 +46,7 @@ public class DemoOcrEngine implements OcrEngine {
                     fields.get("permit"),
                     fields.containsKey("court") ? Integer.valueOf(fields.get("court")) : null,
                     fields.containsKey("time") ? LocalTime.parse(fields.get("time")) : null,
+                    fields.get("code"),
                     fields.containsKey("confidence") ? Double.parseDouble(fields.get("confidence")) : 0.0,
                     "Demo text layer read.");
         } catch (RuntimeException exception) {

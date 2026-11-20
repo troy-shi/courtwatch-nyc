@@ -135,17 +135,29 @@ public abstract class PostgresIntegrationTest {
         return new Report.Participant(0, name, permit);
     }
 
+    /** An on-site code issued to a player standing at Fort Greene. */
+    protected ReportService.SiteCode siteCode(Account reporter, int court, String time) {
+        return reportService.issueSiteCode(reporter, venue().id(), court, LocalTime.parse(time), INSIDE_LAT, INSIDE_LON);
+    }
+
     protected ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
             String time, byte[] photo) {
+        return submitSingles(reporter, partner, court, time, photo, siteCode(reporter, court, time));
+    }
+
+    private ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
+            String time, byte[] photo, ReportService.SiteCode code) {
         return reportService.submit(reporter, new ReportService.SubmitCommand(venue().id(), court, LocalTime.parse(time),
-                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner)),
+                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner), code.id()),
                 photo(photo));
     }
 
+    /** A synthetic photo showing exactly the reporter's entry and the on-site code issued for it. */
     protected ReportService.SubmitResult submitMatchingSingles(Account reporter, Report.Participant partner, int court,
             String time) {
+        ReportService.SiteCode code = siteCode(reporter, court, time);
         return submitSingles(reporter, partner, court, time,
-                SyntheticPhotos.entry(reporter.fullName(), reporter.permitNumber(), court, time, 0.95));
+                SyntheticPhotos.entry(reporter.fullName(), reporter.permitNumber(), court, time, 0.95, code.code()), code);
     }
 
     protected void drainJobs() {

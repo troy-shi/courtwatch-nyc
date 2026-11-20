@@ -126,7 +126,7 @@ public class ReportProcessingHandler implements JobHandler {
             return;
         }
         Account reporter = accounts.findById(report.reporterId()).orElseThrow();
-        List<String> mismatches = mismatches(reading, reporter, report);
+        List<String> mismatches = mismatches(reading, reporter, report, reports.siteCodeForReport(reportId).orElse(null));
         if (!mismatches.isEmpty()) {
             sendToReview(report, "Recognized entry does not match: " + String.join(", ", mismatches) + ".");
             return;
@@ -141,9 +141,15 @@ public class ReportProcessingHandler implements JobHandler {
                 .ifPresent(report -> sendToReview(report, "Automatic processing failed; please check the photo."));
     }
 
-    /** The photographed entry must match the account and the court and time the player selected. */
-    static List<String> mismatches(OcrEngine.OcrReading reading, Account reporter, Report report) {
+    /**
+     * The photographed entry must match the account and the court and time the player selected, and
+     * show the on-site code issued for this report.
+     */
+    static List<String> mismatches(OcrEngine.OcrReading reading, Account reporter, Report report, String siteCode) {
         List<String> mismatches = new ArrayList<>();
+        if (siteCode != null && (reading.siteCode() == null || !reading.siteCode().trim().equalsIgnoreCase(siteCode))) {
+            mismatches.add("on-site code");
+        }
         if (!normalizeName(reading.name()).equals(normalizeName(reporter.fullName()))) {
             mismatches.add("name");
         }

@@ -99,6 +99,8 @@ Other pages: **Courts** (`index.html`) lists the venues like a booking site, wit
 
 Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
 
+On-site code: at the courts the player first presses **Get on-site code**. The server issues a three-character code (letters and digits that are hard to misread) only to a player standing inside the venue area, valid for 10 minutes, for that court and start time, and usable by one report (at most 6 codes per hour). The player writes it next to their name on the sheet and photographs both. A report without a valid code is refused; a photo whose code does not match goes to review, where the administrator sees the expected code next to the photo. Synthetic test photos include the code.
+
 Location: before the browser's own prompt, the page explains why the location is needed (read once, not tracked). If the player says no, the report or check-in is not sent and the page explains how to allow it next time. In the demo profile the dialog also offers **Use the venue location (demo only)**, and the result says so. The QR code on **Courts** opens the site on a phone on the same Wi-Fi (`COURTWATCH_PUBLIC_URL` sets the address after deployment); phone browsers share location only over HTTPS.
 
 ## Run against your own PostgreSQL
@@ -123,7 +125,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 61 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 65 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -136,6 +138,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
 | `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
+| `SiteCodeTest` | On-site codes only inside the venue area, hard-to-misread characters, 10-minute expiry, one report per code, same court and time, must appear in the photo, hourly limit |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages |
 | `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
 

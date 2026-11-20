@@ -11,8 +11,8 @@
 <main>
   <form class="panel" id="form">
     <h1>Report your sheet entry</h1>
-    <p class="muted">Sign the paper sheet first, then report the court and time and take a live photo of your entry.
-      The server records the time it receives the report.</p>
+    <p class="muted">At the courts: choose your court and time, get an on-site code, write it right next to your name on the
+      paper sheet, and send a live photo of your entry. The server records the time it receives the report.</p>
     <label for="venue">Courts</label>
     <select id="venue"></select>
     <div class="row">
@@ -45,13 +45,19 @@
       <button type="button" class="secondary" id="addPlayer">Add a player</button>
       <button type="button" class="secondary" id="removePlayer">Remove the last player</button>
     </div>
-    <label for="photo">Live photo of your sheet entry</label>
+    <section class="code-box" id="codeBox">
+      <h2>On-site code</h2>
+      <p class="muted" id="codeHelp">Get a code while you stand at the courts. It works once, for this court and time, for 10 minutes.</p>
+      <p class="site-code" id="codeValue" hidden></p>
+      <button type="button" class="secondary" id="getCode">Get on-site code</button>
+    </section>
+    <label for="photo">Live photo of your sheet entry, with the code next to your name</label>
     <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment">
     <div id="demoPhoto" hidden>
       <button type="button" class="secondary" id="makePhoto">Use a synthetic test photo instead</button>
       <p class="muted" id="photoNote"></p>
     </div>
-    <button type="submit" id="submit">Send report with current location</button>
+    <button type="submit" id="submit">Send report</button>
     <div id="message" class="message" role="status"></div>
   </form>
   <section class="panel">
@@ -63,13 +69,43 @@
 <script src="js/synthetic-photo.js"></script>
 <script>
   const els = Object.fromEntries(['venue', 'court', 'time', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
-    'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine']
+    'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine',
+    'getCode', 'codeValue', 'codeHelp']
     .map((id) => [id, document.getElementById(id)]));
   const LIMITS = { SINGLES: [2, 2], DOUBLES: [4, 8] };
   let user;
   let venues = [];
   let synthetic = null;
   let count = 2;
+  let siteCode = null; // { id, code, expiresAt, position, court, time, venue }
+  let countdown;
+
+  /** A code belongs to one venue, court, and start time; choosing another one needs a new code. */
+  function clearCode(reason) {
+    if (!siteCode) return;
+    siteCode = null;
+    synthetic = null;
+    els.photoNote.textContent = '';
+    clearInterval(countdown);
+    els.codeValue.hidden = true;
+    els.getCode.textContent = 'Get on-site code';
+    els.codeHelp.textContent = reason;
+  }
+
+  function showCode() {
+    els.codeValue.textContent = siteCode.code;
+    els.codeValue.hidden = false;
+    els.getCode.textContent = 'Get a new code';
+    const tick = () => {
+      const left = Math.round((new Date(siteCode.expiresAt) - Date.now()) / 1000);
+      if (left <= 0) return clearCode('That code expired. Get a new one.');
+      els.codeHelp.textContent = 'Write ' + siteCode.code + ' right next to your name on the sheet, then take the photo. '
+        + 'Valid for ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + (siteCode.position.demo ? ' (demo venue location).' : '.');
+    };
+    tick();
+    clearInterval(countdown);
+    countdown = setInterval(tick, 1000);
+  }
 
   const venue = () => venues.find((v) => v.slug === els.venue.value);
 
@@ -178,22 +214,46 @@
   els.playType.addEventListener('change', renderPlayers);
   els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
   els.removePlayer.addEventListener('click', () => { count--; renderPlayers(); });
-  els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value); });
+  els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value);
+    clearCode('You chose another venue. Get a new code.'); });
+  els.court.addEventListener('change', () => clearCode('You chose another court. Get a new code.'));
+  els.time.addEventListener('change', () => clearCode('You chose another time. Get a new code.'));
+  els.getCode.addEventListener('click', async () => {
+    els.getCode.disabled = true;
+    try {
+      const position = await CW.askLocation({ venue: venue(), purpose: 'get an on-site code' });
+      const issued = await CW.api('/api/reports/site-code', { method: 'POST', json: { venue: els.venue.value,
+        court: Number(els.court.value), startTime: els.time.value, latitude: position.latitude, longitude: position.longitude } });
+      siteCode = { ...issued, position, court: els.court.value, time: els.time.value, venue: els.venue.value };
+      synthetic = null;
+      els.photoNote.textContent = '';
+      showCode();
+    } catch (e) {
+      CW.show(els.message, e.message, false);
+    } finally {
+      els.getCode.disabled = false;
+    }
+  });
   els.photo.addEventListener('change', () => { synthetic = null; els.photoNote.textContent = ''; });
   els.makePhoto.addEventListener('click', async () => {
+    if (!siteCode) return CW.show(els.message, 'Get an on-site code first; the photo shows it next to your name.', false);
     synthetic = await SyntheticPhoto.create({ name: user.fullName, permit: user.permitNumber,
-      court: els.court.value, time: els.time.value });
-    els.photoNote.textContent = 'Synthetic photo ready for court ' + els.court.value + ' at ' + els.time.value + '.';
+      court: els.court.value, time: els.time.value, code: siteCode.code });
+    els.photoNote.textContent = 'Synthetic photo ready for court ' + els.court.value + ' at ' + els.time.value
+      + ' with code ' + siteCode.code + '.';
   });
 
   document.getElementById('form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const photo = synthetic || els.photo.files[0];
-    if (!photo) return CW.show(els.message, 'Take a photo of your entry first.', false);
+    if (!siteCode) return CW.show(els.message, 'Get an on-site code first and write it next to your name.', false);
+    if (!photo) return CW.show(els.message, 'Take a photo of your entry with the code first.', false);
     els.submit.disabled = true;
     try {
-      const position = await CW.askLocation({ venue: venue(), purpose: 'send this report' });
+      // The location checked when the code was issued, a few minutes ago at the courts.
+      const position = siteCode.position;
       const form = new FormData();
+      form.append('siteCodeId', siteCode.id);
       form.append('venue', els.venue.value);
       form.append('court', els.court.value);
       form.append('startTime', els.time.value);
@@ -209,8 +269,7 @@
       const result = await CW.api('/api/reports', { method: 'POST', form });
       CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report received. It is being checked now.'
         + (position.demo ? ' (Sent with the demo venue location.)' : ''), result.status !== 'REJECTED');
-      synthetic = null;
-      els.photoNote.textContent = '';
+      clearCode('Report sent. Get a new code for your next report.');
       await loadMine();
       setTimeout(loadMine, 2500);
     } catch (e) {

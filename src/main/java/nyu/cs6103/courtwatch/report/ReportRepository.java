@@ -78,6 +78,67 @@ public class ReportRepository {
                 .update();
     }
 
+    /** An issued on-site code; reportId is set once a report has used it. */
+    public record SiteCode(long id, long accountId, long scheduleId, int court, LocalTime startTime, String code,
+            OffsetDateTime expiresAt, Long reportId) {
+    }
+
+    public long insertSiteCode(long accountId, long scheduleId, int court, LocalTime startTime, String code,
+            double latitude, double longitude, OffsetDateTime issuedAt, OffsetDateTime expiresAt) {
+        return jdbc.sql("""
+                INSERT INTO site_codes (account_id, schedule_id, court_number, start_time, code, latitude, longitude,
+                                        issued_at, expires_at)
+                VALUES (:accountId, :scheduleId, :court, :startTime, :code, :latitude, :longitude, :issuedAt, :expiresAt)
+                RETURNING id
+                """)
+                .param("accountId", accountId)
+                .param("scheduleId", scheduleId)
+                .param("court", court)
+                .param("startTime", startTime)
+                .param("code", code)
+                .param("latitude", latitude)
+                .param("longitude", longitude)
+                .param("issuedAt", issuedAt)
+                .param("expiresAt", expiresAt)
+                .query(Long.class)
+                .single();
+    }
+
+    public int countSiteCodesSince(long accountId, OffsetDateTime since) {
+        return jdbc.sql("SELECT COUNT(*) FROM site_codes WHERE account_id = :accountId AND issued_at > :since")
+                .param("accountId", accountId)
+                .param("since", since)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** Row lock so two reports sent at once cannot both use the same code. */
+    public Optional<SiteCode> lockSiteCode(long id) {
+        return jdbc.sql("""
+                SELECT id, account_id, schedule_id, court_number, start_time, code, expires_at, report_id
+                FROM site_codes WHERE id = :id FOR UPDATE
+                """)
+                .param("id", id)
+                .query((rs, row) -> new SiteCode(rs.getLong("id"), rs.getLong("account_id"), rs.getLong("schedule_id"),
+                        rs.getInt("court_number"), rs.getObject("start_time", LocalTime.class), rs.getString("code"),
+                        rs.getObject("expires_at", OffsetDateTime.class), (Long) rs.getObject("report_id")))
+                .optional();
+    }
+
+    public void useSiteCode(long id, long reportId) {
+        jdbc.sql("UPDATE site_codes SET report_id = :reportId WHERE id = :id AND report_id IS NULL")
+                .param("id", id)
+                .param("reportId", reportId)
+                .update();
+    }
+
+    public Optional<String> siteCodeForReport(long reportId) {
+        return jdbc.sql("SELECT code FROM site_codes WHERE report_id = :reportId")
+                .param("reportId", reportId)
+                .query(String.class)
+                .optional();
+    }
+
     /** Reports are append-only evidence: an earlier list of players is kept, only marked as replaced. */
     public void supersedeParticipants(long reportId, OffsetDateTime at) {
         jdbc.sql("UPDATE report_participants SET superseded_at = :at WHERE report_id = :reportId AND superseded_at IS NULL")
@@ -173,7 +234,7 @@ public class ReportRepository {
     }
 
     public record ReviewRow(ReportSummary summary, String reporterName, String reporterPermit, BigDecimal distanceMeters,
-            boolean locationValid, boolean evidenceReady, OcrResultRepository.StoredReading ocr) {
+            boolean locationValid, boolean evidenceReady, OcrResultRepository.StoredReading ocr, String siteCode) {
     }
 
     /** Everything the review page shows except the players, in one query instead of several per report. */
@@ -186,12 +247,13 @@ public class ReportRepository {
                        EXISTS (SELECT 1 FROM evidence_files e WHERE e.report_id = r.id AND e.processing_status = 'READY')
                            AS evidence_ready,
                        o.report_id AS ocr_report, o.extracted_name, o.extracted_permit, o.extracted_court,
-                       o.extracted_time, o.confidence, o.raw_diagnostic
+                       o.extracted_time, o.confidence, o.raw_diagnostic, o.extracted_code, sc.code AS site_code
                 FROM reports r
                 JOIN published_schedules p ON p.id = r.schedule_id
                 JOIN venues v ON v.id = p.venue_id
                 JOIN accounts a ON a.id = r.reporter_id
                 LEFT JOIN ocr_results o ON o.report_id = r.id
+                LEFT JOIN site_codes sc ON sc.report_id = r.id
                 WHERE r.status = :status
                 ORDER BY r.received_at, r.id
                 LIMIT 200
@@ -200,7 +262,8 @@ public class ReportRepository {
                 .query((rs, row) -> new ReviewRow(mapSummary(rs, row), rs.getString("reporter_name"),
                         rs.getString("reporter_permit"), rs.getBigDecimal("distance_meters"),
                         rs.getBoolean("location_valid"), rs.getBoolean("evidence_ready"),
-                        rs.getObject("ocr_report") == null ? null : OcrResultRepository.mapReading(rs)))
+                        rs.getObject("ocr_report") == null ? null : OcrResultRepository.mapReading(rs),
+                        rs.getString("site_code")))
                 .list();
     }
 

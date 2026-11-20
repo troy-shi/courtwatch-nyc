@@ -20,10 +20,15 @@ public final class SyntheticPhotos {
     private SyntheticPhotos() {
     }
 
-    /** A PNG whose demo text layer says the given entry, as the demo OCR engine expects. */
+    /** A PNG whose demo text layer says the given entry, as the demo OCR engine expects, without an on-site code. */
     public static byte[] entry(String name, String permit, int court, String time, double confidence) {
+        return entry(name, permit, court, time, confidence, null);
+    }
+
+    /** The same, with the on-site code written next to the entry. */
+    public static byte[] entry(String name, String permit, int court, String time, double confidence, String code) {
         String text = "name=" + name + ";permit=" + permit + ";court=" + court + ";time=" + time
-                + ";confidence=" + confidence;
+                + (code != null ? ";code=" + code : "") + ";confidence=" + confidence;
         return withTextChunk(plainPng(name + " " + permit), DemoOcrEngine.KEYWORD, text);
     }
 

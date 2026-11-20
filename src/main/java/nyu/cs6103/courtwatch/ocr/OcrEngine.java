@@ -12,11 +12,12 @@ public interface OcrEngine {
 
     OcrReading read(Path image) throws IOException;
 
-    record OcrReading(String name, String permitNumber, Integer court, LocalTime startTime, double confidence,
-            String diagnostic) {
+    /** siteCode is the one-time on-site code written next to the entry, if one was read. */
+    record OcrReading(String name, String permitNumber, Integer court, LocalTime startTime, String siteCode,
+            double confidence, String diagnostic) {
 
         public static OcrReading nothing(String diagnostic) {
-            return new OcrReading(null, null, null, null, 0.0, diagnostic);
+            return new OcrReading(null, null, null, null, null, 0.0, diagnostic);
         }
     }
 }

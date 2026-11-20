@@ -162,3 +162,6 @@ dialog.dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .share img { width: 132px; height: 132px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .share code { word-break: break-all; }
 table.grid tr.focus th { background: #fff4d6; }
+.code-box { border: 1px dashed var(--accent); border-radius: 8px; padding: 12px 14px; margin-top: 14px; background: #f7fbf8; }
+.code-box h2 { margin: 0 0 4px; }
+.site-code { font: 700 2.4rem/1.1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.25em; margin: 6px 0; color: var(--accent); }

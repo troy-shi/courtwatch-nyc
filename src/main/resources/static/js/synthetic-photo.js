@@ -32,7 +32,7 @@ const SyntheticPhoto = (() => {
     return chunk;
   }
 
-  async function create({ name, permit, court, time, confidence = 0.95 }) {
+  async function create({ name, permit, court, time, code, confidence = 0.95 }) {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 160;
@@ -45,6 +45,14 @@ const SyntheticPhoto = (() => {
     g.font = '22px "Comic Sans MS", cursive';
     g.fillText('Court ' + court + '   ' + time, 16, 30);
     g.fillText(name + '   #' + permit, 16, 72);
+    if (code) {
+      // The on-site code, written right next to the entry like a player would.
+      g.fillStyle = '#7a1f1f';
+      g.font = 'bold 26px "Comic Sans MS", cursive';
+      g.fillText(code, 470, 72);
+      g.strokeStyle = '#7a1f1f';
+      g.strokeRect(458, 44, 90, 38);
+    }
     g.fillStyle = '#a33a22';
     g.font = '14px system-ui';
     g.fillText('SYNTHETIC TEST PHOTO', 16, 140);
@@ -52,7 +60,8 @@ const SyntheticPhoto = (() => {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     const png = new Uint8Array(await blob.arrayBuffer());
     const chunk = textChunk('courtwatch-demo-ocr',
-      'name=' + name + ';permit=' + permit + ';court=' + court + ';time=' + time + ';confidence=' + confidence);
+      'name=' + name + ';permit=' + permit + ';court=' + court + ';time=' + time + (code ? ';code=' + code : '')
+        + ';confidence=' + confidence);
     const insertAt = 8 + 25; // After the PNG signature and IHDR chunk.
     const result = new Uint8Array(png.length + chunk.length);
     result.set(png.subarray(0, insertAt), 0);

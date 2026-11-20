@@ -14,8 +14,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class OcrResultRepository {
 
-    public record StoredReading(String name, String permitNumber, Integer court, String startTime, BigDecimal confidence,
-            String diagnostic) {
+    public record StoredReading(String name, String permitNumber, Integer court, String startTime, String siteCode,
+            BigDecimal confidence, String diagnostic) {
     }
 
     private final JdbcClient jdbc;
@@ -28,11 +28,12 @@ public class OcrResultRepository {
     public void save(long reportId, OcrEngine.OcrReading reading, OffsetDateTime at) {
         jdbc.sql("""
                 INSERT INTO ocr_results (report_id, extracted_name, extracted_permit, extracted_court, extracted_time,
-                                         confidence, raw_diagnostic, created_at)
-                VALUES (:reportId, :name, :permit, :court, :time, :confidence, :diagnostic, :at)
+                                         extracted_code, confidence, raw_diagnostic, created_at)
+                VALUES (:reportId, :name, :permit, :court, :time, :code, :confidence, :diagnostic, :at)
                 ON CONFLICT (report_id) DO UPDATE SET
                     extracted_name = EXCLUDED.extracted_name, extracted_permit = EXCLUDED.extracted_permit,
                     extracted_court = EXCLUDED.extracted_court, extracted_time = EXCLUDED.extracted_time,
+                    extracted_code = EXCLUDED.extracted_code,
                     confidence = EXCLUDED.confidence, raw_diagnostic = EXCLUDED.raw_diagnostic,
                     created_at = EXCLUDED.created_at
                 """)
@@ -41,6 +42,7 @@ public class OcrResultRepository {
                 .param("permit", truncate(reading.permitNumber(), 40))
                 .param("court", reading.court())
                 .param("time", reading.startTime())
+                .param("code", truncate(reading.siteCode(), 8))
                 .param("confidence", BigDecimal.valueOf(Math.max(0, Math.min(1, reading.confidence())))
                         .setScale(4, RoundingMode.HALF_UP))
                 .param("diagnostic", reading.diagnostic())
@@ -50,7 +52,8 @@ public class OcrResultRepository {
 
     public Optional<StoredReading> findByReport(long reportId) {
         return jdbc.sql("""
-                SELECT extracted_name, extracted_permit, extracted_court, extracted_time, confidence, raw_diagnostic
+                SELECT extracted_name, extracted_permit, extracted_court, extracted_time, extracted_code, confidence,
+                       raw_diagnostic
                 FROM ocr_results WHERE report_id = :reportId
                 """)
                 .param("reportId", reportId)
@@ -61,12 +64,13 @@ public class OcrResultRepository {
     /** Shared with the review queue query, which selects the same columns. */
     public static StoredReading mapReading(ResultSet rs) throws SQLException {
         LocalTime time = rs.getObject("extracted_time", LocalTime.class);
-        int court = rs.getInt("extracted_court");
+        Integer court = rs.getObject("extracted_court", Integer.class);
         return new StoredReading(
                 rs.getString("extracted_name"),
                 rs.getString("extracted_permit"),
-                rs.wasNull() ? null : court,
+                court,
                 time == null ? null : time.toString(),
+                rs.getString("extracted_code"),
                 rs.getBigDecimal("confidence"),
                 rs.getString("raw_diagnostic"));
     }

@@ -1,6 +1,8 @@
 package nyu.cs6103.courtwatch.report;
 
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -40,8 +42,20 @@ import nyu.cs6103.courtwatch.web.RetryLaterException;
 public class ReportService {
 
     public record SubmitCommand(long venueId, int court, LocalTime startTime, Report.PlayType playType,
-            int durationHours, Double latitude, Double longitude, List<Report.Participant> participants) {
+            int durationHours, Double latitude, Double longitude, List<Report.Participant> participants,
+            Long siteCodeId) {
     }
+
+    /** The code a player writes next to their entry before taking the photo. */
+    public record SiteCode(long id, String code, OffsetDateTime expiresAt) {
+    }
+
+    /** Letters and digits that are hard to confuse in handwriting (no 0/O, 1/I, 2/Z, 5/S, 8/B). */
+    private static final String CODE_ALPHABET = "ACDEFGHJKLMNPQRTUVWXY34679";
+    private static final int CODE_LENGTH = 3;
+    static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
+    static final int CODES_PER_HOUR = 6;
+    private final SecureRandom random = new SecureRandom();
 
     public record SubmitResult(long reportId, Report.Status status, String reason) {
     }
@@ -77,6 +91,34 @@ public class ReportService {
         this.clock = clock;
     }
 
+    /**
+     * Issues a one-time code, only to a player standing inside the venue area. It expires after
+     * {@link #CODE_LIFETIME} and can be used by one report for this court and start time.
+     */
+    public SiteCode issueSiteCode(Account player, long venueId, int court, LocalTime startTime, Double latitude,
+            Double longitude) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Venue venue = venues.require(venueId);
+        Schedule schedule = schedules.requirePublished(venue, now.toLocalDate());
+        if (!venue.isValidCourt(court) || startTime == null || !venue.isValidSession(startTime, 1)) {
+            throw ApiException.badRequest("Choose a court and start time first.");
+        }
+        if (latitude == null || longitude == null || !venue.isInside(latitude, longitude)) {
+            throw ApiException.badRequest("You need to be at " + venue.name() + " to get an on-site code.");
+        }
+        if (reports.countSiteCodesSince(player.id(), now.minusHours(1)) >= CODES_PER_HOUR) {
+            throw new RetryLaterException("Too many codes in the last hour. Please try again later.", 600);
+        }
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < CODE_LENGTH; i++) {
+            code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
+        }
+        OffsetDateTime expiresAt = now.plus(CODE_LIFETIME);
+        long id = reports.insertSiteCode(player.id(), schedule.id(), court, startTime, code.toString(), latitude,
+                longitude, now, expiresAt);
+        return new SiteCode(id, code.toString(), expiresAt);
+    }
+
     public SubmitResult submit(Account reporter, SubmitCommand command, MultipartFile photo) {
         // Server receipt time is the official report time; nothing time-related comes from the browser.
         OffsetDateTime receivedAt = OffsetDateTime.now(clock);
@@ -84,6 +126,9 @@ public class ReportService {
         Venue venue = venues.require(command.venueId());
         Schedule schedule = schedules.requirePublished(venue, today);
         List<Report.Participant> participants = validate(reporter, venue, command, receivedAt.toLocalTime());
+        if (command.siteCodeId() == null) {
+            throw ApiException.badRequest("Get an on-site code first and write it next to your entry.");
+        }
 
         if (!executor.hasCapacity()) {
             throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
@@ -93,6 +138,19 @@ public class ReportService {
         try {
             return transactions.execute(status -> {
                 storage.deleteOnRollback(staged);
+                ReportRepository.SiteCode siteCode = reports.lockSiteCode(command.siteCodeId())
+                        .filter(found -> found.accountId() == reporter.id())
+                        .orElseThrow(() -> ApiException.badRequest("Get an on-site code first."));
+                if (siteCode.reportId() != null) {
+                    throw ApiException.badRequest("This code was already used. Get a new one for this report.");
+                }
+                if (!receivedAt.isBefore(siteCode.expiresAt())) {
+                    throw ApiException.badRequest("This code has expired. Get a new one and write it next to your entry.");
+                }
+                if (siteCode.scheduleId() != schedule.id() || siteCode.court() != command.court()
+                        || !siteCode.startTime().equals(command.startTime())) {
+                    throw ApiException.badRequest("This code was issued for another court or time. Get a new one.");
+                }
                 double distance = venue.distanceMeters(command.latitude(), command.longitude());
                 boolean inside = distance <= venue.radiusMeters();
                 Report.Status initial = inside ? Report.Status.PENDING_PROCESSING : Report.Status.REJECTED;
@@ -105,6 +163,7 @@ public class ReportService {
                 for (Report.Participant participant : participants) {
                     reports.insertParticipant(reportId, participant);
                 }
+                reports.useSiteCode(siteCode.id(), reportId);
                 evidence.insert(reportId, staged, receivedAt);
                 if (inside) {
                     jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId);

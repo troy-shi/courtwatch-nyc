@@ -23,7 +23,7 @@ Read this first when continuing CourtWatch NYC in a new session (Claude, GPT, or
 
 ```bash
 ./mvnw spring-boot:test-run   # demo at http://localhost:8080 with embedded PostgreSQL (port 54329)
-./mvnw test                   # 61 tests, all against a real embedded PostgreSQL
+./mvnw test                   # 65 tests, all against a real embedded PostgreSQL
 rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
@@ -53,6 +53,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 |---|---|---|
 | Activation | Player enters their own permit number (unique, activated once), name, email, password; emailed 6-digit code (HMAC-stored, 10-minute expiry, 5 guesses, resend cooldown and hourly cap); signed in right after; welcome email job. Sign-in with email or permit number (`AccountRepository.findByLogin`). The V4 sequence is no longer used | `verification/EmailVerificationService`, `account/AuthController`, `config/SecurityConfig`, `V3` |
 | Venues | `venues` table (courts, hours, area, cover, introduction); each published sheet belongs to one venue; admin add/edit; public list with per-hour summary; venue page and kiosk per venue | `schedule/Venue`, `VenueRepository`, `PublicScheduleController`, `admin/AdminVenueController`, `V7` |
+| On-site code | `POST /api/reports/site-code` issues a 3-character one-time code inside the venue area (10 min, one report, same court and time, 6 per hour); submit requires `siteCodeId`; processing compares the code read from the photo; review shows the expected code. Synthetic photos carry `code=` | `report/ReportService.issueSiteCode`, `ReportProcessingHandler.mismatches`, `V9` |
 | Profile | Display name (unique, public), avatar (re-encoded 256 px PNG, public), bio; sheet names only for signed-in users | `account/AccountService`, `AccountController`, `AvatarController`, `schedule/SlotDetailsController`, `V8` |
 | Account | Change name, password (needs current one), email (needs a code; then sign in again); sign-in throttle (5 failures per login name and address in 15 minutes) | `account/AccountService`, `AccountController`, `LoginThrottle` |
 | Reports | Multipart upload, geofence, magic-byte check, metadata stripping, demo OCR, auto-confirm or review; withdraw open reports; change players while open | `report/*`, `evidence/*`, `ocr/*` |
@@ -71,8 +72,9 @@ Tests: `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIntegra
 - Tests share one Spring context. `PostgresIntegrationTest` truncates tables, restarts `permit_number_seq`, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
 - The grid shows `CONFLICT` only for a confirmed booking contradicted by a later blank observation; disputed reports without a booking show as `UNKNOWN` with a count.
 - Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
-- New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 8).
+- New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 9).
 - Job queue times (claim, lease, retry) use real time (`Clock.systemUTC()` in `JobDispatcher`, `CURRENT_TIMESTAMP` on enqueue); only business rules use the adjustable clock. Tests that age a job edit `available_at`/`claimed_at` with real time.
+- Every player report needs an on-site code: tests use `siteCode(...)` / `submitMatchingSingles` (which embeds the code in the synthetic photo).
 - Tests use `venue()` (Fort Greene, seeded by V7); `PostgresIntegrationTest` deletes other venues between tests.
 - The demo OCR engine runs only with `courtwatch.ocr.engine=demo` (demo profile and tests); otherwise every photo goes to review.
 

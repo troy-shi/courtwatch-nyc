@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
@@ -67,6 +68,7 @@ public class ReportController {
             @RequestParam(required = false) Double longitude,
             @RequestParam("participantName") List<String> names,
             @RequestParam("participantPermit") List<String> permits,
+            @RequestParam(required = false) Long siteCodeId,
             @RequestPart("photo") MultipartFile photo,
             Authentication authentication) {
         if (names.size() != permits.size()) {
@@ -79,8 +81,19 @@ public class ReportController {
         Report.PlayType type = parsePlayType(playType);
         ReportService.SubmitCommand command = new ReportService.SubmitCommand(venues.requireSlug(venue).id(), court,
                 parseTime(startTime), type, durationHours != null ? durationHours : type.maxHours(), latitude,
-                longitude, participants);
+                longitude, participants, siteCodeId);
         return reportService.submit(currentAccounts.require(authentication), command, photo);
+    }
+
+    public record SiteCodeRequest(@NotNull String venue, int court, @NotNull String startTime, Double latitude,
+            Double longitude) {
+    }
+
+    /** Step 1 at the courts: a one-time code to write next to the entry before taking the photo. */
+    @PostMapping("/site-code")
+    public ReportService.SiteCode siteCode(@Valid @RequestBody SiteCodeRequest request, Authentication authentication) {
+        return reportService.issueSiteCode(currentAccounts.require(authentication), venues.requireSlug(request.venue()).id(),
+                request.court(), parseTime(request.startTime()), request.latitude(), request.longitude());
     }
 
     @GetMapping("/mine")

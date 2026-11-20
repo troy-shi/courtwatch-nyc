@@ -196,6 +196,8 @@
         + (item.replacedParticipants.length ? '<br><span class="muted">Changed by the player; earlier players: '
           + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</span>' : '')
         + '<br><span class="muted">' + ocr + '</span>'
+        + (item.siteCode ? '<br><strong>On-site code to look for next to the name: ' + CW.escape(item.siteCode) + '</strong>'
+          + (item.ocr && item.ocr.siteCode ? ' <span class="muted">(read: ' + CW.escape(item.ocr.siteCode) + ')</span>' : '') : '')
         + (item.evidenceReady ? '<img class="thumb" alt="Processed photo of the sheet entry" src="/api/admin/reports/' + r.id + '/evidence?thumbnail=true">' : '')
         + '<div class="actions"><button data-approve="' + r.id + '">' + approveLabel + '</button>'
         + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
