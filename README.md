@@ -45,8 +45,7 @@ rm -rf .courtwatch-demo
 | Role | Email | Password | Permit |
 |---|---|---|---|
 | Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
-| Player | `avery@courtwatch.test` | `demo-player-2026` | TEST-1001 |
-| Player | `blair@courtwatch.test` | `demo-player-2026` | TEST-1002 |
+| Players | `test1@gmail.com` … `test50@gmail.com` (name `testN`) | `demo-player-2026` | TEST1 … TEST50 |
 
 Today's sheet is published automatically in the demo profile. Seeded accounts skip email verification; anyone else registers on **Register** with an emailed code.
 
@@ -71,12 +70,12 @@ Without a mail host, the demo profile prints the code in the server log and the 
 ### Five-minute demo path
 
 1. Open the **Schedule** page in one window. The status shows "Live updates on".
-2. In another window, sign in as Avery, open **Report**, choose a court and time, enter Blair (`TEST-1002`) as player 2, press **Use a synthetic test photo instead**, and send. Within a few seconds the report becomes `CONFIRMED` and the schedule window updates without a reload.
-3. Send a second report for the same slot from Blair's account. It is kept and marked `CONFLICT`; the grid shows the slot as disputed.
+2. In another window, sign in as test1, open **Report**, choose a court and time, enter test2 (`TEST2`) as player 2, press **Use a synthetic test photo instead**, and send. Within a few seconds the report becomes `CONFIRMED` and the schedule window updates without a reload.
+3. Send a second report for the same slot from test2's account. It is kept and marked `CONFLICT`; the grid shows the slot as disputed.
 4. Upload a normal photo (no synthetic text layer). It goes to **Admin → Reports waiting for review**, where the administrator sees the processed thumbnail and approves or rejects it.
 5. As the administrator, record whole-sheet rows under **Transcribe the whole sheet** (booked or blank).
 6. Use **Admin → Demo test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
-7. Before a confirmed session starts, Avery presses **Cancel booking** under **My reports**. The slot frees up live; the administrator approves Blair's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
+7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports**. The slot frees up live; the administrator approves test2's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
 
 ## Changing things after a report
 

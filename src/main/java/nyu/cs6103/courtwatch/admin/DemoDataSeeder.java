@@ -3,6 +3,7 @@ package nyu.cs6103.courtwatch.admin;
 import java.time.LocalDate;
 import java.time.Clock;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,9 +35,10 @@ public class DemoDataSeeder implements ApplicationRunner {
     private record DemoPlayer(String name, String permit, String email) {
     }
 
-    private static final List<DemoPlayer> PLAYERS = List.of(
-            new DemoPlayer("Avery Test", "TEST-1001", "avery@courtwatch.test"),
-            new DemoPlayer("Blair Sample", "TEST-1002", "blair@courtwatch.test"));
+    /** test1 … test50: name testN, permit TESTN, email testN@gmail.com. */
+    private static final List<DemoPlayer> PLAYERS = IntStream.rangeClosed(1, 50)
+            .mapToObj(n -> new DemoPlayer("test" + n, "TEST" + n, "test" + n + "@gmail.com"))
+            .toList();
 
     private final AccountRepository accounts;
     private final RegistrationService registration;
