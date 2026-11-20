@@ -1,6 +1,6 @@
 # Handoff
 
-Read this first when continuing CourtWatch NYC in a new session (Claude, GPT, or Codex). Last updated 2026-11-20 on branch `feature/first-working-version`.
+Read `docs/PROJECT_SUMMARY.md` first (in Chinese: the user's requirements, decisions, assignment requirements, and current features), then this file for the technical details, when continuing CourtWatch NYC in a new session (Claude, GPT, or Codex). Last updated 2026-11-20 on branch `feature/first-working-version`.
 
 ## Where things are
 
@@ -45,7 +45,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 7. Server receipt time only; inject `Clock` (tests freeze it with `AdjustableClock`).
 8. Warnings start pending; only an administrator's decision makes them count.
 9. SSE is published only after commit (`ScheduleEvents.publishAfterCommit`).
-10. Public pages never show names or permit numbers; signed-in users may see booker names (never permits).
+10. Anyone may see players' display names and avatars; names written on the sheet only signed-in users; permit numbers only administrators.
 
 ## What is implemented
 
@@ -64,12 +64,12 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 | Notifications | Booking confirmed, cancelled, revoked, and warning decisions emailed through durable jobs; one `Mailer` (SMTP or log) | `notification/*` |
 | Operations | Request id on every log line and in `X-Request-Id` (jobs log as `job-<id>`); closed SSE streams are not errors; clean shutdown order | `web/RequestIdFilter`, `web/ApiExceptionHandler`, `sse/SseRegistry` |
 
-Tests: `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `CourtWatchNycApplicationTests`.
+Tests (65): `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
 
 ## Gotchas
 
 - `ConfirmationService` must not inject `JobDispatcher` (dependency cycle through `ReportProcessingHandler`); it only enqueues, and the 1-second poll picks the job up.
-- Tests share one Spring context. `PostgresIntegrationTest` truncates tables, restarts `permit_number_seq`, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
+- Tests share one Spring context. `PostgresIntegrationTest` truncates tables, deletes test venues, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
 - The grid shows `CONFLICT` only for a confirmed booking contradicted by a later blank observation; disputed reports without a booking show as `UNKNOWN` with a count.
 - Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
 - New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 9).
@@ -85,7 +85,9 @@ Review list given on 2026-11-13; nothing removed yet:
 1. Kiosk view, 2. calendar export, 3. change players, 4. change email, 5. clear blank row: possibly unnecessary.
 6. ~~Permit numbers assigned by the app~~ Decided 2026-11-20: players activate their own permit.
 7. Only the reporter can cancel; partners cannot.
-8. Every signed-in user can see who booked any slot; alternative: only that session's players and administrators.
+8. ~~Who sees bookers~~ Decided 2026-11-20: display names and avatars public, sheet names for signed-in users.
+9. Demo passwords: the user suggested one simple shared password; the app requires at least 8 characters, so `12345678` was proposed. Not changed yet.
+10. The local demo database also holds two test venues (TEST Classroom, TEST Home, radius 200 m) added through the admin API; they are not in code and vanish on reset. Never commit the user's home location.
 
 ## Not done yet
 
