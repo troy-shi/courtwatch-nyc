@@ -5,15 +5,13 @@ import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Optional;
 
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class AccountRepository {
 
-    /** Synthetic permit format: this prefix plus four digits from {@code permit_number_seq}. */
-    public static final String PERMIT_PREFIX = "TEST-";
 
     private final JdbcClient jdbc;
 
@@ -119,29 +117,55 @@ public class AccountRepository {
                 .update();
     }
 
-    /**
-     * Next unused permit number. Sequence values are unique even under concurrency; numbers that
-     * were assigned by hand (seeded demo accounts) are skipped.
-     *
-     * @return empty when all four-digit numbers are used up
-     */
-    public Optional<String> nextFreePermitNumber() {
-        while (true) {
-            long number;
-            try {
-                number = jdbc.sql("SELECT nextval('permit_number_seq')").query(Long.class).single();
-            } catch (DataAccessException exhausted) {
-                return Optional.empty();
-            }
-            String candidate = PERMIT_PREFIX + number;
-            boolean taken = jdbc.sql("SELECT EXISTS (SELECT 1 FROM accounts WHERE permit_number = :permit)")
-                    .param("permit", candidate)
-                    .query(Boolean.class)
-                    .single();
-            if (!taken) {
-                return Optional.of(candidate);
-            }
+    /** Players sign in with their email or their permit number; both are unique. */
+    public Optional<Account> findByLogin(String login) {
+        String value = login == null ? "" : login.trim();
+        return value.contains("@") ? findByEmail(value) : jdbc.sql(
+                        "SELECT id, full_name, permit_number, email, password_hash, role, status, created_at "
+                                + "FROM accounts WHERE permit_number = :permit")
+                .param("permit", normalizePermit(value))
+                .query(this::mapAccount)
+                .optional();
+    }
+
+    /** Public profile: what anyone may see about a player. */
+    public record Profile(String displayName, String avatarName, String bio) {
+    }
+
+    public Profile profile(long id) {
+        return jdbc.sql("SELECT display_name, avatar_name, bio FROM accounts WHERE id = :id")
+                .param("id", id)
+                .query((rs, row) -> new Profile(rs.getString("display_name"), rs.getString("avatar_name"),
+                        rs.getString("bio")))
+                .single();
+    }
+
+    /** @return false when another account already uses that display name (case-insensitive) */
+    public boolean updateProfile(long id, String displayName, String bio) {
+        try {
+            jdbc.sql("UPDATE accounts SET display_name = :displayName, bio = :bio WHERE id = :id")
+                    .param("id", id)
+                    .param("displayName", displayName)
+                    .param("bio", bio)
+                    .update();
+            return true;
+        } catch (DuplicateKeyException taken) {
+            return false;
         }
+    }
+
+    public void updateAvatar(long id, String avatarName) {
+        jdbc.sql("UPDATE accounts SET avatar_name = :avatar WHERE id = :id")
+                .param("id", id)
+                .param("avatar", avatarName)
+                .update();
+    }
+
+    public void setDisplayNameIfMissing(long id, String displayName) {
+        jdbc.sql("UPDATE accounts SET display_name = :displayName WHERE id = :id AND display_name IS NULL")
+                .param("id", id)
+                .param("displayName", displayName)
+                .update();
     }
 
     private Account mapAccount(ResultSet rs, int rowNumber) throws SQLException {

@@ -33,7 +33,7 @@ public class ReportRepository {
     }
 
     public record NewReport(long scheduleId, long reporterId, int court, LocalTime startTime, Report.PlayType playType,
-            Double latitude, Double longitude, boolean locationValid, Double distanceMeters, Report.Status status,
+            int durationHours, Double latitude, Double longitude, boolean locationValid, Double distanceMeters, Report.Status status,
             String rejectionReason, Report.Source source, OffsetDateTime receivedAt) {
     }
 
@@ -52,7 +52,7 @@ public class ReportRepository {
                 .param("reporterId", report.reporterId())
                 .param("court", report.court())
                 .param("startTime", report.startTime())
-                .param("duration", report.playType().durationHours())
+                .param("duration", report.durationHours())
                 .param("playType", report.playType().name())
                 .param("latitude", report.latitude())
                 .param("longitude", report.longitude())
@@ -134,15 +134,15 @@ public class ReportRepository {
                 .update();
     }
 
-    public record ReportSummary(long id, LocalDate date, int court, String startTime, String playType, String status,
-            String reason, String source, OffsetDateTime receivedAt) {
+    public record ReportSummary(long id, String venue, String venueName, LocalDate date, int court, String startTime,
+            int durationHours, String playType, String status, String reason, String source, OffsetDateTime receivedAt) {
     }
 
     public List<ReportSummary> listByReporter(long reporterId) {
         return jdbc.sql("""
-                SELECT r.id, p.schedule_date, r.court_number, r.start_time, r.play_type, r.status,
-                       r.rejection_reason, r.source, r.received_at
-                FROM reports r JOIN published_schedules p ON p.id = r.schedule_id
+                SELECT r.id, v.slug AS venue_slug, v.name AS venue_name, p.schedule_date, r.court_number,
+                       r.start_time, r.duration_hours, r.play_type, r.status, r.rejection_reason, r.source, r.received_at
+                FROM reports r JOIN published_schedules p ON p.id = r.schedule_id JOIN venues v ON v.id = p.venue_id
                 WHERE r.reporter_id = :reporterId
                 ORDER BY r.received_at DESC, r.id DESC
                 LIMIT 50
@@ -179,8 +179,9 @@ public class ReportRepository {
     /** Everything the review page shows except the players, in one query instead of several per report. */
     public List<ReviewRow> reviewQueue(Report.Status status) {
         return jdbc.sql("""
-                SELECT r.id, p.schedule_date, r.court_number, r.start_time, r.play_type, r.status,
-                       r.rejection_reason, r.source, r.received_at, r.distance_meters, r.location_valid,
+                SELECT r.id, v.slug AS venue_slug, v.name AS venue_name, p.schedule_date, r.court_number,
+                       r.start_time, r.duration_hours, r.play_type, r.status, r.rejection_reason, r.source,
+                       r.received_at, r.distance_meters, r.location_valid,
                        a.full_name AS reporter_name, a.permit_number AS reporter_permit,
                        EXISTS (SELECT 1 FROM evidence_files e WHERE e.report_id = r.id AND e.processing_status = 'READY')
                            AS evidence_ready,
@@ -188,6 +189,7 @@ public class ReportRepository {
                        o.extracted_time, o.confidence, o.raw_diagnostic
                 FROM reports r
                 JOIN published_schedules p ON p.id = r.schedule_id
+                JOIN venues v ON v.id = p.venue_id
                 JOIN accounts a ON a.id = r.reporter_id
                 LEFT JOIN ocr_results o ON o.report_id = r.id
                 WHERE r.status = :status
@@ -213,9 +215,12 @@ public class ReportRepository {
     private ReportSummary mapSummary(ResultSet rs, int row) throws SQLException {
         return new ReportSummary(
                 rs.getLong("id"),
+                rs.getString("venue_slug"),
+                rs.getString("venue_name"),
                 rs.getObject("schedule_date", LocalDate.class),
                 rs.getInt("court_number"),
                 rs.getObject("start_time", LocalTime.class).toString(),
+                rs.getInt("duration_hours"),
                 rs.getString("play_type"),
                 rs.getString("status"),
                 rs.getString("rejection_reason"),

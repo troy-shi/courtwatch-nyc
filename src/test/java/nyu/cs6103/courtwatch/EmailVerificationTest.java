@@ -8,9 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,7 +43,7 @@ class EmailVerificationTest extends PostgresIntegrationTest {
 
     private ResultActions register(String code) throws Exception {
         return mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"New Player","email":"%s","password":"long-enough-1","verificationCode":"%s"}
+                {"fullName":"New Player","permitNumber":"nyc-20481","email":"%s","password":"long-enough-1","verificationCode":"%s"}
                 """.formatted(EMAIL, code)));
     }
 
@@ -75,24 +73,27 @@ class EmailVerificationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void assignedPermitsSkipNumbersAlreadyTaken() throws Exception {
-        player("Existing Player", "TEST-1001");
+    void aPermitCanBeActivatedOnlyOnce() throws Exception {
+        player("Existing Player", "NYC-20481");
         askForCode(EMAIL).andExpect(status().isOk());
-        register(mailer.codeFor(EMAIL)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.permitNumber").value("TEST-1002"));
+        register(mailer.codeFor(EMAIL)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("contact an administrator")));
+        assertThat(count("SELECT COUNT(*) FROM accounts")).isEqualTo(1);
     }
 
     @Test
-    void wrongGuessesDoNotUseUpPermitNumbers() throws Exception {
+    void theActivatedPermitIsThePlayersOwnNormalizedNumber() throws Exception {
         askForCode(EMAIL).andExpect(status().isOk());
         String code = mailer.codeFor(EMAIL);
         register(wrong(code)).andExpect(status().isBadRequest());
-        register(wrong(code)).andExpect(status().isBadRequest());
-        register(code).andExpect(status().isCreated()).andExpect(jsonPath("$.permitNumber").value("TEST-1001"));
+        register(code).andExpect(status().isCreated()).andExpect(jsonPath("$.permitNumber").value("NYC-20481"));
+        drainJobs();
+        assertThat(mailer.messages()).anyMatch(message -> message.to().equals(EMAIL)
+                && message.subject().contains("Welcome") && message.text().contains("NYC-20481"));
     }
 
     @Test
-    void simultaneousRegistrationsGetDistinctPermits() throws Exception {
+    void simultaneousActivationsOfOnePermitLetOnlyOneSucceed() throws Exception {
         int clients = 20;
         List<String> emails = new ArrayList<>();
         for (int i = 0; i < clients; i++) {
@@ -107,18 +108,23 @@ class EmailVerificationTest extends PostgresIntegrationTest {
             String code = mailer.codeFor(email);
             results.add(pool.submit(() -> {
                 start.await();
-                return verification.register("Player", email, "long-enough-1", code);
+                return verification.register("Player", "NYC-777", email, "long-enough-1", code);
             }));
         }
         start.countDown();
-        Set<String> permits = new HashSet<>();
+        int created = 0;
         for (Future<EmailVerificationService.Registered> result : results) {
-            permits.add(result.get(60, TimeUnit.SECONDS).permitNumber());
+            try {
+                result.get(60, TimeUnit.SECONDS);
+                created++;
+            } catch (java.util.concurrent.ExecutionException duplicate) {
+                assertThat(duplicate.getCause()).isInstanceOf(nyu.cs6103.courtwatch.web.ConflictException.class);
+            }
         }
         pool.shutdown();
 
-        assertThat(permits).hasSize(clients).allMatch(permit -> permit.matches("TEST-\\d{4}"));
-        assertThat(count("SELECT count(DISTINCT permit_number) FROM accounts")).isEqualTo(clients);
+        assertThat(created).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM accounts WHERE permit_number = 'NYC-777'")).isEqualTo(1);
     }
 
     @Test

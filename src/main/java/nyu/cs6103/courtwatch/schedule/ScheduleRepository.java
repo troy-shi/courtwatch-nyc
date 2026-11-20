@@ -21,14 +21,14 @@ public class ScheduleRepository {
     }
 
     /** Returns empty when the date was already published; the unique key decides, not a prior read. */
-    public Optional<Long> insert(String venueName, LocalDate date, long adminId, OffsetDateTime at) {
+    public Optional<Long> insert(long venueId, LocalDate date, long adminId, OffsetDateTime at) {
         return jdbc.sql("""
-                INSERT INTO published_schedules (venue_name, schedule_date, published_by, published_at)
-                VALUES (:venue, :date, :adminId, :at)
-                ON CONFLICT (venue_name, schedule_date) DO NOTHING
+                INSERT INTO published_schedules (venue_id, schedule_date, published_by, published_at)
+                VALUES (:venueId, :date, :adminId, :at)
+                ON CONFLICT (venue_id, schedule_date) DO NOTHING
                 RETURNING id
                 """)
-                .param("venue", venueName)
+                .param("venueId", venueId)
                 .param("date", date)
                 .param("adminId", adminId)
                 .param("at", at)
@@ -36,13 +36,13 @@ public class ScheduleRepository {
                 .optional();
     }
 
-    public Optional<Schedule> findByDate(String venueName, LocalDate date) {
+    public Optional<Schedule> findByDate(long venueId, LocalDate date) {
         return jdbc.sql("""
-                SELECT id, venue_name, schedule_date, published_by, published_at
+                SELECT id, venue_id, schedule_date, published_by, published_at
                 FROM published_schedules
-                WHERE venue_name = :venue AND schedule_date = :date
+                WHERE venue_id = :venueId AND schedule_date = :date
                 """)
-                .param("venue", venueName)
+                .param("venueId", venueId)
                 .param("date", date)
                 .query(this::map)
                 .optional();
@@ -50,7 +50,7 @@ public class ScheduleRepository {
 
     public Optional<Schedule> findById(long id) {
         return jdbc.sql("""
-                SELECT id, venue_name, schedule_date, published_by, published_at
+                SELECT id, venue_id, schedule_date, published_by, published_at
                 FROM published_schedules
                 WHERE id = :id
                 """)
@@ -147,7 +147,7 @@ public class ScheduleRepository {
     private Schedule map(ResultSet rs, int row) throws SQLException {
         return new Schedule(
                 rs.getLong("id"),
-                rs.getString("venue_name"),
+                rs.getLong("venue_id"),
                 rs.getObject("schedule_date", LocalDate.class),
                 rs.getLong("published_by"),
                 rs.getObject("published_at", OffsetDateTime.class));

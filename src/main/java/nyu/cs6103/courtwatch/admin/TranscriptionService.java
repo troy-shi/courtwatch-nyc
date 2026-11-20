@@ -39,11 +39,17 @@ public class TranscriptionService {
     /** CLEAR withdraws an earlier blank observation, so the slot shows as unknown again. */
     public enum RowState { BOOKED, BLANK, CLEAR }
 
+    /** durationHours applies to booked doubles (1 or 2); singles are always one hour. */
     public record Entry(
-            @Min(1) @Max(6) int court,
+            @Min(1) @Max(30) int court,
             @NotBlank String startTime,
             @NotNull RowState state,
-            String playType) {
+            String playType,
+            Integer durationHours) {
+
+        public Entry(int court, String startTime, RowState state, String playType) {
+            this(court, startTime, state, playType, null);
+        }
     }
 
     public record EntryResult(int court, String startTime, RowState state, String outcome, String reason) {
@@ -72,11 +78,11 @@ public class TranscriptionService {
     }
 
     /** A row that passed validation; nothing is saved until every row has. */
-    private record Row(Entry entry, LocalTime start, Report.PlayType playType) {
+    private record Row(Entry entry, LocalTime start, Report.PlayType playType, int hours) {
     }
 
-    public List<EntryResult> transcribe(LocalDate date, List<Entry> entries, long adminId) {
-        Schedule schedule = scheduleService.requirePublished(date);
+    public List<EntryResult> transcribe(Venue venue, LocalDate date, List<Entry> entries, long adminId) {
+        Schedule schedule = scheduleService.requirePublished(venue, date);
         // Check every row first, so one mistake saves nothing and the corrected sheet can simply be resent.
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) {
@@ -84,12 +90,18 @@ public class TranscriptionService {
             String where = "Row " + (i + 1) + ": ";
             LocalTime start = parse(entry.startTime(), where);
             Report.PlayType playType = entry.state() == RowState.BOOKED ? parsePlayType(entry.playType(), where) : null;
-            int hours = playType == null ? 1 : playType.durationHours();
-            if (!Venue.isValidSession(start, hours)) {
+            int hours = playType == null ? 1 : entry.durationHours() != null ? entry.durationHours() : playType.maxHours();
+            if (playType != null && !playType.allowsHours(hours)) {
+                throw ApiException.badRequest(where + "doubles are one or two hours, singles one hour.");
+            }
+            if (!venue.isValidCourt(entry.court())) {
+                throw ApiException.badRequest(where + "court must be between 1 and " + venue.courtCount() + ".");
+            }
+            if (!venue.isValidSession(start, hours)) {
                 throw ApiException.badRequest(where + "invalid time " + entry.startTime()
                         + (playType == null ? "." : " for " + playType + "."));
             }
-            rows.add(new Row(entry, start, playType));
+            rows.add(new Row(entry, start, playType, hours));
         }
 
         List<EntryResult> results = new ArrayList<>();
@@ -116,7 +128,7 @@ public class TranscriptionService {
             long reportId = transactions.execute(status -> {
                 OffsetDateTime now = OffsetDateTime.now(clock);
                 long id = reports.insert(new ReportRepository.NewReport(schedule.id(), adminId, entry.court(), start,
-                        row.playType(), null, null, false, null, Report.Status.PENDING_REVIEW, null,
+                        row.playType(), row.hours(), null, null, false, null, Report.Status.PENDING_REVIEW, null,
                         Report.Source.ADMIN_TRANSCRIPTION, now));
                 audit.record(adminId, "SHEET_BOOKING_TRANSCRIBED", "REPORT", id, null, now);
                 return id;

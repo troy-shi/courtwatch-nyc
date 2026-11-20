@@ -3,26 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Register · CourtWatch NYC</title>
+  <title>Activate your permit · CourtWatch NYC</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header></header>
 <main>
-  <form class="panel" id="form">
-    <h1>Create an account</h1>
-    <p class="muted">We email you a code to confirm the address. Your test permit number is assigned automatically.</p>
+  <form class="panel" id="form" method="post" action="/api/auth/register">
+    <h1>Activate your permit</h1>
+    <p class="muted">You already have an NYC Parks tennis permit; activate it here once. We email you a code to confirm the address.
+      Afterwards you sign in with your permit number or email and the password you choose.</p>
+    <label for="permitNumber">Permit number (as printed on your permit)</label>
+    <input id="permitNumber" name="permitNumber" required maxlength="40" pattern="\s*[A-Za-z0-9-]{3,40}\s*" autocapitalize="characters">
     <label for="fullName">Name as written on the sheet</label>
-    <input id="fullName" required maxlength="100">
+    <input id="fullName" name="name" required maxlength="100" autocomplete="name">
     <label for="email">Email</label>
-    <input id="email" type="email" required maxlength="254" autocomplete="username">
+    <input id="email" name="email" type="email" required maxlength="254" autocomplete="username">
     <button type="button" class="secondary" id="sendCode">Email me a code</button>
     <p class="muted" id="codeNote" role="status"></p>
     <label for="code">6-digit code from the email</label>
-    <input id="code" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
+    <input id="code" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
     <label for="password">Password (at least 8 characters)</label>
-    <input id="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
-    <button type="submit">Register</button>
+    <input id="password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+    <button type="submit">Activate</button>
     <div id="message" class="message" role="status"></div>
   </form>
 </main>
@@ -76,16 +79,16 @@
   $('form').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
-      const created = await CW.api('/api/auth/register', { method: 'POST', json: {
+      await CW.api('/api/auth/register', { method: 'POST', json: {
         fullName: $('fullName').value,
+        permitNumber: $('permitNumber').value,
         email: $('email').value,
         password: $('password').value,
         verificationCode: $('code').value.trim() } });
-      CW.show(message, 'Account created and signed in. Your permit number is ' + created.permitNumber
-        + '. Write it on the paper sheet when you book.');
-      $('form').querySelector('button[type=submit]').disabled = true;
-      await CW.renderHeader('register.html');
-      setTimeout(() => { location.href = 'index.html'; }, 5000);
+      await CW.rememberLogin($('form'));
+      try { sessionStorage.setItem('cw-welcome', '1'); } catch { /* No welcome card then. */ }
+      // Signed in already: go straight to the courts, where a one-time welcome card explains the next steps.
+      location.replace('index.html');
     } catch (e) {
       CW.show(message, explain(e), false);
     }

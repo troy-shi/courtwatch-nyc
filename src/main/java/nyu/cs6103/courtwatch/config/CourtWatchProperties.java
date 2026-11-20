@@ -9,16 +9,13 @@ public record CourtWatchProperties(
         String timeZone,
         boolean adjustableClock,
         boolean demoMode,
-        Venue venue,
+        String publicUrl,
         EvidenceExecutor evidenceExecutor,
         Jobs jobs,
         Mail mail,
         Verification verification,
         Ocr ocr,
         BootstrapAdmin bootstrapAdmin) {
-
-    public record Venue(String name, double latitude, double longitude, double radiusMeters) {
-    }
 
     public record EvidenceExecutor(int workers, int queueCapacity) {
     }

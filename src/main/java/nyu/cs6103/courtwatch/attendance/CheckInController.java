@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
-import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.web.ApiException;
 
 @RestController
@@ -35,16 +35,16 @@ public class CheckInController {
     private final CheckInService checkIns;
     private final AttendanceRepository attendance;
     private final CurrentAccounts currentAccounts;
-    private final Venue venue;
+    private final VenueRepository venues;
     private final ZoneId zone;
     private final Clock clock;
 
     public CheckInController(CheckInService checkIns, AttendanceRepository attendance, CurrentAccounts currentAccounts,
-            Venue venue, ZoneId venueZone, Clock clock) {
+            VenueRepository venues, ZoneId venueZone, Clock clock) {
         this.checkIns = checkIns;
         this.attendance = attendance;
         this.currentAccounts = currentAccounts;
-        this.venue = venue;
+        this.venues = venues;
         this.zone = venueZone;
         this.clock = clock;
     }
@@ -80,7 +80,7 @@ public class CheckInController {
                 "DTSTART:" + ICS_TIME.format(start),
                 "DTEND:" + ICS_TIME.format(start.plusHours(session.durationHours())),
                 "SUMMARY:Tennis court " + session.court() + " (" + session.playType().toLowerCase() + ")",
-                "LOCATION:" + venue.name(),
+                "LOCATION:" + venues.require(session.venueId()).name(),
                 "DESCRIPTION:Check in on CourtWatch NYC after the start time.",
                 "END:VEVENT", "END:VCALENDAR", "");
         return ResponseEntity.ok()

@@ -9,13 +9,14 @@
 <body>
 <header></header>
 <main>
-  <form class="panel" id="form">
+  <form class="panel" id="form" method="post" action="/api/auth/login">
     <h1>Sign in</h1>
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="username" required>
+    <label for="email">Permit number or email</label>
+    <input id="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit">Sign in</button>
+    <p class="muted">First time here? <a href="register.html">Activate your permit</a>.</p>
     <div id="message" class="message" role="status"></div>
   </form>
 </main>
@@ -29,7 +30,8 @@
       await CW.api('/api/auth/login', { method: 'POST', urlencoded: {
         email: document.getElementById('email').value,
         password: document.getElementById('password').value } });
-      location.href = 'index.html';
+      await CW.rememberLogin(document.getElementById('form'));
+      location.replace('index.html');
     } catch (e) {
       CW.show(message, e.message, false);
     }

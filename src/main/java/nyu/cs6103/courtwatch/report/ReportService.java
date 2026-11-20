@@ -26,6 +26,7 @@ import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
 import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
@@ -38,8 +39,8 @@ import nyu.cs6103.courtwatch.web.RetryLaterException;
 @Service
 public class ReportService {
 
-    public record SubmitCommand(int court, LocalTime startTime, Report.PlayType playType, Double latitude,
-            Double longitude, List<Report.Participant> participants) {
+    public record SubmitCommand(long venueId, int court, LocalTime startTime, Report.PlayType playType,
+            int durationHours, Double latitude, Double longitude, List<Report.Participant> participants) {
     }
 
     public record SubmitResult(long reportId, Report.Status status, String reason) {
@@ -54,13 +55,13 @@ public class ReportService {
     private final JobDispatcher dispatcher;
     private final AuditRepository audit;
     private final ScheduleEvents events;
-    private final Venue venue;
+    private final VenueRepository venues;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public ReportService(ScheduleService schedules, ReportRepository reports, EvidenceStorage storage,
             EvidenceRepository evidence, JobRepository jobs, EvidenceExecutor executor, JobDispatcher dispatcher,
-            AuditRepository audit, ScheduleEvents events, Venue venue, PlatformTransactionManager transactionManager,
+            AuditRepository audit, ScheduleEvents events, VenueRepository venues, PlatformTransactionManager transactionManager,
             Clock clock) {
         this.schedules = schedules;
         this.reports = reports;
@@ -71,7 +72,7 @@ public class ReportService {
         this.dispatcher = dispatcher;
         this.audit = audit;
         this.events = events;
-        this.venue = venue;
+        this.venues = venues;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -80,8 +81,9 @@ public class ReportService {
         // Server receipt time is the official report time; nothing time-related comes from the browser.
         OffsetDateTime receivedAt = OffsetDateTime.now(clock);
         LocalDate today = receivedAt.toLocalDate();
-        Schedule schedule = schedules.requirePublished(today);
-        List<Report.Participant> participants = validate(reporter, command, receivedAt.toLocalTime());
+        Venue venue = venues.require(command.venueId());
+        Schedule schedule = schedules.requirePublished(venue, today);
+        List<Report.Participant> participants = validate(reporter, venue, command, receivedAt.toLocalTime());
 
         if (!executor.hasCapacity()) {
             throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
@@ -94,10 +96,10 @@ public class ReportService {
                 double distance = venue.distanceMeters(command.latitude(), command.longitude());
                 boolean inside = distance <= venue.radiusMeters();
                 Report.Status initial = inside ? Report.Status.PENDING_PROCESSING : Report.Status.REJECTED;
-                String reason = inside ? null : "The submitted location is outside the venue area.";
+                String reason = inside ? null : "The submitted location is outside the " + venue.name() + " area.";
 
                 long reportId = reports.insert(new ReportRepository.NewReport(schedule.id(), reporter.id(),
-                        command.court(), command.startTime(), command.playType(), command.latitude(),
+                        command.court(), command.startTime(), command.playType(), command.durationHours(), command.latitude(),
                         command.longitude(), inside, Math.round(distance * 10) / 10.0, initial, reason,
                         Report.Source.PLAYER, receivedAt));
                 for (Report.Participant participant : participants) {
@@ -145,17 +147,21 @@ public class ReportService {
         return players.stream().map(player -> player.fullName() + " (" + player.permitNumber() + ")").toList().toString();
     }
 
-    private List<Report.Participant> validate(Account reporter, SubmitCommand command, LocalTime now) {
+    private List<Report.Participant> validate(Account reporter, Venue venue, SubmitCommand command, LocalTime now) {
         if (command.playType() == null) {
             throw ApiException.badRequest("Choose singles or doubles.");
         }
-        if (!Venue.isValidCourt(command.court())) {
-            throw ApiException.badRequest("Court must be between 1 and " + Venue.COURT_COUNT + ".");
+        if (!command.playType().allowsHours(command.durationHours())) {
+            throw ApiException.badRequest(command.playType() == Report.PlayType.SINGLES
+                    ? "Singles are booked for one hour." : "Doubles are booked for one or two hours.");
         }
-        if (command.startTime() == null || !Venue.isValidSession(command.startTime(), command.playType().durationHours())) {
-            throw ApiException.badRequest("Sessions start on the hour and must end by 8 p.m.");
+        if (!venue.isValidCourt(command.court())) {
+            throw ApiException.badRequest("Court must be between 1 and " + venue.courtCount() + ".");
         }
-        if (!command.startTime().plusHours(command.playType().durationHours()).isAfter(now)) {
+        if (command.startTime() == null || !venue.isValidSession(command.startTime(), command.durationHours())) {
+            throw ApiException.badRequest("Sessions start on the hour and must end by " + venue.closes() + ".");
+        }
+        if (!command.startTime().plusHours(command.durationHours()).isAfter(now)) {
             throw ApiException.badRequest("That session has already ended.");
         }
         if (command.latitude() == null || command.longitude() == null
@@ -169,8 +175,9 @@ public class ReportService {
     static List<Report.Participant> validateParticipants(Account reporter, Report.PlayType playType,
             List<Report.Participant> participants) {
         List<Report.Participant> input = participants == null ? List.of() : participants;
-        if (input.size() != playType.players()) {
-            throw ApiException.badRequest(playType + " needs exactly " + playType.players() + " players.");
+        if (input.size() < playType.minPlayers() || input.size() > playType.maxPlayers()) {
+            throw ApiException.badRequest(playType == Report.PlayType.SINGLES ? "Singles needs exactly 2 players."
+                    : "Doubles needs 4 to 8 players.");
         }
         List<Report.Participant> normalized = new ArrayList<>();
         Set<String> permits = new HashSet<>();

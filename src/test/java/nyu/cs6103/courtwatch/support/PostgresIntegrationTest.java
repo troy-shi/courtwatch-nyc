@@ -25,6 +25,8 @@ import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
+import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 
 /**
  * Shared setup: real PostgreSQL, Flyway schema, a fixed test clock, and job polling turned off so
@@ -73,6 +75,13 @@ public abstract class PostgresIntegrationTest {
     protected JobDispatcher dispatcher;
     @Autowired
     protected RecordingMailer mailer;
+    @Autowired
+    protected VenueRepository venues;
+
+    /** The venue every test uses, created by migration V7. */
+    protected Venue venue() {
+        return venues.requireSlug("fort-greene-park");
+    }
 
     @BeforeEach
     void resetDatabaseAndClock() {
@@ -83,7 +92,8 @@ public abstract class PostgresIntegrationTest {
                          email_verifications
                 RESTART IDENTITY CASCADE
                 """).update();
-        jdbc.sql("ALTER SEQUENCE permit_number_seq RESTART").update();
+        // Venues added by a test go away; the seeded Fort Greene Park stays.
+        jdbc.sql("DELETE FROM venues WHERE slug <> 'fort-greene-park'").update();
         mailer.reset();
         setTime(LocalTime.of(8, 0));
     }
@@ -110,7 +120,7 @@ public abstract class PostgresIntegrationTest {
     }
 
     protected Schedule publishDay(Account admin) {
-        return schedules.publish(DAY, admin.id());
+        return schedules.publish(venue().id(), DAY, admin.id());
     }
 
     protected static MockMultipartFile photo(byte[] bytes) {
@@ -127,8 +137,8 @@ public abstract class PostgresIntegrationTest {
 
     protected ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
             String time, byte[] photo) {
-        return reportService.submit(reporter, new ReportService.SubmitCommand(court, LocalTime.parse(time),
-                Report.PlayType.SINGLES, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner)),
+        return reportService.submit(reporter, new ReportService.SubmitCommand(venue().id(), court, LocalTime.parse(time),
+                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner)),
                 photo(photo));
     }
 

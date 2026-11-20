@@ -61,7 +61,7 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
                 "<script>not an image</script>".getBytes());
 
         assertThatThrownBy(() -> reportService.submit(avery, new nyu.cs6103.courtwatch.report.ReportService.SubmitCommand(
-                1, java.time.LocalTime.of(9, 0), nyu.cs6103.courtwatch.report.Report.PlayType.SINGLES,
+                venue().id(), 1, java.time.LocalTime.of(9, 0), nyu.cs6103.courtwatch.report.Report.PlayType.SINGLES, 1,
                 INSIDE_LAT, INSIDE_LON, List.of(participant(avery), guest("Guest", "GUEST-1"))), fake))
                 .isInstanceOf(ApiException.class).hasMessageContaining("JPEG or PNG");
         assertThat(count("SELECT COUNT(*) FROM reports")).isZero();
@@ -119,7 +119,7 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFIRMED'")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFLICT'")).isEqualTo(1);
 
-        GridService.Grid grid = grids.build(DAY);
+        GridService.Grid grid = grids.build(venue(), DAY);
         assertThat(grid.cells()).hasSize(6 * 13);
         GridService.Cell taken = grid.cells().stream()
                 .filter(cell -> cell.court() == 2 && cell.time().equals("09:00")).findFirst().orElseThrow();

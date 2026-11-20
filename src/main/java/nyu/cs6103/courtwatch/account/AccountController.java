@@ -2,12 +2,18 @@ package nyu.cs6103.courtwatch.account;
 
 import java.util.Map;
 
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -26,18 +32,55 @@ public class AccountController {
     private final AccountService accountService;
     private final EmailVerificationService verification;
     private final CurrentAccounts currentAccounts;
+    private final AccountRepository accounts;
 
     public AccountController(AccountService accountService, EmailVerificationService verification,
-            CurrentAccounts currentAccounts) {
+            CurrentAccounts currentAccounts, AccountRepository accounts) {
         this.accountService = accountService;
         this.verification = verification;
         this.currentAccounts = currentAccounts;
+        this.accounts = accounts;
     }
 
     public record NameRequest(@NotBlank @Size(max = 100) String fullName) {
     }
 
     public record PasswordRequest(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {
+    }
+
+    /** Letters, digits, spaces, dots, dashes, and underscores; 3 to 40 characters. */
+    public record ProfileRequest(
+            @NotBlank @Size(min = 3, max = 40) @Pattern(regexp = "[\\p{L}\\p{N} ._-]+",
+                    message = "use letters, digits, spaces, dots, dashes, or underscores") String displayName,
+            @Size(max = 300) String bio) {
+    }
+
+    @GetMapping("/profile")
+    public AccountRepository.Profile profile(Authentication authentication) {
+        return accounts.profile(currentAccounts.require(authentication).id());
+    }
+
+    @PutMapping("/profile")
+    public AccountRepository.Profile updateProfile(@Valid @RequestBody ProfileRequest request,
+            Authentication authentication) {
+        Account account = currentAccounts.require(authentication);
+        accountService.updateProfile(account, request.displayName(), request.bio());
+        return accounts.profile(account.id());
+    }
+
+    @PostMapping(path = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AccountRepository.Profile changeAvatar(@RequestPart("avatar") MultipartFile avatar,
+            Authentication authentication) {
+        Account account = currentAccounts.require(authentication);
+        accountService.changeAvatar(account, avatar);
+        return accounts.profile(account.id());
+    }
+
+    @DeleteMapping("/avatar")
+    public AccountRepository.Profile removeAvatar(Authentication authentication) {
+        Account account = currentAccounts.require(authentication);
+        accountService.removeAvatar(account);
+        return accounts.profile(account.id());
     }
 
     public record EmailCodeRequest(@NotBlank @Email @Size(max = 254) String email) {

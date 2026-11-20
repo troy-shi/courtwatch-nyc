@@ -27,6 +27,7 @@ import jakarta.validation.constraints.Size;
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
 import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.web.ApiException;
 
 @RestController
@@ -37,27 +38,31 @@ public class ReportController {
     private final ReportRepository reports;
     private final SessionChangeService changes;
     private final CurrentAccounts currentAccounts;
+    private final VenueRepository venues;
 
     public ReportController(ReportService reportService, ReportRepository reports, SessionChangeService changes,
-            CurrentAccounts currentAccounts) {
+            CurrentAccounts currentAccounts, VenueRepository venues) {
         this.reportService = reportService;
         this.reports = reports;
         this.changes = changes;
         this.currentAccounts = currentAccounts;
+        this.venues = venues;
     }
 
     public record PlayerInput(@Size(max = 100) String fullName, @Size(max = 40) String permitNumber) {
     }
 
-    public record PlayersRequest(@NotEmpty @Size(max = 4) List<@Valid PlayerInput> players) {
+    public record PlayersRequest(@NotEmpty @Size(max = 8) List<@Valid PlayerInput> players) {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ReportService.SubmitResult submit(
+            @RequestParam String venue,
             @RequestParam int court,
             @RequestParam String startTime,
             @RequestParam String playType,
+            @RequestParam(required = false) Integer durationHours,
             @RequestParam(required = false) Double latitude,
             @RequestParam(required = false) Double longitude,
             @RequestParam("participantName") List<String> names,
@@ -71,8 +76,10 @@ public class ReportController {
         for (int i = 0; i < names.size(); i++) {
             participants.add(new Report.Participant(i + 1, names.get(i), permits.get(i)));
         }
-        ReportService.SubmitCommand command = new ReportService.SubmitCommand(
-                court, parseTime(startTime), parsePlayType(playType), latitude, longitude, participants);
+        Report.PlayType type = parsePlayType(playType);
+        ReportService.SubmitCommand command = new ReportService.SubmitCommand(venues.requireSlug(venue).id(), court,
+                parseTime(startTime), type, durationHours != null ? durationHours : type.maxHours(), latitude,
+                longitude, participants);
         return reportService.submit(currentAccounts.require(authentication), command, photo);
     }
 

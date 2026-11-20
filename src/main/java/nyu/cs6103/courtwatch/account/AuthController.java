@@ -51,13 +51,16 @@ public class AuthController {
 
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String fullName,
+            @NotBlank @Pattern(regexp = "\\s*[A-Za-z0-9-]{3,40}\\s*", message = "enter the permit number printed on your permit")
+            String permitNumber,
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(min = 8, max = 72) String password,
             @NotBlank @Pattern(regexp = "\\d{6}", message = "enter the 6-digit code from the email")
             String verificationCode) {
     }
 
-    public record Me(boolean authenticated, Long id, String fullName, String permitNumber, String email, String role) {
+    public record Me(boolean authenticated, Long id, String fullName, String permitNumber, String email, String role,
+            String displayName, String avatarName) {
     }
 
     /** Step 1 of registration: email a six-digit code to the address. */
@@ -67,15 +70,15 @@ public class AuthController {
     }
 
     /**
-     * Step 2: create the account only when the emailed code matches; the server assigns the permit
-     * number. The new user is signed in right away, so there is no second login form.
+     * Step 2: activate the player's own NYC Parks permit number, only when the emailed code matches.
+     * A permit can be activated once. The new user is signed in right away, so there is no second login form.
      */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public EmailVerificationService.Registered register(@Valid @RequestBody RegisterRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        EmailVerificationService.Registered created = verification.register(request.fullName(), request.email(),
-                request.password(), request.verificationCode());
+        EmailVerificationService.Registered created = verification.register(request.fullName(), request.permitNumber(),
+                request.email(), request.password(), request.verificationCode());
         signIn(request.email(), httpRequest, httpResponse);
         return created;
     }
@@ -96,13 +99,16 @@ public class AuthController {
 
     @GetMapping("/me")
     public Me me(Authentication authentication) {
-        Me anonymous = new Me(false, null, null, null, null, null);
+        Me anonymous = new Me(false, null, null, null, null, null, null, null);
         if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
             return anonymous;
         }
         return accounts.findByEmail(authentication.getName())
-                .map(account -> new Me(true, account.id(), account.fullName(), account.permitNumber(), account.email(),
-                        account.role().name()))
+                .map(account -> {
+                    AccountRepository.Profile profile = accounts.profile(account.id());
+                    return new Me(true, account.id(), account.fullName(), account.permitNumber(), account.email(),
+                            account.role().name(), profile.displayName(), profile.avatarName());
+                })
                 .orElse(anonymous);
     }
 

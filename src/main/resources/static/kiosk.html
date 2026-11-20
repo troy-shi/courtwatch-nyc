@@ -12,6 +12,10 @@
     <h1 id="venue">CourtWatch NYC</h1>
     <p><strong id="clock"></strong> · <span id="status" class="muted">Loading…</span></p>
   </div>
+  <div class="share" style="margin-bottom:12px">
+    <img alt="QR code to report a booking at this court" id="qr">
+    <p><strong>Signed the sheet?</strong><br>Scan to report your booking or check in.</p>
+  </div>
   <div class="grid-wrap" id="grid"></div>
   <div class="legend">
     <span style="--swatch: var(--confirmed)">Confirmed</span>
@@ -25,13 +29,17 @@
 <script>
   // Full-screen view of today's grid for a screen at the courts. It updates itself through live updates.
   (async () => {
+    const slug = new URLSearchParams(location.search).get('v') || 'fort-greene-park';
     const cfg = await CW.config();
-    document.getElementById('venue').textContent = cfg.venueName + ' courts';
+    const venue = await CW.api('/api/public/venues/' + encodeURIComponent(slug));
+    document.getElementById('venue').textContent = venue.name + ' courts';
+    document.getElementById('qr').src = '/api/public/qr.svg?path=' + encodeURIComponent('/report.html?v=' + slug);
     const clock = document.getElementById('clock');
     const tick = () => { clock.textContent = new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }); };
     tick();
     setInterval(tick, 30000);
-    CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'), date: () => cfg.today });
+    CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'), venue: slug,
+      date: () => cfg.today });
   })().catch((e) => { document.getElementById('status').textContent = e.message; });
 </script>
 </body>

@@ -23,24 +23,37 @@ public record Report(
 
     public enum Source { PLAYER, ADMIN_TRANSCRIPTION }
 
-    /** Fort Greene rules: singles book one hour for two players, doubles two hours for four. */
+    /**
+     * Singles: two players for one hour. Doubles (or a group taking turns): four to eight players
+     * for one hour or two consecutive hours.
+     */
     public enum PlayType {
-        SINGLES(1, 2), DOUBLES(2, 4);
+        SINGLES(2, 2, 1), DOUBLES(4, 8, 2);
 
-        private final int durationHours;
-        private final int players;
+        private final int minPlayers;
+        private final int maxPlayers;
+        private final int maxHours;
 
-        PlayType(int durationHours, int players) {
-            this.durationHours = durationHours;
-            this.players = players;
+        PlayType(int minPlayers, int maxPlayers, int maxHours) {
+            this.minPlayers = minPlayers;
+            this.maxPlayers = maxPlayers;
+            this.maxHours = maxHours;
         }
 
-        public int durationHours() {
-            return durationHours;
+        public int minPlayers() {
+            return minPlayers;
         }
 
-        public int players() {
-            return players;
+        public int maxPlayers() {
+            return maxPlayers;
+        }
+
+        public int maxHours() {
+            return maxHours;
+        }
+
+        public boolean allowsHours(int hours) {
+            return hours >= 1 && hours <= maxHours;
         }
     }
 

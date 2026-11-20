@@ -23,7 +23,10 @@
 
   <section class="panel">
     <h2>Publish a day's sheet</h2>
-    <div class="row"><div><label for="publishDate">Date</label><input id="publishDate" type="date"></div></div>
+    <div class="row">
+      <div><label for="pubVenue">Courts</label><select id="pubVenue" class="venue-select"></select></div>
+      <div><label for="publishDate">Date</label><input id="publishDate" type="date"></div>
+    </div>
     <button id="publish">Publish</button>
   </section>
 
@@ -52,13 +55,15 @@
     <h2>Transcribe the whole sheet</h2>
     <p class="muted">Add bookings by people who do not use the app, and rows observed blank.</p>
     <div class="row">
+      <div><label for="tVenue">Courts</label><select id="tVenue" class="venue-select"></select></div>
       <div><label for="tDate">Date</label><input id="tDate" type="date"></div>
       <div><label for="tCourt">Court</label><select id="tCourt"></select></div>
       <div><label for="tTime">Start</label><select id="tTime"></select></div>
       <div><label for="tState">Row</label>
         <select id="tState">
-          <option value="BOOKED|SINGLES">Booked, singles</option>
-          <option value="BOOKED|DOUBLES">Booked, doubles</option>
+          <option value="BOOKED|SINGLES|1">Booked, singles</option>
+          <option value="BOOKED|DOUBLES|2">Booked, doubles, 2 hours</option>
+          <option value="BOOKED|DOUBLES|1">Booked, doubles, 1 hour</option>
           <option value="BLANK|">Blank (shows as Available)</option>
           <option value="CLEAR|">Clear an earlier blank (back to Unknown)</option>
         </select></div>
@@ -80,6 +85,35 @@
   </section>
 
   <section class="panel">
+    <h2>Venues</h2>
+    <p class="muted">Courts players can choose. A new court count or opening time applies to sheets published afterwards.</p>
+    <ul class="list" id="venueList"></ul>
+    <form id="venueForm">
+      <h2 id="venueFormTitle">Add a venue</h2>
+      <input type="hidden" id="vId">
+      <div class="row">
+        <div><label for="vName">Name</label><input id="vName" required maxlength="120"></div>
+        <div><label for="vSlug">Short name for links</label><input id="vSlug" required maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="mccarren-park"></div>
+      </div>
+      <label for="vAddress">Address</label><input id="vAddress" maxlength="200">
+      <label for="vDescription">Introduction</label><textarea id="vDescription" rows="3" maxlength="2000"></textarea>
+      <div class="row">
+        <div><label for="vLat">Latitude</label><input id="vLat" type="number" step="0.000001" required></div>
+        <div><label for="vLon">Longitude</label><input id="vLon" type="number" step="0.000001" required></div>
+        <div><label for="vRadius">Area radius (m)</label><input id="vRadius" type="number" min="20" max="2000" value="250" required></div>
+        <div><label for="vCourts">Courts</label><input id="vCourts" type="number" min="1" max="30" value="6" required></div>
+        <div><label for="vOpens">Opens</label><input id="vOpens" type="time" step="3600" value="07:00" required></div>
+        <div><label for="vCloses">Closes</label><input id="vCloses" type="time" step="3600" value="20:00" required></div>
+      </div>
+      <label for="vCover">Cover picture path (optional, under img/)</label><input id="vCover" maxlength="200" placeholder="img/venues/fort-greene-park.jpg">
+      <div class="actions">
+        <button type="submit">Save venue</button>
+        <button type="button" class="secondary" id="vNew">Clear form</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
     <h2>Change log</h2>
     <p class="muted">Every decision and change, newest first.</p>
     <button class="secondary" id="loadAudit">Refresh</button>
@@ -94,8 +128,52 @@
   const ok = (text) => CW.show(message, text);
   const fail = (e) => CW.show(message, e.message, false);
 
-  for (let c = 1; c <= 6; c++) $('tCourt').add(new Option('Court ' + c, c));
-  for (let h = 7; h <= 19; h++) { const t = String(h).padStart(2, '0') + ':00'; $('tTime').add(new Option(t, t)); }
+  let venues = [];
+
+  /** Court and hour choices for transcription follow the selected venue. */
+  function fillTranscription() {
+    const v = venues.find((x) => String(x.id) === $('tVenue').value);
+    if (!v) return;
+    $('tCourt').innerHTML = '';
+    for (let c = 1; c <= v.courtCount; c++) $('tCourt').add(new Option('Court ' + c, c));
+    $('tTime').innerHTML = '';
+    for (let h = Number(v.opens.slice(0, 2)); h < Number(v.closes.slice(0, 2)); h++) {
+      const t = String(h).padStart(2, '0') + ':00';
+      $('tTime').add(new Option(t, t));
+    }
+  }
+
+  async function loadVenues() {
+    venues = await CW.api('/api/admin/venues');
+    for (const select of document.querySelectorAll('.venue-select')) {
+      const keep = select.value;
+      select.innerHTML = venues.map((v) => '<option value="' + v.id + '">' + CW.escape(v.name) + '</option>').join('');
+      if (keep && venues.some((v) => String(v.id) === keep)) select.value = keep;
+    }
+    fillTranscription();
+    $('venueList').innerHTML = venues.map((v) => '<li><strong>' + CW.escape(v.name) + '</strong> · ' + v.courtCount + ' courts · '
+      + v.opens.slice(0, 5) + '–' + v.closes.slice(0, 5) + ' · area ' + v.radiusMeters + ' m'
+      + '<br><span class="muted">' + CW.escape(v.address) + '</span>'
+      + '<div class="actions"><button class="secondary" data-venue-edit="' + v.id + '">Edit</button>'
+      + '<a class="button" href="venue.html?v=' + encodeURIComponent(v.slug) + '">Open page</a></div></li>').join('');
+  }
+
+  function editVenue(v) {
+    $('venueFormTitle').textContent = v ? 'Edit ' + v.name : 'Add a venue';
+    $('vId').value = v ? v.id : '';
+    $('vName').value = v ? v.name : '';
+    $('vSlug').value = v ? v.slug : '';
+    $('vAddress').value = v ? v.address : '';
+    $('vDescription').value = v ? v.description : '';
+    $('vLat').value = v ? v.latitude : '';
+    $('vLon').value = v ? v.longitude : '';
+    $('vRadius').value = v ? v.radiusMeters : 250;
+    $('vCourts').value = v ? v.courtCount : 6;
+    $('vOpens').value = v ? v.opens.slice(0, 5) : '07:00';
+    $('vCloses').value = v ? v.closes.slice(0, 5) : '20:00';
+    $('vCover').value = v ? v.coverImage || '' : '';
+    if (v) $('venueForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
 
   async function loadReviews() {
     await renderReports('PENDING_REVIEW', 'reviews', 'Approve', 'Nothing to review.');
@@ -109,11 +187,14 @@
       const ocr = item.ocr ? 'Text recognition: ' + CW.escape([item.ocr.name, item.ocr.permitNumber,
         item.ocr.court && 'court ' + item.ocr.court, item.ocr.startTime].filter(Boolean).join(', ') || 'nothing read')
         + ' (confidence ' + Number(item.ocr.confidence).toFixed(2) + ')' : 'No text recognition result';
-      return '<li><strong>#' + r.id + ' Court ' + r.court + ' · ' + r.startTime + '</strong> ' + r.playType.toLowerCase()
+      return '<li><strong>#' + r.id + ' ' + CW.escape(r.venueName) + ' · ' + r.date + ' · Court ' + r.court + ' · ' + r.startTime
+        + '</strong> ' + r.playType.toLowerCase() + ', ' + r.durationHours + ' h'
         + ' by ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
         + '<br><span class="muted">' + CW.escape(r.reason || '') + '</span>'
         + '<br><span class="muted">Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ')
         + (item.distanceMeters != null ? ' · ' + item.distanceMeters + ' m from venue center' : '') + '</span>'
+        + (item.replacedParticipants.length ? '<br><span class="muted">Changed by the player; earlier players: '
+          + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</span>' : '')
         + '<br><span class="muted">' + ocr + '</span>'
         + (item.evidenceReady ? '<img class="thumb" alt="Processed photo of the sheet entry" src="/api/admin/reports/' + r.id + '/evidence?thumbnail=true">' : '')
         + '<div class="actions"><button data-approve="' + r.id + '">' + approveLabel + '</button>'
@@ -126,7 +207,7 @@
     const date = $('sDate').value;
     if (!date) return;
     const items = await CW.api('/api/admin/sessions?date=' + date);
-    $('sessions').innerHTML = items.length ? items.map((s) => '<li><strong>Court ' + s.court + ' · ' + s.startTime
+    $('sessions').innerHTML = items.length ? items.map((s) => '<li><strong>' + CW.escape(s.venueName) + ' · Court ' + s.court + ' · ' + s.startTime
       + '</strong> ' + s.playType.toLowerCase() + ' <span class="badge">' + s.status + '</span>'
       + (s.source === 'ADMIN_TRANSCRIPTION' ? ' <span class="muted">from sheet transcription</span>' : '')
       + '<br><span class="muted">Players: ' + s.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)
@@ -175,7 +256,10 @@
   document.body.addEventListener('click', async (event) => {
     const d = event.target.dataset || {};
     try {
-      if (d.approve) {
+      if (d.venueEdit) {
+        editVenue(venues.find((v) => String(v.id) === d.venueEdit));
+        return;
+      } else if (d.approve) {
         const result = await CW.api('/api/admin/reports/' + d.approve + '/approve', { method: 'POST' });
         ok('Report ' + d.approve + ': ' + result.outcome + (result.reason ? ' — ' + result.reason : ''));
       } else if (d.reject || d.flag) {
@@ -211,19 +295,43 @@
   $('loadAudit').onclick = () => loadAudit().catch(fail);
 
   $('publish').onclick = async () => {
-    try { await CW.api('/api/admin/schedules', { method: 'POST', json: { date: $('publishDate').value } }); ok('Published.'); }
+    try {
+      await CW.api('/api/admin/schedules', { method: 'POST', json: { venueId: Number($('pubVenue').value), date: $('publishDate').value } });
+      ok('Published.');
+    }
     catch (e) { fail(e); }
   };
 
   $('transcribe').onclick = async () => {
-    const [state, playType] = $('tState').value.split('|');
+    const [state, playType, hours] = $('tState').value.split('|');
     try {
-      const result = await CW.api('/api/admin/schedules/' + $('tDate').value + '/transcriptions', { method: 'POST',
-        json: { entries: [{ court: Number($('tCourt').value), startTime: $('tTime').value, state, playType: playType || null }] } });
+      const result = await CW.api('/api/admin/schedules/' + $('tVenue').value + '/' + $('tDate').value + '/transcriptions', { method: 'POST',
+        json: { entries: [{ court: Number($('tCourt').value), startTime: $('tTime').value, state, playType: playType || null,
+          durationHours: hours ? Number(hours) : null }] } });
       const r = result.results[0];
       ok('Court ' + r.court + ' ' + r.startTime + ': ' + r.outcome + (r.reason ? ' — ' + r.reason : ''));
     } catch (e) { fail(e); }
   };
+
+  $('tVenue').addEventListener('change', fillTranscription);
+  $('vNew').onclick = () => editVenue(null);
+  $('venueForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = { slug: $('vSlug').value.trim(), name: $('vName').value, address: $('vAddress').value,
+      description: $('vDescription').value, latitude: Number($('vLat').value), longitude: Number($('vLon').value),
+      radiusMeters: Number($('vRadius').value), courtCount: Number($('vCourts').value), opens: $('vOpens').value,
+      closes: $('vCloses').value, coverImage: $('vCover').value.trim() || null };
+    try {
+      const id = $('vId').value;
+      await CW.api('/api/admin/venues' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', json: body });
+      ok(id ? 'Venue saved.' : 'Venue added. Publish its sheet to start taking reports.');
+      editVenue(null);
+      await loadVenues();
+    } catch (e) {
+      const fields = e.data && e.data.fields ? ' ' + Object.entries(e.data.fields).map(([k, v]) => k + ': ' + v).join('; ') : '';
+      CW.show(message, e.message + fields, false);
+    }
+  });
 
   $('setClock').onclick = async () => {
     try { await CW.api('/api/admin/demo/clock', { method: 'POST', json: { dateTime: $('clockAt').value } }); await loadClock(); ok('Test clock set.'); }
@@ -242,6 +350,7 @@
     $('tDate').value = cfg.today;
     $('sDate').value = cfg.today;
     if (cfg.demoMode) { $('demoPanel').hidden = false; await loadClock(); }
+    await loadVenues();
     await Promise.all([loadReviews(), loadWarnings(), loadSessions(), loadAccounts(), loadAudit()]);
     setInterval(() => { loadReviews(); loadWarnings(); }, 10000);
   })().catch(fail);

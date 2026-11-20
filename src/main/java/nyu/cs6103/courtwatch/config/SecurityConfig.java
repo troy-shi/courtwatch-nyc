@@ -37,7 +37,8 @@ public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService(AccountRepository accounts) {
         return username -> {
-            Account account = accounts.findByEmail(username)
+            // The principal is always the email, whichever of email or permit number was typed.
+            Account account = accounts.findByLogin(username)
                     .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
             return User.withUsername(account.email())
                     .password(account.passwordHash())
@@ -54,7 +55,7 @@ public class SecurityConfig {
                 // Cookie-based CSRF token for the JavaScript pages; they echo it in X-XSRF-TOKEN.
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/error").permitAll()
                         .requestMatchers("/api/public/**", "/api/auth/register", "/api/auth/verification-code", "/api/auth/csrf", "/api/auth/me",
                                 "/actuator/health").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

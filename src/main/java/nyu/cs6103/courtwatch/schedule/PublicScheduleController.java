@@ -1,56 +1,79 @@
 package nyu.cs6103.courtwatch.schedule;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
 import nyu.cs6103.courtwatch.sse.SseRegistry;
 
+/**
+ * Public pages: the venue list, each venue's grid, and live updates. Venue locations are public
+ * park information; a visitor's own location never reaches the server (distances are computed in
+ * the browser).
+ */
 @RestController
 @RequestMapping("/api/public")
 public class PublicScheduleController {
 
     private final GridService grids;
     private final ScheduleService schedules;
+    private final VenueRepository venues;
     private final SseRegistry sse;
-    private final Venue venue;
     private final CourtWatchProperties properties;
 
-    public PublicScheduleController(GridService grids, ScheduleService schedules, SseRegistry sse, Venue venue,
-            CourtWatchProperties properties) {
+    public PublicScheduleController(GridService grids, ScheduleService schedules, VenueRepository venues,
+            SseRegistry sse, CourtWatchProperties properties) {
         this.grids = grids;
         this.schedules = schedules;
+        this.venues = venues;
         this.sse = sse;
-        this.venue = venue;
         this.properties = properties;
     }
 
     /** "Today" comes from the server clock so the demo clock and every page agree. */
     @GetMapping("/config")
     public Map<String, Object> config() {
-        Map<String, Object> config = new java.util.LinkedHashMap<>();
-        config.put("venueName", venue.name());
+        Map<String, Object> config = new LinkedHashMap<>();
         config.put("today", schedules.today().toString());
         config.put("demoMode", properties.demoMode());
-        if (properties.demoMode()) {
-            // Only the labeled demo profile reveals the configured test venue center.
-            config.put("demoVenue", Map.of("latitude", venue.latitude(), "longitude", venue.longitude()));
-        }
         return config;
     }
 
-    @GetMapping("/schedules/{date}")
-    public GridService.Grid grid(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return grids.build(date);
+    public record VenueCard(Venue venue, boolean published, List<GridService.HourSummary> hours) {
     }
 
+    @GetMapping("/venues")
+    public List<VenueCard> venues(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        LocalDate day = date == null ? schedules.today() : date;
+        return venues.findAll().stream().map(venue -> {
+            GridService.Grid grid = grids.build(venue, day);
+            return new VenueCard(venue, grid.published(), GridService.summarize(grid));
+        }).toList();
+    }
+
+    @GetMapping("/venues/{slug}")
+    public Venue venue(@PathVariable String slug) {
+        return venues.requireSlug(slug);
+    }
+
+    @GetMapping("/venues/{slug}/schedules/{date}")
+    public GridService.Grid grid(@PathVariable String slug,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return grids.build(venues.requireSlug(slug), date);
+    }
+
+    /** One stream per day for every venue; pages reload their own venue's grid on any event. */
     @GetMapping(path = "/schedules/{date}/stream", produces = "text/event-stream")
     public SseEmitter stream(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return sse.subscribe(date);

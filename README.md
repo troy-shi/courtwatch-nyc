@@ -1,6 +1,6 @@
 # CourtWatch NYC
 
-Tennis court schedule synchronization and attendance reporting for Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); the implementation contract is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); the implementation contract is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Status
 
@@ -47,11 +47,11 @@ rm -rf .courtwatch-demo
 | Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
 | Players | `test1@gmail.com` … `test50@gmail.com` (name `testN`) | `demo-player-2026` | TEST1 … TEST50 |
 
-Today's sheet is published automatically in the demo profile. Seeded accounts skip email verification; anyone else registers on **Register** with an emailed code.
+Today's sheet is published automatically for every venue in the demo profile. Seeded accounts skip email verification; anyone else activates their own permit on **Activate permit** with an emailed code. Players sign in with their permit number or email.
 
 ### Registration with an email code
 
-Registering asks only for a name, email, and password: press **Email me a code**, then enter the six-digit code with the rest of the form. The server assigns the test permit number (`TEST-1001` to `TEST-9999`, from the PostgreSQL sequence `permit_number_seq`, skipping numbers already taken), shows it after registration, and the page header shows it afterwards. The code is stored only as an HMAC, expires after 10 minutes, allows 5 guesses, can be resent once a minute (at most 5 times an hour), and is consumed in the same transaction that creates the account.
+Players already hold an NYC Parks permit, so there is no separate sign-up: **Activate permit** asks for the permit number, the name written on the sheet, an email, and a password (press **Email me a code**, then enter the six-digit code). A permit can be activated once; a second claim is refused with a pointer to an administrator. A permit number alone never signs anyone in, because it is written on the public paper sheet. After activation the player lands on the court list with a one-time welcome card and gets a welcome email. The code is stored only as an HMAC, expires after 10 minutes, allows 5 guesses, can be resent once a minute (at most 5 times an hour), and is consumed in the same transaction that creates the account.
 
 To send real email, put SMTP settings in a `.env` file in the project folder (Git ignores it; the app reads it on start). For Gmail, turn on 2-Step Verification, create an App Password at <https://myaccount.google.com/apppasswords>, and use that 16-character password, not your Google password:
 
@@ -85,7 +85,7 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Player | Change the other players on an open report | Same rules as a new report; court and time need a new report and photo |
 | Player | Cancel a confirmed booking | Only the reporter, and only strictly before the start time |
 | Player | Name, password (needs the current password), email (needs a code sent to the new address; then sign in again) | Page **Account** |
-| Player | See who booked a slot (names only, never permit numbers) | Select a booked slot on **Schedule** while signed in; visitors who are not signed in see no names |
+| Anyone | See who booked a slot | Select a booked slot on a venue page: display names and pictures for everyone, sheet names only for signed-in users, permit numbers never |
 | Player | Add their own session to a phone calendar (`.ics`) | **Check in → Add to calendar** |
 | Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
 | Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
@@ -95,11 +95,11 @@ Without a mail host, the demo profile prints the code in the server log and the 
 
 Players listed in a session get an email when it is confirmed, cancelled, or revoked, and a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log.
 
-Other pages: selecting an empty slot on **Schedule** opens **Report** with that court and time filled in; `kiosk.html` is a full-screen, self-updating view of today's grid for a screen at the courts. New accounts are signed in right after registration.
+Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours, and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
 
 Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
 
-Location: the browser asks for real location. In the demo profile, if location is unavailable (for example on a phone over plain HTTP), the pages fall back to the configured venue center so the classroom demo works.
+Location: before the browser's own prompt, the page explains why the location is needed (read once, not tracked). If the player says no, the report or check-in is not sent and the page explains how to allow it next time. In the demo profile the dialog also offers **Use the venue location (demo only)**, and the result says so. The QR code on **Courts** opens the site on a phone on the same Wi-Fi (`COURTWATCH_PUBLIC_URL` sets the address after deployment); phone browsers share location only over HTTPS.
 
 ## Run against your own PostgreSQL
 
@@ -115,7 +115,7 @@ export COURTWATCH_ADMIN_PASSWORD=choose-a-test-password
 ./mvnw spring-boot:run
 ```
 
-Add `-Dspring-boot.run.profiles=demo` for the demo profile. The venue area can be changed with `COURTWATCH_VENUE_LATITUDE`, `COURTWATCH_VENUE_LONGITUDE`, and `COURTWATCH_VENUE_RADIUS_METERS`. This path has not yet been tried against a separately installed PostgreSQL; only the embedded PostgreSQL has been tested.
+Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts, hours, and areas are stored in the database and edited under **Admin → Venues**. This path has not yet been tried against a separately installed PostgreSQL; only the embedded PostgreSQL has been tested.
 
 ## Tests
 
@@ -123,7 +123,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. The venue area can b
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 50 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 61 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -132,10 +132,12 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision |
 | `JobRecoveryTest` | A job left `RUNNING` by a crashed process is recovered and finished; failing jobs retry then become `FAILED`; concurrent claims never return the same job |
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |
-| `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; assigned permits skip taken numbers, wrong guesses use none, and 20 simultaneous registrations get 20 distinct permits |
+| `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; a permit can be activated only once, also when 20 people try at the same moment; the welcome email names the permit |
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
-| `SchedulingFeaturesTest` | Registration signs the user in; signed-in players see who booked a slot without permit numbers, visitors get 401; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
-| `WebApiTest` | Registration assigns sequential unique permits and rejects a registered email in any case; peppered BCrypt login; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
+| `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
+| `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
+| `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages |
+| `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
 
 ## Where each advanced concept lives
 
@@ -147,7 +149,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | Durable background jobs | `job/JobRepository` (`FOR UPDATE SKIP LOCKED`, lease-based restart recovery, retries), handlers in `report/`, `attendance/`, `warning/` |
 | Changes after confirmation | `confirmation/SessionChangeService` (report row lock, then session row lock), `SessionRepository`, `V5__modifications.sql` |
 | JDBC transactions | `confirmation/ConfirmationService` (`TransactionTemplate`; slot claim and conflict recording in separate transactions), `WarningService`, `CheckInService` |
-| Database-enforced concurrency | `db/migration/V1__initial_schema.sql`, `V2__report_pipeline.sql`, `V4__permit_number_sequence.sql` (permit numbers from a sequence; unique slot rows, partial unique indexes for confirmed reports and accepted check-ins, one session per player per day) |
+| Database-enforced concurrency | `db/migration/V1__initial_schema.sql`, `V2__report_pipeline.sql`, `V7__venues.sql` (one sheet per venue and day; unique slot rows, partial unique indexes for confirmed reports and accepted check-ins, one session per player per day) |
 | Scheduled work | `attendance/AttendanceScheduler`, `JobDispatcher.scheduledPoll`, SSE heartbeat |
 | Email verification | `verification/EmailVerificationService` (HMAC-hashed codes, row lock on guesses), `EmailVerificationRepository` (one conditional upsert enforces rate limits), `MailConfig` (SMTP or demo log) |
 | Observability | `web/RequestIdFilter` (request id on every log line and in `X-Request-Id`; background jobs log as `job-<id>`) |
@@ -157,7 +159,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 ## What is not done yet
 
 - **Real handwriting recognition.** `ocr/DemoOcrEngine` only reads the text layer that synthetic test photos carry. Real camera photos always get zero confidence and go to an administrator. A Tesseract implementation of `OcrEngine` is not written.
-- **HTTPS deployment.** The app runs locally over HTTP. Phone geolocation needs HTTPS outside `localhost`; the demo profile falls back to the configured venue center.
+- **HTTPS deployment.** The app runs locally over HTTP. Phone geolocation needs HTTPS outside `localhost`; the demo profile offers the venue location instead, clearly labeled.
 - **Live-camera enforcement.** The page asks for the camera (`capture`), but a browser cannot prove a photo was not chosen from the gallery.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
 - **Real email in the demo** needs your own SMTP settings in `.env` (see above); otherwise emails are written to the log.

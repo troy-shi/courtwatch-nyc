@@ -22,13 +22,15 @@ public class SessionRepository {
 
     public record Session(long id, long scheduleId, LocalDate date, int court, LocalTime startTime, int durationHours,
             String playType, Status status, long sourceReportId, long reporterId, String source, String endReason,
-            OffsetDateTime endedAt, boolean attendanceTracked) {
+            OffsetDateTime endedAt, boolean attendanceTracked, String venueName) {
     }
 
-    public record Participant(String fullName, String permitNumber, boolean hasAccount, boolean checkedIn) {
+    /** displayName and avatarName are the public profile; null for players without an account or profile. */
+    public record Participant(String fullName, String permitNumber, boolean hasAccount, boolean checkedIn,
+            String displayName, String avatarName) {
     }
 
-    public record AdminView(long id, LocalDate date, int court, String startTime, int durationHours, String playType,
+    public record AdminView(long id, String venueName, LocalDate date, int court, String startTime, int durationHours, String playType,
             String status, long reportId, String source, String endReason, OffsetDateTime endedAt,
             List<Participant> participants) {
     }
@@ -36,9 +38,10 @@ public class SessionRepository {
     private static final String SELECT = """
             SELECT cs.id, cs.schedule_id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours,
                    cs.play_type, cs.status, cs.source_report_id, r.reporter_id, r.source, cs.end_reason, cs.ended_at,
-                   cs.attendance_tracked
+                   cs.attendance_tracked, v.name AS venue_name
             FROM confirmed_sessions cs
             JOIN published_schedules ps ON ps.id = cs.schedule_id
+            JOIN venues v ON v.id = ps.venue_id
             JOIN reports r ON r.id = cs.source_report_id
             """;
 
@@ -52,13 +55,13 @@ public class SessionRepository {
         return jdbc.sql(SELECT + " WHERE cs.id = :id").param("id", id).query(this::map).optional();
     }
 
-    /** The active session holding this court hour, if any (only active sessions own slot rows). */
-    public Optional<Session> findActiveAt(LocalDate date, int court, LocalTime slot) {
+    /** The active session holding this court hour of one sheet, if any (only active sessions own slot rows). */
+    public Optional<Session> findActiveAt(long scheduleId, int court, LocalTime slot) {
         return jdbc.sql(SELECT + """
                 JOIN confirmed_slots s ON s.session_id = cs.id
-                WHERE ps.schedule_date = :date AND s.court_number = :court AND s.slot_time = :slot
+                WHERE s.schedule_id = :scheduleId AND s.court_number = :court AND s.slot_time = :slot
                 """)
-                .param("date", date)
+                .param("scheduleId", scheduleId)
                 .param("court", court)
                 .param("slot", slot)
                 .query(this::map)
@@ -97,7 +100,7 @@ public class SessionRepository {
     }
 
     public List<AdminView> listForDate(LocalDate date) {
-        List<Session> sessions = jdbc.sql(SELECT + " WHERE ps.schedule_date = :date ORDER BY cs.court_number, cs.start_time, cs.id")
+        List<Session> sessions = jdbc.sql(SELECT + " WHERE ps.schedule_date = :date ORDER BY v.name, cs.court_number, cs.start_time, cs.id")
                 .param("date", date)
                 .query(this::map)
                 .list();
@@ -112,7 +115,7 @@ public class SessionRepository {
                     })
                     .list();
         }
-        return sessions.stream().map(session -> new AdminView(session.id(), session.date(), session.court(),
+        return sessions.stream().map(session -> new AdminView(session.id(), session.venueName(), session.date(), session.court(),
                 session.startTime().toString(), session.durationHours(), session.playType(), session.status().name(),
                 session.sourceReportId(), session.source(), session.endReason(), session.endedAt(),
                 players.getOrDefault(session.id(), List.of()))).toList();
@@ -134,8 +137,10 @@ public class SessionRepository {
             SELECT sp.session_id, sp.display_label, sp.permit_number, sp.account_id IS NOT NULL AS has_account,
                    EXISTS (SELECT 1 FROM check_ins c
                            WHERE c.session_id = sp.session_id AND c.account_id = sp.account_id AND c.accepted)
-                       AS checked_in
+                       AS checked_in,
+                   a.display_name, a.avatar_name
             FROM session_participants sp
+            LEFT JOIN accounts a ON a.id = sp.account_id
             """;
 
     public List<Participant> participants(long sessionId) {
@@ -147,7 +152,8 @@ public class SessionRepository {
 
     private static Participant participant(ResultSet rs) throws SQLException {
         return new Participant(rs.getString("display_label"), rs.getString("permit_number"),
-                rs.getBoolean("has_account"), rs.getBoolean("checked_in"));
+                rs.getBoolean("has_account"), rs.getBoolean("checked_in"), rs.getString("display_name"),
+                rs.getString("avatar_name"));
     }
 
     private Session map(ResultSet rs, int row) throws SQLException {
@@ -165,6 +171,7 @@ public class SessionRepository {
                 rs.getString("source"),
                 rs.getString("end_reason"),
                 rs.getObject("ended_at", OffsetDateTime.class),
-                rs.getBoolean("attendance_tracked"));
+                rs.getBoolean("attendance_tracked"),
+                rs.getString("venue_name"));
     }
 }

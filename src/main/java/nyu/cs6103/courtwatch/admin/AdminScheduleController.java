@@ -20,6 +20,7 @@ import jakarta.validation.constraints.NotNull;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 
 @RestController
 @RequestMapping("/api/admin/schedules")
@@ -28,15 +29,17 @@ public class AdminScheduleController {
     private final ScheduleService schedules;
     private final TranscriptionService transcriptions;
     private final CurrentAccounts currentAccounts;
+    private final VenueRepository venues;
 
     public AdminScheduleController(ScheduleService schedules, TranscriptionService transcriptions,
-            CurrentAccounts currentAccounts) {
+            CurrentAccounts currentAccounts, VenueRepository venues) {
         this.schedules = schedules;
         this.transcriptions = transcriptions;
         this.currentAccounts = currentAccounts;
+        this.venues = venues;
     }
 
-    public record PublishRequest(@NotNull LocalDate date) {
+    public record PublishRequest(@NotNull Long venueId, @NotNull LocalDate date) {
     }
 
     public record TranscriptionRequest(@NotEmpty List<TranscriptionService.@Valid Entry> entries) {
@@ -45,16 +48,17 @@ public class AdminScheduleController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Schedule publish(@Valid @RequestBody PublishRequest request, Authentication authentication) {
-        return schedules.publish(request.date(), currentAccounts.require(authentication).id());
+        return schedules.publish(request.venueId(), request.date(), currentAccounts.require(authentication).id());
     }
 
-    @PostMapping("/{date}/transcriptions")
-    public Map<String, Object> transcribe(
+    @PostMapping("/{venueId}/{date}/transcriptions")
+    public Map<String, Object> transcribe(@PathVariable long venueId,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Valid @RequestBody TranscriptionRequest request,
             Authentication authentication) {
         List<TranscriptionService.EntryResult> results =
-                transcriptions.transcribe(date, request.entries(), currentAccounts.require(authentication).id());
+                transcriptions.transcribe(venues.require(venueId), date, request.entries(),
+                        currentAccounts.require(authentication).id());
         return Map.of("results", results);
     }
 }

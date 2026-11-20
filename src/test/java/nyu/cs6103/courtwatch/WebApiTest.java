@@ -35,17 +35,17 @@ class WebApiTest extends PostgresIntegrationTest {
         return mailer.codeFor(email);
     }
 
-    private static String registration(String name, String email, String code) {
+    private static String registration(String name, String permit, String email, String code) {
         return """
-                {"fullName":"%s","email":"%s","password":"long-enough-1","verificationCode":"%s"}
-                """.formatted(name, email, code);
+                {"fullName":"%s","permitNumber":"%s","email":"%s","password":"long-enough-1","verificationCode":"%s"}
+                """.formatted(name, permit, email, code);
     }
 
     @Test
-    void registrationAssignsAUniquePermitToEachAccount() throws Exception {
+    void registrationActivatesThePlayersOwnPermit() throws Exception {
         String code = requestCode("Avery@CourtWatch.test");
         mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(registration("Avery Test", "Avery@CourtWatch.test", code)))
+                .content(registration("Avery Test", "test-1001", "Avery@CourtWatch.test", code)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.permitNumber").value("TEST-1001"));
         // Same email in different case: no code is even sent.
@@ -53,7 +53,7 @@ class WebApiTest extends PostgresIntegrationTest {
                 .content("{\"email\":\"avery@courtwatch.test\"}")).andExpect(status().isConflict());
         String otherCode = requestCode("other@courtwatch.test");
         mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(registration("Other", "other@courtwatch.test", otherCode)))
+                .content(registration("Other", "TEST-1002", "other@courtwatch.test", otherCode)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.permitNumber").value("TEST-1002"));
         mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
@@ -74,6 +74,9 @@ class WebApiTest extends PostgresIntegrationTest {
                 .param("password", "wrong-password")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery@courtwatch.test")
                 .param("password", "long-enough-1")).andExpect(status().isOk());
+        // The permit number works as the login name too, in any case.
+        mvc.perform(post("/api/auth/login").with(csrf()).param("email", "test-1001")
+                .param("password", "long-enough-1")).andExpect(status().isOk());
     }
 
     @Test
@@ -85,7 +88,7 @@ class WebApiTest extends PostgresIntegrationTest {
         mvc.perform(post("/api/check-ins").contentType(MediaType.APPLICATION_JSON).content("{\"sessionId\":1}")
                 .with(user("test-1001@courtwatch.test").roles("PLAYER")))
                 .andExpect(status().isForbidden()); // Missing CSRF token.
-        mvc.perform(get("/api/public/schedules/2026-11-16")).andExpect(status().isOk())
+        mvc.perform(get("/api/public/venues/fort-greene-park/schedules/2026-11-16")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.published").value(false));
         // Missing static files are a plain 404, not a logged server error.
         mvc.perform(get("/favicon.ico")).andExpect(status().isNotFound())
@@ -100,7 +103,7 @@ class WebApiTest extends PostgresIntegrationTest {
                 SyntheticPhotos.entry("Avery Test", "TEST-1001", 4, "10:00", 0.95));
 
         mvc.perform(multipart("/api/reports").file(photo)
-                .param("court", "4").param("startTime", "10:00").param("playType", "singles")
+                .param("venue", "fort-greene-park").param("court", "4").param("startTime", "10:00").param("playType", "singles")
                 .param("latitude", String.valueOf(INSIDE_LAT)).param("longitude", String.valueOf(INSIDE_LON))
                 .param("participantName", "Avery Test", "Guest Player")
                 .param("participantPermit", "TEST-1001", "GUEST-77")
@@ -109,7 +112,7 @@ class WebApiTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PENDING_PROCESSING"));
 
         drainJobs();
-        mvc.perform(get("/api/public/schedules/2026-11-16"))
+        mvc.perform(get("/api/public/venues/fort-greene-park/schedules/2026-11-16"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cells[?(@.court == 4 && @.time == '10:00')].state").value("CONFIRMED"));
     }

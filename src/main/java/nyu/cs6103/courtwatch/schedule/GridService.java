@@ -23,34 +23,30 @@ public class GridService {
             int pendingReports, int conflictingReports) {
     }
 
-    public record Grid(LocalDate date, boolean published, OffsetDateTime publishedAt, List<Integer> courts,
-            List<String> hours, List<Cell> cells) {
+    public record Grid(String venue, String venueName, LocalDate date, boolean published, OffsetDateTime publishedAt,
+            List<Integer> courts, List<String> hours, List<Cell> cells) {
+    }
+
+    /** Per hour: how many courts are confirmed and how many were seen blank on the sheet. */
+    public record HourSummary(String time, int booked, int seenFree) {
     }
 
     private record Key(int court, LocalTime time) {
     }
 
     private final ScheduleRepository schedules;
-    private final Venue venue;
 
-    public GridService(ScheduleRepository schedules, Venue venue) {
+    public GridService(ScheduleRepository schedules) {
         this.schedules = schedules;
-        this.venue = venue;
     }
 
-    public Grid build(LocalDate date) {
-        List<Integer> courts = new ArrayList<>();
-        for (int court = 1; court <= Venue.COURT_COUNT; court++) {
-            courts.add(court);
-        }
-        List<String> hours = new ArrayList<>();
-        for (LocalTime time = Venue.OPENS; time.isBefore(Venue.CLOSES); time = time.plusHours(1)) {
-            hours.add(time.toString());
-        }
+    public Grid build(Venue venue, LocalDate date) {
+        List<Integer> courts = venue.courts();
+        List<String> hours = venue.hours().stream().map(LocalTime::toString).toList();
 
-        Optional<Schedule> schedule = schedules.findByDate(venue.name(), date);
+        Optional<Schedule> schedule = schedules.findByDate(venue.id(), date);
         if (schedule.isEmpty()) {
-            return new Grid(date, false, null, courts, hours, List.of());
+            return new Grid(venue.slug(), venue.name(), date, false, null, courts, hours, List.of());
         }
         long scheduleId = schedule.get().id();
 
@@ -65,7 +61,7 @@ public class GridService {
 
         List<Cell> cells = new ArrayList<>();
         for (int court : courts) {
-            for (LocalTime time = Venue.OPENS; time.isBefore(Venue.CLOSES); time = time.plusHours(1)) {
+            for (LocalTime time : venue.hours()) {
                 Key key = new Key(court, time);
                 ScheduleRepository.ConfirmedSlotRow slot = confirmed.get(key);
                 OffsetDateTime blankAt = blanks.get(key);
@@ -91,7 +87,14 @@ public class GridService {
                 cells.add(new Cell(court, time.toString(), state, playType, observedAt, pendingCount, conflictCount));
             }
         }
-        return new Grid(date, true, schedule.get().publishedAt(), courts, hours, cells);
+        return new Grid(venue.slug(), venue.name(), date, true, schedule.get().publishedAt(), courts, hours, cells);
+    }
+
+    public static List<HourSummary> summarize(Grid grid) {
+        return grid.hours().stream().map(time -> new HourSummary(time,
+                (int) grid.cells().stream().filter(c -> c.time().equals(time) && c.state() == CellState.CONFIRMED).count(),
+                (int) grid.cells().stream().filter(c -> c.time().equals(time) && c.state() == CellState.OBSERVED_BLANK).count()))
+                .toList();
     }
 
     private Map<Key, Integer> counts(long scheduleId, String status) {

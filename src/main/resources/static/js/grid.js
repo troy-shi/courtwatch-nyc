@@ -1,6 +1,7 @@
-// Shared court grid for the schedule page and the kiosk view: renders the public grid and keeps it
+// Shared court grid for a venue page and the kiosk view: renders the public grid and keeps it
 // current through Server-Sent Events. The server pushes a message after each committed change.
 window.CourtGrid = (() => {
+  let scrolled = false;
   const LABELS = { OBSERVED_BLANK: 'Available', CONFLICT: 'Conflict', UNKNOWN: 'Unknown' };
 
   function time(value) {
@@ -17,7 +18,7 @@ window.CourtGrid = (() => {
     for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
     html += '</tr></thead><tbody>';
     for (const hour of grid.hours) {
-      html += '<tr><th scope="row">' + hour + '</th>';
+      html += '<tr id="t' + hour + '"><th scope="row">' + hour + '</th>';
       for (const court of grid.courts) {
         const cell = byKey.get(court + '|' + hour);
         const label = cell.state === 'CONFIRMED' ? (cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles') : LABELS[cell.state];
@@ -34,12 +35,20 @@ window.CourtGrid = (() => {
       html += '</tr>';
     }
     gridEl.innerHTML = html + '</tbody></table>';
+    // Arriving from a time on the court list (venue.html#t09:00): show that row once.
+    const row = !scrolled && location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('focus');
+      scrolled = true;
+    }
   }
 
-  /** Loads the grid for date() now and on every server push; returns a function to switch dates. */
-  function mount({ gridEl, statusEl, date, clickable = false }) {
+  /** Loads one venue's grid for date() now and on every server push; returns a function to switch dates. */
+  function mount({ gridEl, statusEl, venue, date, clickable = false }) {
     let stream;
-    const load = async () => render(await CW.api('/api/public/schedules/' + date()), gridEl, clickable);
+    const load = async () => render(await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/'
+      + date()), gridEl, clickable);
     const subscribe = () => {
       if (stream) stream.close();
       stream = new EventSource('/api/public/schedules/' + date() + '/stream');

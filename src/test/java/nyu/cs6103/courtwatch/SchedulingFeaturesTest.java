@@ -57,33 +57,41 @@ class SchedulingFeaturesTest extends PostgresIntegrationTest {
 
         MockHttpSession session = (MockHttpSession) mvc.perform(post("/api/auth/register").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                        {"fullName":"New Player","email":"new.player@courtwatch.test","password":"long-enough-1","verificationCode":"%s"}
+                        {"fullName":"New Player","permitNumber":"NYC-31337","email":"new.player@courtwatch.test","password":"long-enough-1","verificationCode":"%s"}
                         """.formatted(code)))
                 .andExpect(status().isCreated())
                 .andReturn().getRequest().getSession(false);
 
         mvc.perform(get("/api/auth/me").session(session))
                 .andExpect(jsonPath("$.authenticated").value(true))
-                .andExpect(jsonPath("$.permitNumber").value("TEST-1001"));
+                .andExpect(jsonPath("$.permitNumber").value("NYC-31337"));
     }
 
     @Test
-    void signedInPlayersSeeWhoBookedASlotButNoPermitNumbers() throws Exception {
+    void everyoneSeesDisplayNamesButOnlySignedInPlayersSeeSheetNamesAndNobodySeesPermits() throws Exception {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
         Account blair = player("Blair Sample", "TEST-1002");
         Account casey = player("Casey Demo", "TEST-1003");
+        accounts.updateProfile(avery.id(), "AceAvery", "");
         confirmedSession(avery, blair, 2, "10:00");
+        String slot = "/api/public/venues/fort-greene-park/schedules/2026-11-16/slots/2/";
 
-        mvc.perform(get("/api/schedules/2026-11-16/slots/2/10:00")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/schedules/2026-11-16/slots/2/10:00").with(user(casey.email())))
+        mvc.perform(get(slot + "10:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signedIn").value(false))
+                .andExpect(jsonPath("$.players[0].displayName").value("AceAvery"))
+                .andExpect(jsonPath("$.players[1].displayName").value("Player"))
+                .andExpect(jsonPath("$.players[0].fullName").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Avery Test"))));
+        mvc.perform(get(slot + "10:00").with(user(casey.email())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.booked").value(true))
-                .andExpect(jsonPath("$.players[0]").value("Avery Test"))
-                .andExpect(jsonPath("$.players[1]").value("Blair Sample"))
+                .andExpect(jsonPath("$.players[0].fullName").value("Avery Test"))
+                .andExpect(jsonPath("$.players[1].fullName").value("Blair Sample"))
                 .andExpect(jsonPath("$.youArePlaying").value(false))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("TEST-100"))));
-        mvc.perform(get("/api/schedules/2026-11-16/slots/2/11:00").with(user(casey.email())))
+        mvc.perform(get(slot + "11:00").with(user(casey.email())))
                 .andExpect(jsonPath("$.booked").value(false));
     }
 

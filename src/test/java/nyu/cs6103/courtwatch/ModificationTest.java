@@ -40,7 +40,7 @@ import nyu.cs6103.courtwatch.web.ApiException;
 @AutoConfigureMockMvc
 class ModificationTest extends PostgresIntegrationTest {
 
-    private static final String GRID = "/api/public/schedules/2026-11-16";
+    private static final String GRID = "/api/public/venues/fort-greene-park/schedules/2026-11-16";
 
     @Autowired
     private MockMvc mvc;
@@ -239,12 +239,12 @@ class ModificationTest extends PostgresIntegrationTest {
     void administratorCanClearAnEarlierBlankObservation() throws Exception {
         Account admin = admin();
         publishDay(admin);
-        transcriptions.transcribe(DAY, List.of(new TranscriptionService.Entry(2, "14:00",
+        transcriptions.transcribe(venue(), DAY, List.of(new TranscriptionService.Entry(2, "14:00",
                 TranscriptionService.RowState.BLANK, null)), admin.id());
         assertThat(cellState(2, "14:00")).isEqualTo("OBSERVED_BLANK");
 
         setTime(LocalTime.of(8, 5));
-        transcriptions.transcribe(DAY, List.of(new TranscriptionService.Entry(2, "14:00",
+        transcriptions.transcribe(venue(), DAY, List.of(new TranscriptionService.Entry(2, "14:00",
                 TranscriptionService.RowState.CLEAR, null)), admin.id());
         assertThat(cellState(2, "14:00")).isEqualTo("UNKNOWN");
     }

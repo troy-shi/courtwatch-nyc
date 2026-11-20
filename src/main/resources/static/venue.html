@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Court · CourtWatch NYC</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header></header>
+<main>
+  <section class="hero" id="hero" hidden>
+    <img alt="" id="cover">
+    <div class="caption">
+      <h1 id="name"></h1>
+      <ul class="facts" id="facts"></ul>
+    </div>
+  </section>
+  <section class="panel">
+    <p id="description"></p>
+    <p class="muted">Confirmed bookings come from players' photos of the paper sheet. "Available" means an administrator saw the row blank;
+      a slot without any report is unknown, not free. Select a slot to report it or to see who booked it.
+      <a id="kiosk" href="kiosk.html">Open the kiosk view</a></p>
+    <div class="row">
+      <div>
+        <label for="date">Date</label>
+        <input id="date" type="date">
+      </div>
+      <div>
+        <label>Status</label>
+        <p id="status" class="muted">Loading…</p>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="grid-wrap" id="grid"></div>
+    <div class="legend">
+      <span style="--swatch: var(--confirmed)">Confirmed</span>
+      <span style="--swatch: var(--blank)">Available</span>
+      <span style="--swatch: var(--conflict)">Conflict</span>
+      <span style="--swatch: var(--unknown)">Unknown</span>
+    </div>
+  </section>
+  <section class="panel" id="details" hidden aria-live="polite"></section>
+</main>
+<script src="js/app.js"></script>
+<script src="js/grid.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const slug = params.get('v') || 'fort-greene-park';
+  const dateInput = document.getElementById('date');
+  const details = document.getElementById('details');
+  let today;
+
+  function showDetails(html) {
+    details.innerHTML = html;
+    details.hidden = false;
+    details.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  async function openSlot({ court, time, state }) {
+    const title = '<h2>Court ' + court + ' · ' + time + '</h2>';
+    // CONFLICT on the grid means a confirmed booking that a later sheet observation contradicts.
+    if (state === 'CONFIRMED' || state === 'CONFLICT') {
+      const note = state === 'CONFLICT' ? '<p class="muted">A later look at the sheet showed this row blank; an administrator will check.</p>' : '';
+      const slot = await CW.api('/api/public/venues/' + encodeURIComponent(slug) + '/schedules/' + dateInput.value
+        + '/slots/' + court + '/' + time);
+      if (!slot.booked) return showDetails(title + '<p class="muted">This booking was just cancelled.</p>');
+      const people = slot.players.map((p) => '<li>' + CW.avatar(p.displayName, p.avatarName, 34) + '<span><strong>'
+        + CW.escape(p.displayName) + '</strong>' + (p.fullName ? '<br><span class="muted">On the sheet: ' + CW.escape(p.fullName) + '</span>' : '')
+        + '</span></li>').join('');
+      return showDetails(title + note + '<p>' + slot.playType.toLowerCase() + ' from ' + slot.startTime + ' for ' + slot.durationHours
+        + ' hour' + (slot.durationHours > 1 ? 's' : '') + (slot.youArePlaying ? ' · you are playing' : '') + '</p>'
+        + '<ul class="people">' + people + '</ul>'
+        + (slot.signedIn ? '' : '<p class="muted"><a href="login.html">Sign in</a> to see the names written on the sheet.</p>'));
+    }
+    if (dateInput.value !== today) {
+      return showDetails(title + '<p class="muted">Reports can only be sent for today\'s sheet.</p>');
+    }
+    showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?v=' + encodeURIComponent(slug)
+      + '&court=' + court + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
+  }
+
+  (async () => {
+    await CW.renderHeader('');
+    const venue = await CW.api('/api/public/venues/' + encodeURIComponent(slug));
+    document.title = venue.name + ' · CourtWatch NYC';
+    document.getElementById('name').textContent = venue.name;
+    document.getElementById('facts').innerHTML = ['<li>' + CW.escape(venue.address) + '</li>', '<li>' + venue.courtCount + ' courts</li>',
+      '<li>' + venue.opens.slice(0, 5) + '–' + venue.closes.slice(0, 5) + '</li>', '<li>NYC Parks permit required</li>'].join('');
+    document.getElementById('description').textContent = venue.description;
+    if (venue.coverImage) document.getElementById('cover').src = venue.coverImage;
+    document.getElementById('hero').hidden = false;
+    document.getElementById('kiosk').href = 'kiosk.html?v=' + encodeURIComponent(slug);
+    today = (await CW.config()).today;
+    dateInput.value = params.get('date') || today;
+    const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
+      venue: slug, date: () => dateInput.value, clickable: true });
+    dateInput.addEventListener('change', () => { details.hidden = true; refresh(); });
+    document.getElementById('grid').addEventListener('click', (event) => {
+      const cell = event.target.closest('button.cell');
+      if (cell) openSlot(cell.dataset).catch((e) => showDetails('<p class="message show error">' + CW.escape(e.message) + '</p>'));
+    });
+  })().catch((e) => { document.getElementById('status').textContent = e.message; });
+</script>
+</body>
+</html>

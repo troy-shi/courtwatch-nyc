@@ -93,7 +93,7 @@ class ReviewFixesTest extends PostgresIntegrationTest {
     void transcriptionWithOneBadRowSavesNothing() {
         Account admin = admin();
         publishDay(admin);
-        assertThatThrownBy(() -> transcriptions.transcribe(DAY, List.of(
+        assertThatThrownBy(() -> transcriptions.transcribe(venue(), DAY, List.of(
                 new TranscriptionService.Entry(1, "10:00", TranscriptionService.RowState.BOOKED, "SINGLES"),
                 new TranscriptionService.Entry(2, "11:00", TranscriptionService.RowState.BLANK, null),
                 new TranscriptionService.Entry(3, "08:30", TranscriptionService.RowState.BOOKED, "SINGLES")), admin.id()))

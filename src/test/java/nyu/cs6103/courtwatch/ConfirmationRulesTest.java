@@ -85,8 +85,8 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         assertThat(confirmations.confirm(singles, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
 
         // Doubles from 9:00 needs 9:00 and 10:00; 10:00 is taken, so 9:00 must not stay claimed.
-        long doubles = reportService.submit(blair, new ReportService.SubmitCommand(5, LocalTime.of(9, 0),
-                Report.PlayType.DOUBLES, INSIDE_LAT, INSIDE_LON,
+        long doubles = reportService.submit(blair, new ReportService.SubmitCommand(venue().id(), 5, LocalTime.of(9, 0),
+                Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
                 List.of(participant(blair), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
                 photo(SyntheticPhotos.unreadable())).reportId();
         ConfirmationService.Result result = confirmations.confirm(doubles, null);
@@ -120,8 +120,8 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
 
-        ReportService.SubmitResult result = reportService.submit(avery, new ReportService.SubmitCommand(1,
-                LocalTime.of(9, 0), Report.PlayType.SINGLES, OUTSIDE_LAT, OUTSIDE_LON,
+        ReportService.SubmitResult result = reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1,
+                LocalTime.of(9, 0), Report.PlayType.SINGLES, 1, OUTSIDE_LAT, OUTSIDE_LON,
                 List.of(participant(avery), guest("Guest", "GUEST-1"))),
                 photo(SyntheticPhotos.entry("Avery Test", "TEST-1001", 1, "09:00", 0.95)));
 
@@ -137,8 +137,8 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         Account blair = player("Blair Sample", "TEST-1002");
 
         // The reporter is not one of the listed players.
-        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(1, LocalTime.of(9, 0),
-                Report.PlayType.SINGLES, INSIDE_LAT, INSIDE_LON, List.of(participant(blair), guest("G", "GUEST-9"))),
+        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1, LocalTime.of(9, 0),
+                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(blair), guest("G", "GUEST-9"))),
                 photo(SyntheticPhotos.unreadable()))).isInstanceOf(ApiException.class)
                 .hasMessageContaining("playing in");
         // A session that already ended.
@@ -146,8 +146,8 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 1, "11:00"))
                 .isInstanceOf(ApiException.class).hasMessageContaining("ended");
         // Doubles cannot run past closing time.
-        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(1, LocalTime.of(19, 0),
-                Report.PlayType.DOUBLES, INSIDE_LAT, INSIDE_LON,
+        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1, LocalTime.of(19, 0),
+                Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
                 List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
                 photo(SyntheticPhotos.unreadable()))).isInstanceOf(ApiException.class);
     }
@@ -160,7 +160,7 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         long playerReport = submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 6, "13:00").reportId();
         confirmations.confirm(playerReport, null);
 
-        List<TranscriptionService.EntryResult> results = transcriptions.transcribe(DAY, List.of(
+        List<TranscriptionService.EntryResult> results = transcriptions.transcribe(venue(), DAY, List.of(
                 new TranscriptionService.Entry(6, "13:00", TranscriptionService.RowState.BOOKED, "SINGLES"),
                 new TranscriptionService.Entry(6, "14:00", TranscriptionService.RowState.BOOKED, "SINGLES"),
                 new TranscriptionService.Entry(6, "15:00", TranscriptionService.RowState.BLANK, null)), admin.id());

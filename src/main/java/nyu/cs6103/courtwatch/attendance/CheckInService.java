@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
@@ -26,15 +27,15 @@ public class CheckInService {
 
     private final AttendanceRepository attendance;
     private final AuditRepository audit;
-    private final Venue venue;
+    private final VenueRepository venues;
     private final ZoneId zone;
     private final Clock clock;
 
-    public CheckInService(AttendanceRepository attendance, AuditRepository audit, Venue venue, ZoneId venueZone,
+    public CheckInService(AttendanceRepository attendance, AuditRepository audit, VenueRepository venues, ZoneId venueZone,
             Clock clock) {
         this.attendance = attendance;
         this.audit = audit;
-        this.venue = venue;
+        this.venues = venues;
         this.zone = venueZone;
         this.clock = clock;
     }
@@ -54,6 +55,7 @@ public class CheckInService {
             throw new ConflictException("Attendance is not tracked because not every player has an account.");
         }
 
+        Venue venue = venues.require(session.venueId());
         ZonedDateTime start = ZonedDateTime.of(session.date(), session.startTime(), zone);
         ZonedDateTime end = start.plusHours(session.durationHours());
         String reason = null;
@@ -64,7 +66,7 @@ public class CheckInService {
         } else if (latitude == null || longitude == null) {
             reason = "Current location is required.";
         } else if (!venue.isInside(latitude, longitude)) {
-            reason = "Your location is outside the venue area.";
+            reason = "Your location is outside the " + venue.name() + " area.";
         }
 
         if (reason != null) {

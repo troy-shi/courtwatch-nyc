@@ -23,6 +23,8 @@ import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
+import nyu.cs6103.courtwatch.job.BackgroundJob;
+import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
@@ -34,13 +36,15 @@ import nyu.cs6103.courtwatch.web.ConflictException;
 @Service
 public class EmailVerificationService {
 
-    private static final String DUPLICATE_MESSAGE = "That email is already linked to an account.";
+    private static final String DUPLICATE_MESSAGE = "That email or permit number is already linked to an account. "
+            + "If the permit is yours, contact an administrator.";
 
     private final EmailVerificationRepository verifications;
     private final AccountRepository accounts;
     private final PasswordEncoder passwords;
     private final VerificationMailer mailer;
     private final AuditRepository audit;
+    private final JobRepository jobs;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final CourtWatchProperties.Verification limits;
@@ -48,13 +52,14 @@ public class EmailVerificationService {
     private final SecureRandom random = new SecureRandom();
 
     public EmailVerificationService(EmailVerificationRepository verifications, AccountRepository accounts,
-            PasswordEncoder passwords, VerificationMailer mailer, AuditRepository audit,
+            PasswordEncoder passwords, VerificationMailer mailer, AuditRepository audit, JobRepository jobs,
             TransactionTemplate transactions, Clock clock, CourtWatchProperties properties) {
         this.verifications = verifications;
         this.accounts = accounts;
         this.passwords = passwords;
         this.mailer = mailer;
         this.audit = audit;
+        this.jobs = jobs;
         this.transactions = transactions;
         this.clock = clock;
         this.limits = properties.verification();
@@ -98,16 +103,16 @@ public class EmailVerificationService {
     public record Registered(long accountId, String permitNumber) {
     }
 
-    public Registered register(String fullName, String rawEmail, String rawPassword, String code) {
+    public Registered register(String fullName, String rawPermit, String rawEmail, String rawPassword, String code) {
+        String permitNumber = AccountRepository.normalizePermit(rawPermit);
         String email = normalize(rawEmail);
         // Hash the password before the transaction so the row lock is held only briefly.
         String passwordHash = passwords.encode(rawPassword);
         return withVerifiedCode(email, code, () -> {
-            // Assigned only after the code matched, so wrong guesses do not use up numbers.
-            String permitNumber = accounts.nextFreePermitNumber().orElseThrow(() -> new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "PERMITS_EXHAUSTED", "No test permit numbers are left."));
             long id = accounts.insert(fullName, permitNumber, email, passwordHash, Account.Role.PLAYER);
             audit.record(id, "ACCOUNT_REGISTERED", "ACCOUNT", id, permitNumber, OffsetDateTime.now(clock));
+            // The welcome email is a durable job, so a mail outage never blocks or undoes registration.
+            jobs.enqueue(BackgroundJob.NOTIFY_WELCOME, "ACCOUNT", id, "welcome:" + id);
             return new Registered(id, permitNumber);
         });
     }

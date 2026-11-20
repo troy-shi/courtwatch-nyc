@@ -3,83 +3,118 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CourtWatch NYC</title>
+  <title>Courts · CourtWatch NYC</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header></header>
 <main>
+  <section class="panel welcome" id="welcome" hidden></section>
   <section class="panel">
-    <h1>Court schedule</h1>
-    <p class="muted">Confirmed reports from the paper sheet. "Available" means an administrator saw the row blank on the sheet; a slot without any report is unknown, not free.
-      Select a slot to report it or to see who booked it. <a href="kiosk.html">Open the kiosk view</a></p>
-    <div class="row">
+    <h1>Find a court</h1>
+    <p class="muted">NYC permit courts and what their paper sheets say today. Confirmed bookings come from players' photos of the sheet;
+      a court without a report is unknown, not free.</p>
+    <div class="toolbar">
+      <div>
+        <label for="search">Search courts</label>
+        <input id="search" type="search" placeholder="Fort Greene" autocomplete="off">
+      </div>
       <div>
         <label for="date">Date</label>
         <input id="date" type="date">
       </div>
-      <div>
-        <label>Status</label>
-        <p id="status" class="muted">Loading…</p>
-      </div>
+      <button type="button" class="secondary" id="near">Use my location</button>
+    </div>
+    <p class="muted" id="sortNote" role="status"></p>
+  </section>
+  <div class="venues" id="venues"><p class="muted">Loading…</p></div>
+  <section class="panel share" id="share">
+    <img alt="QR code that opens CourtWatch NYC" id="qr">
+    <div>
+      <h2>Open on your phone</h2>
+      <p class="muted">Scan the code with your phone's camera. On a local demo, the phone must be on the same Wi-Fi.</p>
+      <code id="shareUrl"></code>
     </div>
   </section>
-  <section class="panel">
-    <div class="grid-wrap" id="grid"></div>
-    <div class="legend">
-      <span style="--swatch: var(--confirmed)">Confirmed</span>
-      <span style="--swatch: var(--blank)">Available</span>
-      <span style="--swatch: var(--conflict)">Conflict</span>
-      <span style="--swatch: var(--unknown)">Unknown</span>
-    </div>
-  </section>
-  <section class="panel" id="details" hidden aria-live="polite"></section>
 </main>
 <script src="js/app.js"></script>
-<script src="js/grid.js"></script>
 <script>
-  const dateInput = document.getElementById('date');
-  const details = document.getElementById('details');
+  const els = Object.fromEntries(['welcome', 'search', 'date', 'near', 'sortNote', 'venues', 'qr', 'shareUrl']
+    .map((id) => [id, document.getElementById(id)]));
+  let cards = [];
+  let here = null;
   let today;
-  let user;
 
-  function showDetails(html) {
-    details.innerHTML = html;
-    details.hidden = false;
-    details.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  function hourChips(card) {
+    if (!card.published) return '<p class="muted">No sheet published for this date.</p>';
+    const now = new Date();
+    const upcoming = card.hours.filter((h) => els.date.value !== today || Number(h.time.slice(0, 2)) >= now.getHours());
+    if (!upcoming.length) return '<p class="muted">No more hours today.</p>';
+    const courts = card.venue.courtCount;
+    return '<div class="chips">' + upcoming.map((h) => '<a class="chip' + (h.booked >= courts ? ' full' : '') + '" href="venue.html?v='
+      + encodeURIComponent(card.venue.slug) + '&date=' + els.date.value + '#t' + h.time + '">' + h.time
+      + '<small>' + h.booked + '/' + courts + ' booked' + (h.seenFree ? ' · ' + h.seenFree + ' free' : '') + '</small></a>').join('') + '</div>';
   }
 
-  async function openSlot({ court, time, state }) {
-    const title = '<h2>Court ' + court + ' · ' + time + '</h2>';
-    // CONFLICT on the grid means a confirmed booking that a later sheet observation contradicts.
-    if (state === 'CONFIRMED' || state === 'CONFLICT') {
-      const note = state === 'CONFLICT' ? '<p class="muted">A later look at the sheet showed this row blank; an administrator will check.</p>' : '';
-      if (!user.authenticated) return showDetails(title + note + '<p>Booked. <a href="login.html">Sign in</a> to see who booked it.</p>');
-      const slot = await CW.api('/api/schedules/' + dateInput.value + '/slots/' + court + '/' + time);
-      if (!slot.booked) return showDetails(title + '<p class="muted">This booking was just cancelled.</p>');
-      return showDetails(title + note + '<p>' + slot.playType.toLowerCase() + ' from ' + slot.startTime + ' for ' + slot.durationHours
-        + ' hour' + (slot.durationHours > 1 ? 's' : '') + (slot.youArePlaying ? ' · you are playing' : '') + '</p>'
-        + '<ul class="list">' + slot.players.map((name) => '<li>' + CW.escape(name) + '</li>').join('') + '</ul>');
+  function render() {
+    const query = els.search.value.trim().toLowerCase();
+    let list = cards.filter((c) => !query || (c.venue.name + ' ' + c.venue.address).toLowerCase().includes(query));
+    if (here) {
+      list = list.map((c) => ({ ...c, distance: CW.miles(here, c.venue) })).sort((a, b) => a.distance - b.distance);
     }
-    if (dateInput.value !== today) {
-      return showDetails(title + '<p class="muted">Reports can only be sent for today\'s sheet.</p>');
-    }
-    showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?court=' + court
-      + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
+    els.venues.innerHTML = list.length ? list.map((c) => {
+      const v = c.venue;
+      const link = 'venue.html?v=' + encodeURIComponent(v.slug) + '&date=' + els.date.value;
+      return '<article class="venue-card">'
+        + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
+        + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
+        + '<div class="muted">' + CW.escape(v.address) + (c.distance !== undefined ? ' · ' + c.distance.toFixed(1) + ' mi away' : '') + '</div>'
+        + '<div class="muted">' + v.courtCount + ' courts · ' + v.opens.slice(0, 5) + '–' + v.closes.slice(0, 5) + ' · permit required</div>'
+        + hourChips(c) + '</div></article>';
+    }).join('') : '<p class="panel muted">No courts match.</p>';
   }
+
+  async function load() {
+    cards = await CW.api('/api/public/venues?date=' + els.date.value);
+    render();
+  }
+
+  // The browser computes distances; the visitor's location is never sent to the server.
+  els.near.addEventListener('click', async () => {
+    try {
+      here = await CW.askLocation({ purpose: 'sort courts by distance' });
+      els.sortNote.textContent = 'Sorted by distance from you.';
+      render();
+    } catch (e) {
+      els.sortNote.textContent = e.message;
+    }
+  });
+  els.search.addEventListener('input', render);
+  els.date.addEventListener('change', () => load().catch((e) => { els.venues.textContent = e.message; }));
 
   (async () => {
-    user = await CW.renderHeader('index.html');
+    const user = await CW.renderHeader('index.html');
     today = (await CW.config()).today;
-    dateInput.value = today;
-    const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
-      date: () => dateInput.value, clickable: true });
-    dateInput.addEventListener('change', () => { details.hidden = true; refresh(); });
-    document.getElementById('grid').addEventListener('click', (event) => {
-      const cell = event.target.closest('button.cell');
-      if (cell) openSlot(cell.dataset).catch((e) => showDetails('<p class="message show error">' + CW.escape(e.message) + '</p>'));
-    });
-  })().catch((e) => { document.getElementById('status').textContent = e.message; });
+    els.date.value = today;
+    // Shown once, right after activation.
+    let welcome = null;
+    try { welcome = sessionStorage.getItem('cw-welcome'); } catch { /* Storage blocked: no card. */ }
+    if (welcome && user.authenticated) {
+      els.welcome.innerHTML = '<h2>Welcome, ' + CW.escape(user.displayName || user.fullName) + '</h2>'
+        + '<p>Your account is active for permit <strong>' + CW.escape(user.permitNumber) + '</strong>. Sign in next time with this permit number or your email.</p>'
+        + '<p class="muted">Write your name and permit number on the paper sheet at the courts, then report it here with a photo. After the start time, check in from the courts.</p>'
+        + '<div class="actions"><a class="button" href="report.html">Report a booking</a><a class="button" href="account.html">Set a display name and picture</a>'
+        + '<button type="button" class="secondary" id="dismiss">Got it</button></div>';
+      els.welcome.hidden = false;
+      document.getElementById('dismiss').onclick = () => {
+        els.welcome.hidden = true;
+        try { sessionStorage.removeItem('cw-welcome'); } catch { /* ignore */ }
+      };
+    }
+    els.qr.src = '/api/public/qr.svg?path=' + encodeURIComponent('/index.html');
+    els.shareUrl.textContent = (await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url;
+    await load();
+  })().catch((e) => { els.venues.textContent = e.message; });
 </script>
 </body>
 </html>

@@ -42,11 +42,9 @@ courtwatch:
   time-zone: America/New_York
   adjustable-clock: false
   demo-mode: false
-  venue:
-    name: Fort Greene Park
-    latitude: ${COURTWATCH_VENUE_LATITUDE:40.6916}
-    longitude: ${COURTWATCH_VENUE_LONGITUDE:-73.9757}
-    radius-meters: ${COURTWATCH_VENUE_RADIUS_METERS:250}
+  # Address phones should open (QR codes). Empty: this server's address, with localhost replaced by its
+  # local network address so a phone on the same Wi-Fi can reach it.
+  public-url: ${COURTWATCH_PUBLIC_URL:}
   evidence-executor:
     workers: 2
     queue-capacity: 32

@@ -12,11 +12,12 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.account.RegistrationService;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
-import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 
 /**
  * Synthetic demo accounts and today's published sheet. All names, permits, emails, and
@@ -44,16 +45,16 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final RegistrationService registration;
     private final ScheduleRepository schedules;
     private final ScheduleService scheduleService;
-    private final Venue venue;
+    private final VenueRepository venues;
     private final Clock clock;
 
     public DemoDataSeeder(AccountRepository accounts, RegistrationService registration, ScheduleRepository schedules,
-            ScheduleService scheduleService, Venue venue, Clock clock) {
+            ScheduleService scheduleService, VenueRepository venues, Clock clock) {
         this.accounts = accounts;
         this.registration = registration;
         this.schedules = schedules;
         this.scheduleService = scheduleService;
-        this.venue = venue;
+        this.venues = venues;
         this.clock = clock;
     }
 
@@ -63,15 +64,16 @@ public class DemoDataSeeder implements ApplicationRunner {
             registration.createAdministrator("Demo Administrator", "ADMIN-DEMO-001", ADMIN_EMAIL, ADMIN_PASSWORD);
         }
         for (DemoPlayer player : PLAYERS) {
-            if (accounts.findByEmail(player.email()).isEmpty()) {
-                registration.register(player.name(), player.permit(), player.email(), PLAYER_PASSWORD);
-            }
+            long id = accounts.findByEmail(player.email()).map(Account::id).orElseGet(
+                    () -> registration.register(player.name(), player.permit(), player.email(), PLAYER_PASSWORD));
+            accounts.setDisplayNameIfMissing(id, player.name());
         }
+        // Today's sheet is published for every venue so the demo can start right away.
         LocalDate today = LocalDate.now(clock);
-        if (schedules.findByDate(venue.name(), today).isEmpty()) {
-            long adminId = accounts.findByEmail(ADMIN_EMAIL).orElseThrow().id();
-            scheduleService.publish(today, adminId);
-        }
+        long adminId = accounts.findByEmail(ADMIN_EMAIL).orElseThrow().id();
+        venues.findAll().stream()
+                .filter(venue -> schedules.findByDate(venue.id(), today).isEmpty())
+                .forEach(venue -> scheduleService.publish(venue.id(), today, adminId));
         log.info("Demo data ready: administrator {} and {} synthetic players", ADMIN_EMAIL, PLAYERS.size());
     }
 }

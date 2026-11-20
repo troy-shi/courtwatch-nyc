@@ -13,6 +13,8 @@
     <h1>Report your sheet entry</h1>
     <p class="muted">Sign the paper sheet first, then report the court and time and take a live photo of your entry.
       The server records the time it receives the report.</p>
+    <label for="venue">Courts</label>
+    <select id="venue"></select>
     <div class="row">
       <div>
         <label for="court">Court</label>
@@ -25,13 +27,24 @@
       <div>
         <label for="playType">Play type</label>
         <select id="playType">
-          <option value="SINGLES">Singles (1 hour, 2 players)</option>
-          <option value="DOUBLES">Doubles (2 hours, 4 players)</option>
+          <option value="SINGLES">Singles (2 players, 1 hour)</option>
+          <option value="DOUBLES">Doubles or group (4–8 players)</option>
+        </select>
+      </div>
+      <div id="hoursBox" hidden>
+        <label for="hours">Length</label>
+        <select id="hours">
+          <option value="2">2 hours</option>
+          <option value="1">1 hour</option>
         </select>
       </div>
     </div>
     <h2 style="margin-top:16px">Players</h2>
     <div id="players"></div>
+    <div class="actions" id="playerButtons" hidden>
+      <button type="button" class="secondary" id="addPlayer">Add a player</button>
+      <button type="button" class="secondary" id="removePlayer">Remove the last player</button>
+    </div>
     <label for="photo">Live photo of your sheet entry</label>
     <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment">
     <div id="demoPhoto" hidden>
@@ -49,28 +62,57 @@
 <script src="js/app.js"></script>
 <script src="js/synthetic-photo.js"></script>
 <script>
-  const els = Object.fromEntries(['court', 'time', 'playType', 'players', 'photo', 'demoPhoto', 'makePhoto',
-    'photoNote', 'submit', 'message', 'mine'].map((id) => [id, document.getElementById(id)]));
+  const els = Object.fromEntries(['venue', 'court', 'time', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
+    'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine']
+    .map((id) => [id, document.getElementById(id)]));
+  const LIMITS = { SINGLES: [2, 2], DOUBLES: [4, 8] };
   let user;
+  let venues = [];
   let synthetic = null;
+  let count = 2;
 
-  for (let c = 1; c <= 6; c++) els.court.add(new Option('Court ' + c, c));
-  for (let h = 7; h <= 19; h++) {
-    const t = String(h).padStart(2, '0') + ':00';
-    els.time.add(new Option(t, t));
+  const venue = () => venues.find((v) => v.slug === els.venue.value);
+
+  /** Court and hour choices follow the selected venue. */
+  function fillVenue() {
+    const v = venue();
+    const court = els.court.value;
+    const time = els.time.value;
+    els.court.innerHTML = '';
+    for (let c = 1; c <= v.courtCount; c++) els.court.add(new Option('Court ' + c, c));
+    els.time.innerHTML = '';
+    for (let h = Number(v.opens.slice(0, 2)); h < Number(v.closes.slice(0, 2)); h++) {
+      const t = String(h).padStart(2, '0') + ':00';
+      els.time.add(new Option(t, t));
+    }
+    if (court) els.court.value = court;
+    if (time) els.time.value = time;
+  }
+
+  /** Inputs for `count` players; values typed so far are kept when players are added or removed. */
+  function playerRows(prefix, n, existing = []) {
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const mine = i === 0;
+      const p = existing[i] || {};
+      const name = mine ? user.fullName : (document.getElementById(prefix + 'n' + i) || {}).value ?? p.fullName ?? '';
+      const permit = mine ? user.permitNumber : (document.getElementById(prefix + 'p' + i) || {}).value ?? p.permitNumber ?? '';
+      html += '<div class="row"><div><label for="' + prefix + 'n' + i + '">' + (mine ? 'Your' : 'Player ' + (i + 1)) + ' name</label>'
+        + '<input id="' + prefix + 'n' + i + '" required value="' + CW.escape(name) + '"' + (mine ? ' readonly' : '') + '></div>'
+        + '<div><label for="' + prefix + 'p' + i + '">Permit number</label>'
+        + '<input id="' + prefix + 'p' + i + '" required value="' + CW.escape(permit) + '"' + (mine ? ' readonly' : '') + '></div></div>';
+    }
+    return html;
   }
 
   function renderPlayers() {
-    const count = els.playType.value === 'DOUBLES' ? 4 : 2;
-    let html = '';
-    for (let i = 0; i < count; i++) {
-      const mine = i === 0;
-      html += '<div class="row"><div><label for="n' + i + '">' + (mine ? 'Your' : 'Player ' + (i + 1)) + ' name</label>'
-        + '<input id="n' + i + '" required ' + (mine ? 'readonly value="' + CW.escape(user.fullName) + '"' : '') + '></div>'
-        + '<div><label for="p' + i + '">Permit number</label>'
-        + '<input id="p' + i + '" required ' + (mine ? 'readonly value="' + CW.escape(user.permitNumber) + '"' : '') + '></div></div>';
-    }
-    els.players.innerHTML = html;
+    const [min, max] = LIMITS[els.playType.value];
+    count = Math.min(max, Math.max(min, count));
+    els.players.innerHTML = playerRows('', count);
+    els.hoursBox.hidden = els.playType.value === 'SINGLES';
+    els.playerButtons.hidden = min === max;
+    els.addPlayer.disabled = count >= max;
+    els.removePlayer.disabled = count <= min;
   }
 
   const OPEN = ['PENDING_PROCESSING', 'PENDING_REVIEW', 'CONFLICT'];
@@ -85,28 +127,25 @@
       } else if (r.status === 'CONFIRMED') {
         actions = '<div class="actions"><button class="danger" data-cancel="' + r.id + '" data-confirmed="1">Cancel booking</button></div>';
       }
-      return '<li id="r' + r.id + '"><strong>' + CW.escape(r.date) + ' · Court ' + r.court + ' · ' + r.startTime
-        + '</strong> ' + r.playType.toLowerCase() + ' <span class="badge">' + r.status.replaceAll('_', ' ') + '</span>'
+      return '<li id="r' + r.id + '"><strong>' + CW.escape(r.venueName) + ' · ' + CW.escape(r.date) + ' · Court ' + r.court + ' · '
+        + r.startTime + '</strong> ' + r.playType.toLowerCase() + ', ' + r.durationHours + ' h <span class="badge">' + r.status.replaceAll('_', ' ') + '</span>'
         + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + actions
         + '<div class="edit" hidden></div></li>';
     }).join('') : '<li class="muted">No reports yet.</li>';
   }
 
-  async function openEditor(id, playType) {
+  async function openEditor(id, playType, n) {
     const box = document.querySelector('#r' + id + ' .edit');
-    const players = await CW.api('/api/reports/' + id + '/participants');
-    const count = playType === 'DOUBLES' ? 4 : 2;
-    let html = '';
-    for (let i = 0; i < count; i++) {
-      const p = players[i] || { fullName: '', permitNumber: '' };
-      const mine = i === 0;
-      html += '<div class="row"><div><label for="e' + id + 'n' + i + '">' + (mine ? 'Your' : 'Player ' + (i + 1)) + ' name</label>'
-        + '<input id="e' + id + 'n' + i + '" value="' + CW.escape(mine ? user.fullName : p.fullName) + '"' + (mine ? ' readonly' : '') + '></div>'
-        + '<div><label for="e' + id + 'p' + i + '">Permit number</label>'
-        + '<input id="e' + id + 'p' + i + '" value="' + CW.escape(mine ? user.permitNumber : p.permitNumber) + '"' + (mine ? ' readonly' : '') + '></div></div>';
-    }
-    box.innerHTML = html + '<p class="muted">Court and time cannot be changed here: withdraw this report and send a new one with a new photo.</p>'
-      + '<button data-save="' + id + '" data-count="' + count + '">Save players</button>';
+    const players = n ? [] : await CW.api('/api/reports/' + id + '/participants');
+    const [min, max] = LIMITS[playType];
+    const rows = Math.min(max, Math.max(min, n || players.length));
+    box.innerHTML = playerRows('e' + id, rows, players)
+      + (min === max ? '' : '<div class="actions"><button type="button" class="secondary" data-edit="' + id + '" data-type="' + playType
+        + '" data-n="' + (rows + 1) + '"' + (rows >= max ? ' disabled' : '') + '>Add a player</button>'
+        + '<button type="button" class="secondary" data-edit="' + id + '" data-type="' + playType + '" data-n="' + (rows - 1) + '"'
+        + (rows <= min ? ' disabled' : '') + '>Remove the last player</button></div>')
+      + '<p class="muted">Court and time cannot be changed here: withdraw this report and send a new one with a new photo.</p>'
+      + '<button data-save="' + id + '" data-count="' + rows + '">Save players</button>';
     box.hidden = false;
   }
 
@@ -114,7 +153,7 @@
     const d = event.target.dataset || {};
     try {
       if (d.edit) {
-        await openEditor(d.edit, d.type);
+        await openEditor(d.edit, d.type, Number(d.n) || 0);
       } else if (d.save) {
         const players = [];
         for (let i = 0; i < Number(d.count); i++) {
@@ -137,6 +176,9 @@
   });
 
   els.playType.addEventListener('change', renderPlayers);
+  els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
+  els.removePlayer.addEventListener('click', () => { count--; renderPlayers(); });
+  els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value); });
   els.photo.addEventListener('change', () => { synthetic = null; els.photoNote.textContent = ''; });
   els.makePhoto.addEventListener('click', async () => {
     synthetic = await SyntheticPhoto.create({ name: user.fullName, permit: user.permitNumber,
@@ -150,22 +192,23 @@
     if (!photo) return CW.show(els.message, 'Take a photo of your entry first.', false);
     els.submit.disabled = true;
     try {
-      const location = await CW.currentLocation();
+      const position = await CW.askLocation({ venue: venue(), purpose: 'send this report' });
       const form = new FormData();
+      form.append('venue', els.venue.value);
       form.append('court', els.court.value);
       form.append('startTime', els.time.value);
       form.append('playType', els.playType.value);
-      form.append('latitude', location.latitude);
-      form.append('longitude', location.longitude);
-      const count = els.playType.value === 'DOUBLES' ? 4 : 2;
+      form.append('durationHours', els.playType.value === 'SINGLES' ? '1' : els.hours.value);
+      form.append('latitude', position.latitude);
+      form.append('longitude', position.longitude);
       for (let i = 0; i < count; i++) {
         form.append('participantName', document.getElementById('n' + i).value);
         form.append('participantPermit', document.getElementById('p' + i).value);
       }
       form.append('photo', photo);
       const result = await CW.api('/api/reports', { method: 'POST', form });
-      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report received. It is being checked now.',
-        result.status !== 'REJECTED');
+      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report received. It is being checked now.'
+        + (position.demo ? ' (Sent with the demo venue location.)' : ''), result.status !== 'REJECTED');
       synthetic = null;
       els.photoNote.textContent = '';
       await loadMine();
@@ -182,8 +225,12 @@
     user = await CW.requireSignIn();
     const cfg = await CW.config();
     els.demoPhoto.hidden = !cfg.demoMode;
-    // Coming from a slot on the schedule page: preselect its court and time.
+    venues = (await CW.api('/api/public/venues')).map((card) => card.venue);
+    for (const v of venues) els.venue.add(new Option(v.name, v.slug));
+    // Coming from a slot on a venue page or a kiosk QR code: preselect the venue, court, and time.
     const params = new URLSearchParams(location.search);
+    if (params.get('v') && venues.some((v) => v.slug === params.get('v'))) els.venue.value = params.get('v');
+    fillVenue();
     if (params.get('court')) els.court.value = params.get('court');
     if (params.get('time')) els.time.value = params.get('time');
     renderPlayers();

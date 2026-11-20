@@ -20,14 +20,15 @@
 <script>
   const list = document.getElementById('sessions');
   const message = document.getElementById('message');
+  let venues = {};
 
   async function load() {
     const sessions = await CW.api('/api/sessions/mine');
-    list.innerHTML = sessions.length ? sessions.map((s) => '<li><strong>Court ' + s.court + ' · ' + s.startTime
+    list.innerHTML = sessions.length ? sessions.map((s) => '<li><strong>' + CW.escape(s.venueName) + ' · Court ' + s.court + ' · ' + s.startTime
       + '</strong> ' + s.playType.toLowerCase() + ' (' + s.durationHours + 'h) '
       + '<a href="/api/sessions/' + s.sessionId + '/calendar.ics">Add to calendar</a> '
       + (s.checkedIn ? '<span class="badge">Checked in</span>'
-        : s.attendanceTracked ? '<button data-id="' + s.sessionId + '">Check in here</button>'
+        : s.attendanceTracked ? '<button data-id="' + s.sessionId + '" data-venue="' + CW.escape(s.venue) + '">Check in here</button>'
           : '<span class="muted">Attendance not tracked: not every player has an account.</span>')
       + '</li>').join('') : '<li class="muted">You have no confirmed session today.</li>';
   }
@@ -37,11 +38,11 @@
     if (!id) return;
     event.target.disabled = true;
     try {
-      const location = await CW.currentLocation();
+      const position = await CW.askLocation({ venue: venues[event.target.dataset.venue], purpose: 'check in' });
       const result = await CW.api('/api/check-ins', { method: 'POST',
-        json: { sessionId: Number(id), latitude: location.latitude, longitude: location.longitude } });
+        json: { sessionId: Number(id), latitude: position.latitude, longitude: position.longitude } });
       CW.show(message, result.accepted ? (result.alreadyCheckedIn ? 'You were already checked in.' : 'Checked in.')
-        : result.reason, result.accepted);
+        + (position.demo ? ' (Demo venue location.)' : '') : result.reason, result.accepted);
       await load();
     } catch (e) {
       CW.show(message, e.message, false);
@@ -52,6 +53,7 @@
   (async () => {
     await CW.renderHeader('checkin.html');
     await CW.requireSignIn();
+    for (const card of await CW.api('/api/public/venues')) venues[card.venue.slug] = card.venue;
     await load();
   })().catch((e) => CW.show(message, e.message, false));
 </script>

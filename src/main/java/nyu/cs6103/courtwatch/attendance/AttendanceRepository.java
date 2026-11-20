@@ -13,14 +13,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AttendanceRepository {
 
-    public record SessionInfo(long id, LocalDate date, int court, LocalTime startTime, int durationHours,
+    public record SessionInfo(long id, long venueId, LocalDate date, int court, LocalTime startTime, int durationHours,
             String playType, boolean attendanceTracked, OffsetDateTime evaluatedAt, boolean active) {
     }
 
     public record EvaluationLock(OffsetDateTime evaluatedAt, boolean active) {
     }
 
-    public record MySession(long sessionId, LocalDate date, int court, String startTime, int durationHours,
+    public record MySession(long sessionId, String venue, String venueName, LocalDate date, int court, String startTime, int durationHours,
             String playType, boolean attendanceTracked, boolean checkedIn) {
     }
 
@@ -32,14 +32,15 @@ public class AttendanceRepository {
 
     public Optional<SessionInfo> findSession(long sessionId) {
         return jdbc.sql("""
-                SELECT cs.id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours, cs.play_type,
-                       cs.attendance_tracked, cs.attendance_evaluated_at, cs.status
+                SELECT cs.id, ps.venue_id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours,
+                       cs.play_type, cs.attendance_tracked, cs.attendance_evaluated_at, cs.status
                 FROM confirmed_sessions cs JOIN published_schedules ps ON ps.id = cs.schedule_id
                 WHERE cs.id = :id
                 """)
                 .param("id", sessionId)
                 .query((rs, row) -> new SessionInfo(
                         rs.getLong("id"),
+                        rs.getLong("venue_id"),
                         rs.getObject("schedule_date", LocalDate.class),
                         rs.getInt("court_number"),
                         rs.getObject("start_time", LocalTime.class),
@@ -61,13 +62,14 @@ public class AttendanceRepository {
 
     public List<MySession> sessionsFor(long accountId, LocalDate date) {
         return jdbc.sql("""
-                SELECT cs.id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours, cs.play_type,
-                       cs.attendance_tracked,
+                SELECT cs.id, v.slug AS venue_slug, v.name AS venue_name, ps.schedule_date, cs.court_number, cs.start_time,
+                       cs.duration_hours, cs.play_type, cs.attendance_tracked,
                        EXISTS (SELECT 1 FROM check_ins c
                                WHERE c.session_id = cs.id AND c.account_id = :accountId AND c.accepted) AS checked_in
                 FROM session_participants sp
                 JOIN confirmed_sessions cs ON cs.id = sp.session_id
                 JOIN published_schedules ps ON ps.id = cs.schedule_id
+                JOIN venues v ON v.id = ps.venue_id
                 WHERE sp.account_id = :accountId AND ps.schedule_date = :date AND cs.status = 'ACTIVE'
                 ORDER BY cs.start_time
                 """)
@@ -75,6 +77,8 @@ public class AttendanceRepository {
                 .param("date", date)
                 .query((rs, row) -> new MySession(
                         rs.getLong("id"),
+                        rs.getString("venue_slug"),
+                        rs.getString("venue_name"),
                         rs.getObject("schedule_date", LocalDate.class),
                         rs.getInt("court_number"),
                         rs.getObject("start_time", LocalTime.class).toString(),
