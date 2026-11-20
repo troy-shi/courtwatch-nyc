@@ -119,7 +119,7 @@ public class SessionChangeService {
 
     /** Stored in the same transaction as the change, so the email goes out only if the change commits. */
     private void notifyPlayers(String jobType, long sessionId, OffsetDateTime now) {
-        jobs.enqueue(jobType, "SESSION", sessionId, jobType.toLowerCase() + ":" + sessionId, now);
+        jobs.enqueue(jobType, "SESSION", sessionId, jobType.toLowerCase() + ":" + sessionId);
         dispatcher.wakeAfterCommit();
     }
 

@@ -67,7 +67,7 @@ public class WarningService {
         String status = decision == Decision.CONFIRM ? "CONFIRMED" : "DISMISSED";
         warnings.decide(warningId, status, adminId, now);
         audit.record(adminId, "WARNING_" + status, "WARNING", warningId, null, now);
-        jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", warningId, "warning-decision:" + warningId, now);
+        jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", warningId, "warning-decision:" + warningId);
         dispatcher.wakeAfterCommit();
         return status;
     }

@@ -12,4 +12,8 @@ public interface JobHandler {
     Set<String> jobTypes();
 
     void handle(BackgroundJob job) throws Exception;
+
+    /** Called once when the job has used all its attempts, so the work it owns is not left stuck. */
+    default void onFinalFailure(BackgroundJob job) {
+    }
 }

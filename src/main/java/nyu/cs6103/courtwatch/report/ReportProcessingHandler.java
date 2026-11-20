@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,6 +44,7 @@ public class ReportProcessingHandler implements JobHandler {
     private final EvidenceRepository evidence;
     private final EvidenceStorage storage;
     private final EvidenceProcessor processor;
+    /** Absent outside the demo until a real engine exists; every photo then goes to review. */
     private final OcrEngine ocr;
     private final OcrResultRepository ocrResults;
     private final AccountRepository accounts;
@@ -55,7 +57,7 @@ public class ReportProcessingHandler implements JobHandler {
     private final Clock clock;
 
     public ReportProcessingHandler(ReportRepository reports, EvidenceRepository evidence, EvidenceStorage storage,
-            EvidenceProcessor processor, OcrEngine ocr, OcrResultRepository ocrResults, AccountRepository accounts,
+            EvidenceProcessor processor, ObjectProvider<OcrEngine> ocr, OcrResultRepository ocrResults, AccountRepository accounts,
             ConfirmationService confirmations, ScheduleRepository schedules, AuditRepository audit,
             ScheduleEvents events, PlatformTransactionManager transactionManager, CourtWatchProperties properties,
             Clock clock) {
@@ -63,7 +65,7 @@ public class ReportProcessingHandler implements JobHandler {
         this.evidence = evidence;
         this.storage = storage;
         this.processor = processor;
-        this.ocr = ocr;
+        this.ocr = ocr.getIfAvailable();
         this.ocrResults = ocrResults;
         this.accounts = accounts;
         this.confirmations = confirmations;
@@ -103,6 +105,14 @@ public class ReportProcessingHandler implements JobHandler {
             log.info("Evidence for report {} could not be processed: {}", reportId, exception.getMessage());
         }
 
+        if (!imageOk) {
+            sendToReview(report, "The photo could not be processed.");
+            return;
+        }
+        if (ocr == null) {
+            sendToReview(report, "No automatic text recognition; an administrator checks the photo.");
+            return;
+        }
         OcrEngine.OcrReading reading;
         try {
             reading = ocr.read(storage.resolve("original", file.get().storageName()));
@@ -111,10 +121,6 @@ public class ReportProcessingHandler implements JobHandler {
         }
         ocrResults.save(reportId, reading, OffsetDateTime.now(clock));
 
-        if (!imageOk) {
-            sendToReview(report, "The photo could not be processed.");
-            return;
-        }
         if (reading.confidence() < confidenceThreshold) {
             sendToReview(report, "Low-confidence text recognition.");
             return;
@@ -126,6 +132,13 @@ public class ReportProcessingHandler implements JobHandler {
             return;
         }
         confirmations.confirm(reportId, null);
+    }
+
+    /** After the last failed attempt the report goes to an administrator instead of staying in processing. */
+    @Override
+    public void onFinalFailure(BackgroundJob job) {
+        reports.findById(job.aggregateId())
+                .ifPresent(report -> sendToReview(report, "Automatic processing failed; please check the photo."));
     }
 
     /** The photographed entry must match the account and the court and time the player selected. */

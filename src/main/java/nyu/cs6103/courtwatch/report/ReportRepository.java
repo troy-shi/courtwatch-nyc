@@ -6,11 +6,17 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
+import nyu.cs6103.courtwatch.ocr.OcrResultRepository;
 
 @Repository
 public class ReportRepository {
@@ -72,8 +78,12 @@ public class ReportRepository {
                 .update();
     }
 
-    public void deleteParticipants(long reportId) {
-        jdbc.sql("DELETE FROM report_participants WHERE report_id = :reportId").param("reportId", reportId).update();
+    /** Reports are append-only evidence: an earlier list of players is kept, only marked as replaced. */
+    public void supersedeParticipants(long reportId, OffsetDateTime at) {
+        jdbc.sql("UPDATE report_participants SET superseded_at = :at WHERE report_id = :reportId AND superseded_at IS NULL")
+                .param("reportId", reportId)
+                .param("at", at)
+                .update();
     }
 
     public Optional<Report> findById(long id) {
@@ -95,7 +105,7 @@ public class ReportRepository {
         return jdbc.sql("""
                 SELECT position_number, full_name, permit_number
                 FROM report_participants
-                WHERE report_id = :reportId
+                WHERE report_id = :reportId AND superseded_at IS NULL
                 ORDER BY position_number
                 """)
                 .param("reportId", reportId)
@@ -142,17 +152,53 @@ public class ReportRepository {
                 .list();
     }
 
-    public List<ReportSummary> listByStatus(Report.Status status) {
+    /** Current players (key true) and replaced earlier lists (key false) for many reports in one query. */
+    public Map<Long, Map<Boolean, List<Report.Participant>>> participantsFor(Collection<Long> reportIds) {
+        Map<Long, Map<Boolean, List<Report.Participant>>> result = new HashMap<>();
+        if (reportIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                SELECT report_id, position_number, full_name, permit_number, superseded_at IS NULL AS current
+                FROM report_participants WHERE report_id IN (:ids)
+                ORDER BY report_id, superseded_at NULLS FIRST, position_number
+                """)
+                .param("ids", reportIds)
+                .query((rs, row) -> result.computeIfAbsent(rs.getLong("report_id"), id -> new HashMap<>())
+                        .computeIfAbsent(rs.getBoolean("current"), current -> new ArrayList<>())
+                        .add(new Report.Participant(rs.getInt("position_number"), rs.getString("full_name"),
+                                rs.getString("permit_number"))))
+                .list();
+        return result;
+    }
+
+    public record ReviewRow(ReportSummary summary, String reporterName, String reporterPermit, BigDecimal distanceMeters,
+            boolean locationValid, boolean evidenceReady, OcrResultRepository.StoredReading ocr) {
+    }
+
+    /** Everything the review page shows except the players, in one query instead of several per report. */
+    public List<ReviewRow> reviewQueue(Report.Status status) {
         return jdbc.sql("""
                 SELECT r.id, p.schedule_date, r.court_number, r.start_time, r.play_type, r.status,
-                       r.rejection_reason, r.source, r.received_at
-                FROM reports r JOIN published_schedules p ON p.id = r.schedule_id
+                       r.rejection_reason, r.source, r.received_at, r.distance_meters, r.location_valid,
+                       a.full_name AS reporter_name, a.permit_number AS reporter_permit,
+                       EXISTS (SELECT 1 FROM evidence_files e WHERE e.report_id = r.id AND e.processing_status = 'READY')
+                           AS evidence_ready,
+                       o.report_id AS ocr_report, o.extracted_name, o.extracted_permit, o.extracted_court,
+                       o.extracted_time, o.confidence, o.raw_diagnostic
+                FROM reports r
+                JOIN published_schedules p ON p.id = r.schedule_id
+                JOIN accounts a ON a.id = r.reporter_id
+                LEFT JOIN ocr_results o ON o.report_id = r.id
                 WHERE r.status = :status
                 ORDER BY r.received_at, r.id
                 LIMIT 200
                 """)
                 .param("status", status.name())
-                .query(this::mapSummary)
+                .query((rs, row) -> new ReviewRow(mapSummary(rs, row), rs.getString("reporter_name"),
+                        rs.getString("reporter_permit"), rs.getBigDecimal("distance_meters"),
+                        rs.getBoolean("location_valid"), rs.getBoolean("evidence_ready"),
+                        rs.getObject("ocr_report") == null ? null : OcrResultRepository.mapReading(rs)))
                 .list();
     }
 

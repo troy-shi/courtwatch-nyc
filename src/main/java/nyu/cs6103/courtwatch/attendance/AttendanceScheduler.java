@@ -49,7 +49,7 @@ public class AttendanceScheduler {
         OffsetDateTime now = OffsetDateTime.now(clock);
         int enqueued = 0;
         for (long sessionId : attendance.dueForEvaluation(now, zone)) {
-            if (jobs.enqueue(BackgroundJob.EVALUATE_ATTENDANCE, "SESSION", sessionId, "attendance:" + sessionId, now)) {
+            if (jobs.enqueue(BackgroundJob.EVALUATE_ATTENDANCE, "SESSION", sessionId, "attendance:" + sessionId)) {
                 enqueued++;
             }
         }

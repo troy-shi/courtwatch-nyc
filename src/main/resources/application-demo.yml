@@ -2,3 +2,5 @@
 courtwatch:
   adjustable-clock: true
   demo-mode: true
+  ocr:
+    engine: demo

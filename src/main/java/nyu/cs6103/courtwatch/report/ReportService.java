@@ -105,8 +105,7 @@ public class ReportService {
                 }
                 evidence.insert(reportId, staged, receivedAt);
                 if (inside) {
-                    jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId,
-                            receivedAt);
+                    jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId);
                     dispatcher.wakeAfterCommit();
                 }
                 audit.record(reporter.id(), "REPORT_SUBMITTED", "REPORT", reportId, initial.name(), receivedAt);
@@ -132,13 +131,18 @@ public class ReportService {
                 throw new ConflictException("Players can only be changed before the report is confirmed.");
             }
             List<Report.Participant> normalized = validateParticipants(reporter, report.playType(), participants);
-            reports.deleteParticipants(reportId);
-            normalized.forEach(participant -> reports.insertParticipant(reportId, participant));
             OffsetDateTime now = OffsetDateTime.now(clock);
+            List<Report.Participant> before = reports.participants(reportId);
+            reports.supersedeParticipants(reportId, now);
+            normalized.forEach(participant -> reports.insertParticipant(reportId, participant));
             audit.record(reporter.id(), "REPORT_PLAYERS_CHANGED", "REPORT", reportId,
-                    normalized.stream().map(Report.Participant::permitNumber).toList().toString(), now);
+                    "from " + describe(before) + " to " + describe(normalized), now);
             return normalized;
         });
+    }
+
+    private static String describe(List<Report.Participant> players) {
+        return players.stream().map(player -> player.fullName() + " (" + player.permitNumber() + ")").toList().toString();
     }
 
     private List<Report.Participant> validate(Account reporter, SubmitCommand command, LocalTime now) {

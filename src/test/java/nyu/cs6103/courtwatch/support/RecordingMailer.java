@@ -25,6 +25,7 @@ public class RecordingMailer implements VerificationMailer, Mailer {
     private final Map<String, String> lastCode = new ConcurrentHashMap<>();
     private final AtomicInteger sends = new AtomicInteger();
     private final AtomicBoolean failNext = new AtomicBoolean();
+    private final Map<String, Boolean> failOnceFor = new ConcurrentHashMap<>();
 
     @Override
     public Delivery delivery() {
@@ -47,7 +48,15 @@ public class RecordingMailer implements VerificationMailer, Mailer {
 
     @Override
     public void send(String to, String subject, String text) {
+        if (failOnceFor.remove(to) != null) {
+            throw new IllegalStateException("simulated mail failure for " + to);
+        }
         messages.add(new Message(to, subject, text));
+    }
+
+    /** The next notification to this address fails once, like a temporary SMTP error. */
+    public void failOnceFor(String to) {
+        failOnceFor.put(to, true);
     }
 
     public List<Message> messages() {
@@ -71,5 +80,6 @@ public class RecordingMailer implements VerificationMailer, Mailer {
         messages.clear();
         sends.set(0);
         failNext.set(false);
+        failOnceFor.clear();
     }
 }

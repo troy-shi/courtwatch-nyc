@@ -3,6 +3,7 @@ package nyu.cs6103.courtwatch.confirmation;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -50,11 +51,12 @@ public class ConfirmationService {
     private final ScheduleEvents events;
     private final JobRepository jobs;
     private final TransactionTemplate transactions;
+    private final ZoneId zone;
     private final Clock clock;
 
     public ConfirmationService(ReportRepository reports, ConfirmationRepository confirmations,
             AccountRepository accounts, ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
-            JobRepository jobs, PlatformTransactionManager transactionManager, Clock clock) {
+            JobRepository jobs, PlatformTransactionManager transactionManager, ZoneId venueZone, Clock clock) {
         this.reports = reports;
         this.confirmations = confirmations;
         this.accounts = accounts;
@@ -63,6 +65,7 @@ public class ConfirmationService {
         this.events = events;
         this.jobs = jobs;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.zone = venueZone;
         this.clock = clock;
     }
 
@@ -112,8 +115,11 @@ public class ConfirmationService {
             everyoneHasAccount &= accountId.isPresent();
             confirmations.insertParticipant(sessionId, report.scheduleId(), accountId.orElse(null), participant);
         }
-        // Attendance is tracked only when every player can check in with their own account.
-        confirmations.setAttendanceTracked(sessionId, everyoneHasAccount);
+        // Attendance is tracked only when every player can check in with their own account, and only
+        // when the session has not started yet: a late approval must not warn players who could not
+        // have known they were expected to check in.
+        boolean notStarted = now.isBefore(scheduleDate(report).atTime(report.startTime()).atZone(zone).toOffsetDateTime());
+        confirmations.setAttendanceTracked(sessionId, everyoneHasAccount && notStarted);
 
         reports.updateStatus(reportId, Report.Status.CONFIRMED, null, now);
         if (actorId != null) {
@@ -123,7 +129,7 @@ public class ConfirmationService {
                 "session=" + sessionId, now);
         events.publishAfterCommit(scheduleDate(report), "confirmed");
         // Picked up by the next poll; waking the dispatcher here would create a dependency cycle.
-        jobs.enqueue(BackgroundJob.NOTIFY_SESSION_CONFIRMED, "SESSION", sessionId, "notify-confirmed:" + sessionId, now);
+        jobs.enqueue(BackgroundJob.NOTIFY_SESSION_CONFIRMED, "SESSION", sessionId, "notify-confirmed:" + sessionId);
         return new Result(Outcome.CONFIRMED, null, sessionId);
     }
 

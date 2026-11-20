@@ -5,7 +5,10 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,7 +22,7 @@ public class SessionRepository {
 
     public record Session(long id, long scheduleId, LocalDate date, int court, LocalTime startTime, int durationHours,
             String playType, Status status, long sourceReportId, long reporterId, String source, String endReason,
-            OffsetDateTime endedAt) {
+            OffsetDateTime endedAt, boolean attendanceTracked) {
     }
 
     public record Participant(String fullName, String permitNumber, boolean hasAccount, boolean checkedIn) {
@@ -32,7 +35,8 @@ public class SessionRepository {
 
     private static final String SELECT = """
             SELECT cs.id, cs.schedule_id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours,
-                   cs.play_type, cs.status, cs.source_report_id, r.reporter_id, r.source, cs.end_reason, cs.ended_at
+                   cs.play_type, cs.status, cs.source_report_id, r.reporter_id, r.source, cs.end_reason, cs.ended_at,
+                   cs.attendance_tracked
             FROM confirmed_sessions cs
             JOIN published_schedules ps ON ps.id = cs.schedule_id
             JOIN reports r ON r.id = cs.source_report_id
@@ -97,10 +101,21 @@ public class SessionRepository {
                 .param("date", date)
                 .query(this::map)
                 .list();
+        // One query for every session's players instead of one per session.
+        Map<Long, List<Participant>> players = new HashMap<>();
+        if (!sessions.isEmpty()) {
+            jdbc.sql(PARTICIPANTS + " WHERE sp.session_id IN (:ids) ORDER BY sp.session_id, sp.position_number")
+                    .param("ids", sessions.stream().map(Session::id).toList())
+                    .query((rs, row) -> {
+                        players.computeIfAbsent(rs.getLong("session_id"), id -> new ArrayList<>()).add(participant(rs));
+                        return null;
+                    })
+                    .list();
+        }
         return sessions.stream().map(session -> new AdminView(session.id(), session.date(), session.court(),
                 session.startTime().toString(), session.durationHours(), session.playType(), session.status().name(),
                 session.sourceReportId(), session.source(), session.endReason(), session.endedAt(),
-                participants(session.id()))).toList();
+                players.getOrDefault(session.id(), List.of()))).toList();
     }
 
     /** Emails of the listed players who have an active account; they get notified about changes. */
@@ -115,20 +130,24 @@ public class SessionRepository {
                 .list();
     }
 
+    private static final String PARTICIPANTS = """
+            SELECT sp.session_id, sp.display_label, sp.permit_number, sp.account_id IS NOT NULL AS has_account,
+                   EXISTS (SELECT 1 FROM check_ins c
+                           WHERE c.session_id = sp.session_id AND c.account_id = sp.account_id AND c.accepted)
+                       AS checked_in
+            FROM session_participants sp
+            """;
+
     public List<Participant> participants(long sessionId) {
-        return jdbc.sql("""
-                SELECT sp.display_label, sp.permit_number, sp.account_id IS NOT NULL AS has_account,
-                       EXISTS (SELECT 1 FROM check_ins c
-                               WHERE c.session_id = sp.session_id AND c.account_id = sp.account_id AND c.accepted)
-                           AS checked_in
-                FROM session_participants sp
-                WHERE sp.session_id = :id
-                ORDER BY sp.position_number
-                """)
+        return jdbc.sql(PARTICIPANTS + " WHERE sp.session_id = :id ORDER BY sp.position_number")
                 .param("id", sessionId)
-                .query((rs, row) -> new Participant(rs.getString("display_label"), rs.getString("permit_number"),
-                        rs.getBoolean("has_account"), rs.getBoolean("checked_in")))
+                .query((rs, row) -> participant(rs))
                 .list();
+    }
+
+    private static Participant participant(ResultSet rs) throws SQLException {
+        return new Participant(rs.getString("display_label"), rs.getString("permit_number"),
+                rs.getBoolean("has_account"), rs.getBoolean("checked_in"));
     }
 
     private Session map(ResultSet rs, int row) throws SQLException {
@@ -145,6 +164,7 @@ public class SessionRepository {
                 rs.getLong("reporter_id"),
                 rs.getString("source"),
                 rs.getString("end_reason"),
-                rs.getObject("ended_at", OffsetDateTime.class));
+                rs.getObject("ended_at", OffsetDateTime.class),
+                rs.getBoolean("attendance_tracked"));
     }
 }

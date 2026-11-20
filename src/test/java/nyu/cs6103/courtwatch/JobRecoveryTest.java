@@ -53,10 +53,11 @@ class JobRecoveryTest extends PostgresIntegrationTest {
         long reportId = submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 1, "09:00").reportId();
 
         // Simulate a process that claimed the job and died before finishing it.
-        OffsetDateTime longAgo = OffsetDateTime.now(clock).minusHours(1);
+        // Job leases use real time, not the frozen test clock.
+        OffsetDateTime longAgo = OffsetDateTime.now().minusHours(1);
         jdbc.sql("UPDATE background_jobs SET status = 'RUNNING', claimed_at = :at, attempts = 1")
                 .param("at", longAgo).update();
-        assertThat(jobs.claim(10, OffsetDateTime.now(clock))).isEmpty();
+        assertThat(jobs.claim(10, OffsetDateTime.now())).isEmpty();
 
         drainJobs();
 
@@ -67,15 +68,15 @@ class JobRecoveryTest extends PostgresIntegrationTest {
 
     @Test
     void failingJobIsRetriedThenMarkedFailedWithoutBlockingOtherWork() {
-        OffsetDateTime now = OffsetDateTime.now(clock);
         failures.set(0);
-        jobs.enqueue(ALWAYS_FAILS, "TEST", 1, "test-fail-1", now);
+        jobs.enqueue(ALWAYS_FAILS, "TEST", 1, "test-fail-1");
         // Enqueueing the same key again is a no-op.
-        assertThat(jobs.enqueue(ALWAYS_FAILS, "TEST", 1, "test-fail-1", now)).isFalse();
+        assertThat(jobs.enqueue(ALWAYS_FAILS, "TEST", 1, "test-fail-1")).isFalse();
 
         for (int attempt = 0; attempt < 3; attempt++) {
             // Make the retry due immediately instead of waiting for the backoff delay.
-            jdbc.sql("UPDATE background_jobs SET available_at = :now WHERE status = 'PENDING'").param("now", now).update();
+            jdbc.sql("UPDATE background_jobs SET available_at = now() - interval '1 second' WHERE status = 'PENDING'")
+                    .update();
             drainJobs();
         }
 
@@ -87,10 +88,10 @@ class JobRecoveryTest extends PostgresIntegrationTest {
 
     @Test
     void concurrentClaimsNeverReturnTheSameJob() throws Exception {
-        OffsetDateTime now = OffsetDateTime.now(clock);
         for (int i = 0; i < 20; i++) {
-            jobs.enqueue("TEST_NOOP", "TEST", i, "noop-" + i, now);
+            jobs.enqueue("TEST_NOOP", "TEST", i, "noop-" + i);
         }
+        OffsetDateTime now = OffsetDateTime.now().plusSeconds(1);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         try {
             var futures = new java.util.ArrayList<java.util.concurrent.Future<java.util.List<BackgroundJob>>>();

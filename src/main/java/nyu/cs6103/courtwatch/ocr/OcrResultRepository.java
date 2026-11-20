@@ -2,6 +2,8 @@ package nyu.cs6103.courtwatch.ocr;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -52,18 +54,21 @@ public class OcrResultRepository {
                 FROM ocr_results WHERE report_id = :reportId
                 """)
                 .param("reportId", reportId)
-                .query((rs, row) -> {
-                    LocalTime time = rs.getObject("extracted_time", LocalTime.class);
-                    int court = rs.getInt("extracted_court");
-                    return new StoredReading(
-                            rs.getString("extracted_name"),
-                            rs.getString("extracted_permit"),
-                            rs.wasNull() ? null : court,
-                            time == null ? null : time.toString(),
-                            rs.getBigDecimal("confidence"),
-                            rs.getString("raw_diagnostic"));
-                })
+                .query((rs, row) -> mapReading(rs))
                 .optional();
+    }
+
+    /** Shared with the review queue query, which selects the same columns. */
+    public static StoredReading mapReading(ResultSet rs) throws SQLException {
+        LocalTime time = rs.getObject("extracted_time", LocalTime.class);
+        int court = rs.getInt("extracted_court");
+        return new StoredReading(
+                rs.getString("extracted_name"),
+                rs.getString("extracted_permit"),
+                rs.wasNull() ? null : court,
+                time == null ? null : time.toString(),
+                rs.getBigDecimal("confidence"),
+                rs.getString("raw_diagnostic"));
     }
 
     private static String truncate(String value, int max) {

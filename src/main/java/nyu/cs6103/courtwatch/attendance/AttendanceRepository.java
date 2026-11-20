@@ -148,10 +148,12 @@ public class AttendanceRepository {
                 .single();
     }
 
+    /** Disabled accounts cannot sign in to check in, so they are not warned. */
     public List<Long> participantsWithoutAcceptedCheckIn(long sessionId) {
         return jdbc.sql("""
                 SELECT sp.account_id FROM session_participants sp
-                WHERE sp.session_id = :sessionId AND sp.account_id IS NOT NULL
+                JOIN accounts a ON a.id = sp.account_id AND a.status = 'ACTIVE'
+                WHERE sp.session_id = :sessionId
                   AND NOT EXISTS (SELECT 1 FROM check_ins c
                                   WHERE c.session_id = sp.session_id AND c.account_id = sp.account_id AND c.accepted)
                 ORDER BY sp.account_id

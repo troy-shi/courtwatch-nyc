@@ -8,6 +8,7 @@ import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.confirmation.SessionRepository;
 import nyu.cs6103.courtwatch.job.BackgroundJob;
 import nyu.cs6103.courtwatch.job.JobHandler;
+import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.warning.WarningRepository;
 
 /**
@@ -22,13 +23,15 @@ public class NotificationHandler implements JobHandler {
     private final WarningRepository warnings;
     private final AccountRepository accounts;
     private final Mailer mailer;
+    private final JobRepository jobs;
 
     public NotificationHandler(SessionRepository sessions, WarningRepository warnings, AccountRepository accounts,
-            Mailer mailer) {
+            Mailer mailer, JobRepository jobs) {
         this.sessions = sessions;
         this.warnings = warnings;
         this.accounts = accounts;
         this.mailer = mailer;
+        this.jobs = jobs;
     }
 
     @Override
@@ -42,13 +45,14 @@ public class NotificationHandler implements JobHandler {
         if (job.jobType().equals(BackgroundJob.NOTIFY_WARNING_DECISION)) {
             warningDecided(job.aggregateId());
         } else {
-            sessionChanged(job.jobType(), job.aggregateId());
+            sessionChanged(job);
         }
     }
 
-    private void sessionChanged(String jobType, long sessionId) {
+    private void sessionChanged(BackgroundJob job) {
+        long sessionId = job.aggregateId();
         SessionRepository.Session session = sessions.findById(sessionId).orElse(null);
-        SessionRepository.Status expected = switch (jobType) {
+        SessionRepository.Status expected = switch (job.jobType()) {
             case BackgroundJob.NOTIFY_SESSION_CONFIRMED -> SessionRepository.Status.ACTIVE;
             case BackgroundJob.NOTIFY_SESSION_CANCELLED -> SessionRepository.Status.CANCELLED;
             default -> SessionRepository.Status.REVOKED;
@@ -64,7 +68,8 @@ public class NotificationHandler implements JobHandler {
         switch (expected) {
             case ACTIVE -> {
                 subject = "CourtWatch NYC: booking confirmed";
-                text = "Your " + booking + " is confirmed. Check in on CourtWatch NYC after the start time.";
+                text = "Your " + booking + " is confirmed."
+                        + (session.attendanceTracked() ? " Check in on CourtWatch NYC after the start time." : "");
             }
             case CANCELLED -> {
                 subject = "CourtWatch NYC: booking cancelled";
@@ -75,8 +80,12 @@ public class NotificationHandler implements JobHandler {
                 text = "The " + booking + " was revoked by an administrator. Reason: " + session.endReason();
             }
         }
+        // A retry after one failed recipient must not email the others again.
         for (String email : sessions.recipientEmails(sessionId)) {
-            mailer.send(email, subject, text);
+            if (!jobs.wasDelivered(job.id(), email)) {
+                mailer.send(email, subject, text);
+                jobs.recordDelivery(job.id(), email);
+            }
         }
     }
 

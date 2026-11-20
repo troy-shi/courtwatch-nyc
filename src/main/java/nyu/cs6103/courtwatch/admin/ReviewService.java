@@ -4,16 +4,14 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import nyu.cs6103.courtwatch.account.Account;
-import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
-import nyu.cs6103.courtwatch.evidence.EvidenceRepository;
 import nyu.cs6103.courtwatch.ocr.OcrResultRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
@@ -28,13 +26,10 @@ public class ReviewService {
 
     public record ReviewItem(ReportRepository.ReportSummary report, String reporterName, String reporterPermit,
             List<Report.Participant> participants, BigDecimal distanceMeters, boolean locationValid,
-            OcrResultRepository.StoredReading ocr, boolean evidenceReady) {
+            OcrResultRepository.StoredReading ocr, boolean evidenceReady, List<Report.Participant> replacedParticipants) {
     }
 
     private final ReportRepository reports;
-    private final AccountRepository accounts;
-    private final OcrResultRepository ocrResults;
-    private final EvidenceRepository evidence;
     private final ConfirmationService confirmations;
     private final WarningRepository warnings;
     private final ScheduleRepository schedules;
@@ -43,14 +38,10 @@ public class ReviewService {
     private final TransactionTemplate transactions;
     private final Clock clock;
 
-    public ReviewService(ReportRepository reports, AccountRepository accounts, OcrResultRepository ocrResults,
-            EvidenceRepository evidence, ConfirmationService confirmations, WarningRepository warnings,
+    public ReviewService(ReportRepository reports, ConfirmationService confirmations, WarningRepository warnings,
             ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
             PlatformTransactionManager transactionManager, Clock clock) {
         this.reports = reports;
-        this.accounts = accounts;
-        this.ocrResults = ocrResults;
-        this.evidence = evidence;
         this.confirmations = confirmations;
         this.warnings = warnings;
         this.schedules = schedules;
@@ -60,15 +51,16 @@ public class ReviewService {
         this.clock = clock;
     }
 
+    /** Two queries in total, however many reports are waiting. Replaced player lists are shown too. */
     public List<ReviewItem> list(Report.Status status) {
-        return reports.listByStatus(status).stream().map(summary -> {
-            Report report = reports.findById(summary.id()).orElseThrow();
-            Account reporter = accounts.findById(report.reporterId()).orElseThrow();
-            boolean ready = evidence.findByReport(report.id())
-                    .map(file -> "READY".equals(file.processingStatus())).orElse(false);
-            return new ReviewItem(summary, reporter.fullName(), reporter.permitNumber(),
-                    reports.participants(report.id()), report.distanceMeters(), report.locationValid(),
-                    ocrResults.findByReport(report.id()).orElse(null), ready);
+        List<ReportRepository.ReviewRow> rows = reports.reviewQueue(status);
+        Map<Long, Map<Boolean, List<Report.Participant>>> players = reports.participantsFor(
+                rows.stream().map(row -> row.summary().id()).toList());
+        return rows.stream().map(row -> {
+            Map<Boolean, List<Report.Participant>> lists = players.getOrDefault(row.summary().id(), Map.of());
+            return new ReviewItem(row.summary(), row.reporterName(), row.reporterPermit(),
+                    lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(), row.ocr(),
+                    row.evidenceReady(), lists.getOrDefault(false, List.of()));
         }).toList();
     }
 

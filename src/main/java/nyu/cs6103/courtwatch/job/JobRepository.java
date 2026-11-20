@@ -18,19 +18,19 @@ public class JobRepository {
     /**
      * Called inside the business transaction that creates the work, so the job exists exactly
      * when the change it belongs to commits. The idempotency key makes repeated enqueues no-ops.
+     * Queue times are real database time, never the adjustable demo clock, so moving that clock
+     * cannot strand a job or make a running one look abandoned.
      */
-    public boolean enqueue(String jobType, String aggregateType, long aggregateId, String idempotencyKey,
-            OffsetDateTime availableAt) {
+    public boolean enqueue(String jobType, String aggregateType, long aggregateId, String idempotencyKey) {
         return jdbc.sql("""
                 INSERT INTO background_jobs (job_type, aggregate_type, aggregate_id, idempotency_key, available_at, created_at)
-                VALUES (:type, :aggregateType, :aggregateId, :key, :availableAt, :availableAt)
+                VALUES (:type, :aggregateType, :aggregateId, :key, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 ON CONFLICT (idempotency_key) DO NOTHING
                 """)
                 .param("type", jobType)
                 .param("aggregateType", aggregateType)
                 .param("aggregateId", aggregateId)
                 .param("key", idempotencyKey)
-                .param("availableAt", availableAt)
                 .update() == 1;
     }
 
@@ -70,7 +70,8 @@ public class JobRepository {
                 .update();
     }
 
-    public void retryOrFail(long id, int attempts, int maxAttempts, String error, OffsetDateTime retryAt) {
+    /** @return true when the job used its last attempt and is now FAILED */
+    public boolean retryOrFail(long id, int attempts, int maxAttempts, String error, OffsetDateTime retryAt) {
         jdbc.sql("""
                 UPDATE background_jobs
                 SET status = CASE WHEN :attempts >= :maxAttempts THEN 'FAILED' ELSE 'PENDING' END,
@@ -83,6 +84,7 @@ public class JobRepository {
                 .param("retryAt", retryAt)
                 .param("error", error == null ? null : error.substring(0, Math.min(error.length(), 1000)))
                 .update();
+        return attempts >= maxAttempts;
     }
 
     /** Puts a claimed job back without counting the attempt, e.g. when the executor is full. */
@@ -96,6 +98,28 @@ public class JobRepository {
     }
 
     /**
+     * A RUNNING row whose lease expired on its last attempt is given up: a job that keeps killing
+     * its worker (for example by exhausting memory) must not be retried forever.
+     */
+    public List<BackgroundJob> failStale(OffsetDateTime leaseExpiredBefore, int maxAttempts) {
+        return jdbc.sql("""
+                UPDATE background_jobs SET status = 'FAILED', claimed_at = NULL,
+                    last_error = COALESCE(last_error, 'Worker stopped before finishing (lease expired)')
+                WHERE status = 'RUNNING' AND claimed_at < :cutoff AND attempts >= :maxAttempts
+                RETURNING id, job_type, aggregate_type, aggregate_id, attempts
+                """)
+                .param("cutoff", leaseExpiredBefore)
+                .param("maxAttempts", maxAttempts)
+                .query((rs, row) -> new BackgroundJob(
+                        rs.getLong("id"),
+                        rs.getString("job_type"),
+                        rs.getString("aggregate_type"),
+                        rs.getLong("aggregate_id"),
+                        rs.getInt("attempts")))
+                .list();
+    }
+
+    /**
      * Restart recovery: a RUNNING row whose lease expired belonged to a process that died, so
      * it becomes claimable again.
      */
@@ -105,6 +129,24 @@ public class JobRepository {
                 WHERE status = 'RUNNING' AND claimed_at < :cutoff
                 """)
                 .param("cutoff", leaseExpiredBefore)
+                .update();
+    }
+
+    public boolean wasDelivered(long jobId, String recipient) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM notification_deliveries WHERE job_id = :id AND recipient = :to)")
+                .param("id", jobId)
+                .param("to", recipient)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public void recordDelivery(long jobId, String recipient) {
+        jdbc.sql("""
+                INSERT INTO notification_deliveries (job_id, recipient) VALUES (:id, :to)
+                ON CONFLICT DO NOTHING
+                """)
+                .param("id", jobId)
+                .param("to", recipient)
                 .update();
     }
 

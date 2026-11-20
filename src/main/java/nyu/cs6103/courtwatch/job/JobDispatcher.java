@@ -39,19 +39,19 @@ public class JobDispatcher {
     private final EvidenceExecutor executor;
     private final Map<String, JobHandler> handlers;
     private final CourtWatchProperties.Jobs config;
-    private final Clock clock;
+    /** Leases and retries run on real time; only business rules use the adjustable clock. */
+    private final Clock clock = Clock.systemUTC();
     private final ReentrantLock pollLock = new ReentrantLock();
     private final Set<Future<?>> inFlight = ConcurrentHashMap.newKeySet();
 
     public JobDispatcher(JobRepository jobs, EvidenceExecutor executor, List<JobHandler> handlers,
-            CourtWatchProperties properties, Clock clock) {
+            CourtWatchProperties properties) {
         this.jobs = jobs;
         this.executor = executor;
         this.handlers = handlers.stream()
                 .flatMap(handler -> handler.jobTypes().stream().map(type -> Map.entry(type, handler)))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         this.config = properties.jobs();
-        this.clock = clock;
     }
 
     @Scheduled(fixedDelayString = "${courtwatch.jobs.poll-millis:1000}", initialDelay = 2000)
@@ -90,7 +90,13 @@ public class JobDispatcher {
         }
         try {
             OffsetDateTime now = OffsetDateTime.now(clock);
-            int recovered = jobs.requeueStale(now.minusSeconds(config.leaseSeconds()));
+            OffsetDateTime leaseCutoff = now.minusSeconds(config.leaseSeconds());
+            for (BackgroundJob abandoned : jobs.failStale(leaseCutoff, config.maxAttempts())) {
+                log.warn("Job id={} type={} gave up after {} attempts whose worker never finished", abandoned.id(),
+                        abandoned.jobType(), abandoned.attempts());
+                finalFailure(abandoned);
+            }
+            int recovered = jobs.requeueStale(leaseCutoff);
             if (recovered > 0) {
                 log.info("Requeued {} job(s) whose lease expired", recovered);
             }
@@ -149,13 +155,28 @@ public class JobDispatcher {
             handler.handle(job);
             jobs.complete(job.id(), OffsetDateTime.now(clock));
             log.debug("Completed job id={} type={} aggregateId={}", job.id(), job.jobType(), job.aggregateId());
-        } catch (Exception exception) {
+        } catch (Exception | Error failure) {
+            // Errors such as OutOfMemoryError are recorded too, so the row never stays RUNNING.
             log.warn("Job id={} type={} aggregateId={} attempt={} failed: {}", job.id(), job.jobType(),
-                    job.aggregateId(), job.attempts(), exception.toString());
+                    job.aggregateId(), job.attempts(), failure.toString());
             OffsetDateTime retryAt = OffsetDateTime.now(clock).plusSeconds(config.retryDelaySeconds() * job.attempts());
-            jobs.retryOrFail(job.id(), job.attempts(), config.maxAttempts(), exception.toString(), retryAt);
+            if (jobs.retryOrFail(job.id(), job.attempts(), config.maxAttempts(), failure.toString(), retryAt)) {
+                finalFailure(job);
+            }
         } finally {
             MDC.remove(RequestIdFilter.MDC_KEY);
+        }
+    }
+
+    private void finalFailure(BackgroundJob job) {
+        JobHandler handler = handlers.get(job.jobType());
+        if (handler == null) {
+            return;
+        }
+        try {
+            handler.onFinalFailure(job);
+        } catch (RuntimeException exception) {
+            log.error("Final-failure step for job id={} type={} failed: {}", job.id(), job.jobType(), exception.toString());
         }
     }
 }

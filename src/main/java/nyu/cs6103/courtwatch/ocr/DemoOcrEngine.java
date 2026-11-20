@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * photos have no such chunk, so they get zero confidence and go to an administrator.
  */
 @Component
-@ConditionalOnProperty(prefix = "courtwatch.ocr", name = "engine", havingValue = "demo", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "courtwatch.ocr", name = "engine", havingValue = "demo")
 public class DemoOcrEngine implements OcrEngine {
 
     public static final String KEYWORD = "courtwatch-demo-ocr";

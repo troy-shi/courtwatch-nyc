@@ -33,6 +33,7 @@ import nyu.cs6103.courtwatch.schedule.ScheduleService;
 @SpringBootTest(properties = {
         "courtwatch.jobs.auto-poll=false",
         "courtwatch.adjustable-clock=true",
+        "courtwatch.ocr.engine=demo",
         "courtwatch.upload-dir=target/test-uploads",
         "courtwatch.password-pepper=test-only-pepper",
         "spring.datasource.hikari.maximum-pool-size=30",

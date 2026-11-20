@@ -70,7 +70,9 @@ courtwatch:
     max-sends-per-hour: 5
     max-attempts: 5
   ocr:
-    engine: demo
+    # demo reads the synthetic text layer of test photos and is only for the demo profile and tests.
+    # Without an engine every photo goes to an administrator.
+    engine: ${COURTWATCH_OCR_ENGINE:none}
     confidence-threshold: 0.80
   bootstrap-admin:
     email: ${COURTWATCH_ADMIN_EMAIL:}
