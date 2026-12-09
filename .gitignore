@@ -21,11 +21,11 @@ build/
 *.key
 *.p12
 
-# Runtime data
-uploads/
-.courtwatch-demo/
-evidence/
-logs/
+# Runtime data (anchored to the project root: src/.../evidence/ is a code package)
+/uploads/
+/.courtwatch-demo/
+/evidence/
+/logs/
 *.log
 *.db
 
