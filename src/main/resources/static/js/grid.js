@@ -24,16 +24,20 @@ window.CourtGrid = (() => {
       html += '<tr id="t' + hour + '"><th scope="row">' + hour + '</th>';
       for (const court of grid.courts) {
         const cell = byKey.get(court + '|' + hour);
-        const label = cell.state === 'CONFIRMED' ? (cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles') : LABELS[cell.state];
+        // Not booked yet but a photo for it is being read: say so right away instead of a quiet Unknown.
+        const checking = cell.pendingReports > 0 && (cell.state === 'UNKNOWN' || cell.state === 'OBSERVED_BLANK');
+        const label = cell.state === 'CONFIRMED' ? (cell.playType === 'DOUBLES' ? 'Doubles' : 'Singles')
+          : checking ? 'Checking photo' : LABELS[cell.state];
         const extra = [];
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
-        if (cell.pendingReports) extra.push(cell.pendingReports + ' checking');
+        if (cell.pendingReports && !checking) extra.push(cell.pendingReports + ' checking');
         if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
         // Unknown is the most common state; a quiet dot keeps booked and available cells easy to spot. Screen readers still hear the word.
-        const content = cell.state === 'UNKNOWN' && !extra.length
+        const content = cell.state === 'UNKNOWN' && !extra.length && !checking
           ? '<span class="dot" aria-hidden="true">·</span><span class="sr-only">' + label + '</span>'
-          : label + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
-        html += '<td class="' + cell.state + '">' + (clickable
+          : (checking ? '<span class="pulse" aria-hidden="true"></span>' : '') + label
+            + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
+        html += '<td class="' + cell.state + (checking ? ' checking' : '') + '">' + (clickable
           ? '<button type="button" class="cell" tabindex="-1" data-court="' + court + '" data-time="' + hour + '" data-state="'
             + cell.state + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
           : content) + '</td>';

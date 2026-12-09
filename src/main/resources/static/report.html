@@ -66,6 +66,18 @@
       <p class="muted" id="photoNote"></p>
     </div>
     <button type="submit" id="submit">Send report</button>
+    <section class="progress" id="progress" hidden aria-live="polite">
+      <img alt="The photo you sent" id="progressImage">
+      <div>
+        <h3 id="progressTitle">Checking your photo</h3>
+        <ol>
+          <li id="stepUpload">Sending the photo</li>
+          <li id="stepRead">Reading your line: names, permit number, court, time and code</li>
+          <li id="stepResult">Booking confirmed or sent to an administrator</li>
+        </ol>
+        <p class="muted" id="progressNote"></p>
+      </div>
+    </section>
     <div id="message" class="message" role="status"></div>
   </form>
   <section class="panel">
@@ -219,14 +231,57 @@
     return reports;
   }
 
-  /** Shows the new report under My reports and refreshes it while the background check runs (about 20 s at most). */
-  async function followReport(id) {
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const report = (await loadMine()).find((r) => r.id === id);
-      if (attempt === 0) document.getElementById('r' + id)?.scrollIntoView({ block: 'nearest' });
-      if (!report || report.status !== 'PENDING_PROCESSING') return;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+  /** Marks one step of the progress card: '' waiting, 'active', 'done' or 'failed'. */
+  function step(id, state, text) {
+    const item = document.getElementById(id);
+    item.className = state;
+    if (text) item.textContent = text;
+  }
+
+  /** Shows the photo being sent and the steps it goes through, so the wait for the background check is visible. */
+  function startProgress(photo) {
+    const image = document.getElementById('progressImage');
+    if (image.src) URL.revokeObjectURL(image.src);
+    image.src = URL.createObjectURL(photo);
+    document.getElementById('progressTitle').textContent = 'Checking your photo';
+    document.getElementById('progressNote').textContent = '';
+    step('stepUpload', 'active', 'Sending the photo');
+    step('stepRead', '', 'Reading your line: names, permit number, court, time and code');
+    step('stepResult', '', 'Booking confirmed or sent to an administrator');
+    document.getElementById('progress').hidden = false;
+  }
+
+  /**
+   * Follows the new report while a background worker reads the photo (usually under 10 seconds), and shows how it
+   * ended. My reports keeps the status if the page is left open longer.
+   */
+  async function followReport(id, court, time) {
+    const note = document.getElementById('progressNote');
+    const started = Date.now();
+    let report;
+    for (let attempt = 0; attempt < 45; attempt++) {
+      report = (await loadMine()).find((r) => r.id === id);
+      if (!report || report.status !== 'PENDING_PROCESSING') break;
+      note.textContent = 'A background worker is reading the sheet… ' + Math.round((Date.now() - started) / 1000) + ' s';
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
+    const title = document.getElementById('progressTitle');
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (!report || report.status === 'PENDING_PROCESSING') {
+      note.textContent = 'Still checking. The result will appear under My reports.';
+    } else if (report.status === 'CONFIRMED') {
+      step('stepRead', 'done', 'Your line matched: names, permit number, court, time and code');
+      step('stepResult', 'done', 'Booking confirmed: court ' + court + ' at ' + time + ' now shows as booked on every open page');
+      title.textContent = 'Booking confirmed';
+      note.textContent = 'Checked in ' + seconds + ' s.';
+    } else {
+      step('stepRead', 'done', 'Photo checked');
+      step('stepResult', 'failed', (report.status === 'PENDING_REVIEW' ? 'Sent to an administrator' : 'Not confirmed')
+        + (report.reason ? ': ' + report.reason : ''));
+      title.textContent = report.status === 'PENDING_REVIEW' ? 'An administrator will check it' : 'Not confirmed';
+      note.textContent = report.status === 'PENDING_REVIEW' ? 'You get an email when it is decided.' : '';
+    }
+    document.getElementById('r' + id)?.scrollIntoView({ block: 'nearest' });
   }
 
   async function openEditor(id, playType, n) {
@@ -335,14 +390,21 @@
         form.append('participantPermit', document.getElementById('p' + i).value);
       }
       form.append('photo', photo);
+      const court = els.court.value;
+      const time = els.time.value;
+      startProgress(photo);
       const result = await CW.api('/api/reports', { method: 'POST', form });
-      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report ' + result.reportId + ' received. '
-        + 'What happens next: if the photo matches your entry and the code, the booking is confirmed within a few seconds; '
-        + 'otherwise an administrator checks it. The status is under My reports.'
-        + (position.demo ? ' (Sent with the demo venue location.)' : ''), result.status !== 'REJECTED');
       clearCode('Report sent. Get a new code for your next report.');
-      await followReport(result.reportId);
+      if (result.status === 'REJECTED') {
+        step('stepUpload', 'failed', 'Not accepted: ' + result.reason);
+        return;
+      }
+      step('stepUpload', 'done', 'Photo received (report ' + result.reportId + ')'
+        + (position.demo ? ', sent with the demo venue location' : ''));
+      step('stepRead', 'active');
+      await followReport(result.reportId, court, time);
     } catch (e) {
+      document.getElementById('progress').hidden = true;
       CW.show(els.message, e.message, false);
     } finally {
       els.submit.disabled = false;

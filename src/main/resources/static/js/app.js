@@ -147,6 +147,13 @@ const CW = (() => {
     'The court slot becomes free for others, and the other players are emailed your reason. Cancelling before the start never counts as a warning.':
       '这个时段会空出来给别人，同场的其他球员会收到邮件，看到你写的理由。开场前取消不会记警告。',
     'Reason (for example: rain, injury)': '理由（例如：下雨、受伤）', 'Write a short reason for cancelling.': '请写一句取消的理由。',
+    'Checking your photo': '正在核对你的照片', 'Sending the photo': '正在上传照片', 'The photo you sent': '你上传的照片',
+    'Reading your line: names, permit number, court, time and code': '正在读取你那一行：名字、permit 号、场地、时间和现场码',
+    'Booking confirmed or sent to an administrator': '确认预约，或转交管理员', 'Booking confirmed': '预约已确认',
+    'Your line matched: names, permit number, court, time and code': '你那一行全部对上：名字、permit 号、场地、时间和现场码',
+    'Photo checked': '照片已核对', 'An administrator will check it': '管理员会核对', 'Not confirmed': '未确认',
+    'You get an email when it is decided.': '处理结果会发邮件通知你。', 'Checking photo': '核对照片中', 'Checking photo (a report is being checked)': '核对照片中（有人的上报正在核对）',
+    'Still checking. The result will appear under My reports.': '还在核对，结果会显示在"我的上报"里。',
   };
   const WEEKDAY_ZH = { Mon: '周一', Tues: '周二', Wednes: '周三', Thurs: '周四', Fri: '周五', Satur: '周六', Sun: '周日' };
   const ZH_PATTERNS = [
@@ -168,7 +175,11 @@ const CW = (() => {
     [/^Another player's report for Court (\d+) at (\d\d:\d\d) is being checked\.$/, '另一位球员对 $1 号场 $2 的上报正在核对中。'],
     [/^Court (\d+) at (\d\d:\d\d) was last seen blank on the sheet\.$/, '$1 号场 $2 上次看到签到表上是空的。'],
     [/^(\d\d:\d\d) \(ended\)$/, '$1（已结束）'],
-    [/^Confirmed warnings: (\d+)$/, '已确认的警告：$1'], [/^Reporting is paused until ([A-Z][a-z]{2} \d+, \d+:\d\d [AP]M)\.$/, '暂停上报，直到 $1。'],
+    [/^Confirmed warnings: (\d+)$/, '已确认的警告：$1'],
+    [/^A background worker is reading the sheet… (\d+) s$/, '后台正在读取签到表… $1 秒'], [/^Checked in (\d+) s\.$/, '用时 $1 秒。'],
+    [/^Photo received \(report (\d+)\)(, sent with the demo venue location)?$/, (m, id, demo) => '照片已收到（上报 ' + id + '）' + (demo ? '，使用演示场地位置' : '')],
+    [/^Booking confirmed: court (\d+) at (\d\d:\d\d) now shows as booked on every open page$/, '预约已确认：所有打开的页面上 $1 号场 $2 都显示为已预约'],
+    [/^Sent to an administrator: (.+)$/, '已转交管理员：$1'], [/^Not confirmed: (.+)$/, '未确认：$1'], [/^Not accepted: (.+)$/, '未受理：$1'], [/^Reporting is paused until ([A-Z][a-z]{2} \d+, \d+:\d\d [AP]M)\.$/, '暂停上报，直到 $1。'],
   ];
   function zh(text) {
     const key = text.replace(/\s+/g, ' ').trim();
