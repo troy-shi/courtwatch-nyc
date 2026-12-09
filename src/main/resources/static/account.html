@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My account · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="narrow">
 <header></header>
 <main>
   <section class="panel">
@@ -45,11 +46,11 @@
     <h2>Email</h2>
     <p class="muted">We send a code to the new address. After the change, sign in again with the new email or your permit number.</p>
     <label for="newEmail">New email</label>
-    <input id="newEmail" type="email" required maxlength="254" autocomplete="email">
+    <input id="newEmail" data-field="email" type="email" required maxlength="254" autocomplete="email">
     <button type="button" class="secondary" id="sendCode">Email me a code</button>
     <p class="muted" id="codeNote" role="status"></p>
     <label for="code">6-digit code from the email</label>
-    <input id="code" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
+    <input id="code" data-field="verificationCode" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
     <button type="submit">Change email</button>
   </form>
 
@@ -69,8 +70,7 @@
   const message = $('message');
   const ok = (text) => CW.show(message, text);
   const fail = (e) => {
-    const fields = e.data && e.data.fields ? ' ' + Object.entries(e.data.fields).map(([k, v]) => k + ': ' + v).join('; ') : '';
-    CW.show(message, e.message + fields, false);
+    CW.showErrors(document.querySelector('main'), message, e);
     message.scrollIntoView({ block: 'nearest' });
   };
 

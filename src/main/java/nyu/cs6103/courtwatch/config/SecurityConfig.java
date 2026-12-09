@@ -14,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import jakarta.servlet.FilterChain;
@@ -28,6 +29,11 @@ import nyu.cs6103.courtwatch.account.PepperedPasswordEncoder;
 
 @Configuration
 public class SecurityConfig {
+
+    /** Everything the pages use comes from this site; synthetic test photos are drawn on a canvas (blob: URLs). */
+    static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
+            + "base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
     @Bean
     PasswordEncoder passwordEncoder(CourtWatchProperties properties) {
@@ -85,7 +91,15 @@ public class SecurityConfig {
                 // API callers get a status code instead of a redirect to the login page.
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
-                        request -> request.getRequestURI().startsWith(request.getContextPath() + "/api/")));
+                        request -> request.getRequestURI().startsWith(request.getContextPath() + "/api/")))
+                // On top of Spring Security's defaults (nosniff, no framing, no caching of signed-in pages): pages load
+                // scripts, styles, and images only from this site (inline page scripts are allowed), full addresses do
+                // not leak to other sites, and only this site may ask for the camera and the location.
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicyHeader(permissions -> permissions.policy(
+                                "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()")));
 
         return http.build();
     }

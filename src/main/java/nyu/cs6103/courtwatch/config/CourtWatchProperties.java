@@ -27,7 +27,9 @@ public record CourtWatchProperties(
     }
 
     /** SMTP settings; an empty host means no email is sent. */
-    public record Mail(String host, int port, boolean ssl, String username, String password, String from) {
+    /** {@code redirectTo}: when set, every email goes to this one test inbox instead of the real recipient. */
+    public record Mail(String host, int port, boolean ssl, String username, String password, String from,
+            String redirectTo) {
     }
 
     public record Verification(int codeTtlMinutes, int resendCooldownSeconds, int maxSendsPerHour, int maxAttempts) {

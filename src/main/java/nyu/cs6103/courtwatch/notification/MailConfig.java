@@ -30,10 +30,36 @@ public class MailConfig {
     @Bean
     Mailer mailer(CourtWatchProperties properties) {
         CourtWatchProperties.Mail mail = properties.mail();
+        Mailer channel = channel(mail, properties.demoMode());
+        if (mail != null && StringUtils.hasText(mail.redirectTo())) {
+            log.warn("Testing: every email goes to the inbox set in COURTWATCH_MAIL_REDIRECT_TO");
+            return redirected(channel, mail.redirectTo().trim());
+        }
+        return channel;
+    }
+
+    /**
+     * Sends everything to one test inbox, naming the real recipient at the top. Demo players have made-up
+     * addresses, so with a real mail server this keeps test mail away from strangers.
+     */
+    static Mailer redirected(Mailer channel, String inbox) {
+        return new Mailer() {
+            @Override
+            public boolean delivers() {
+                return channel.delivers();
+            }
+
+            @Override
+            public void send(String to, String subject, String text) {
+                channel.send(inbox, subject, "(Test copy. Meant for " + to + ".)\n\n" + text);
+            }
+        };
+    }
+
+    private static Mailer channel(CourtWatchProperties.Mail mail, boolean demo) {
         if (mail != null && StringUtils.hasText(mail.host())) {
             return smtp(mail);
         }
-        boolean demo = properties.demoMode();
         log.warn("No mail server configured; emails are written to this log{}", demo ? " (demo profile)" : " without content");
         return new Mailer() {
             @Override

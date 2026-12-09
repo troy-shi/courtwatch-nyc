@@ -1,0 +1,73 @@
+# CourtWatch NYC 新会话简报
+
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-08，分支 `feature/first-working-version`（`main` 只有 proposal）。
+
+## 工作规则（必须遵守）
+
+1. 提交和 PR 不加任何 Claude 署名（不加 Co-Authored-By，不加 "Generated with"）。
+2. 代码精简：扩展现有类，不建平行的；不留没用的 import。
+3. 大改后给一份"可能多余或薄弱的功能"清单，用户决定前不删。
+4. 只用虚构数据。不提交 `.env`、密码、密钥、真实姓名、真实 permit 号、真实签到表照片；用户公寓位置不进代码；`static/img/hero.jpg` 和 `docs/design-variants/img/` 版权不明，不提交。
+5. 用中文回答；不提原创性、页数限制和截止日期。
+6. 每次提交前跑 `./mvnw test`，如实报告。
+7. 新需求先记进 GitHub issue #1（先读正文，再 `gh issue edit 1 --body-file`），用户说"清单齐了"再一起改；有疑问的放"待定"区。
+
+## 项目和作业
+
+纽约公园网球场凭 permit 打球，现场纸质表占场。网站把纸质表搬到网上：球员拍下自己签字那行上报 → 识别核对后确认 → 所有人实时看到；开场后要现场签到，没签到记待处理警告，管理员裁决。
+
+作业（`../Course materials/FinalProjectDescription.docx`）：至少 3 个"高级概念"（技术，不是功能）；老师说"联网 + 多线程服务器 + 数据库"只是基础，要做更多，比如多用户并发和事务原子性；被订的时段不能再订；5 分钟展示；说明外部库。项目对应：并发与事务（数据库约束 + 显式 JDBC 事务）、多线程（有界线程池、持久任务队列、定时任务）、网络 + SSE 实时推送、安全（Spring Security、BCrypt + pepper、CSRF）。
+
+和 proposal（`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`）的差距：真实手写识别没做（只有演示识别，真实照片转管理员审核）；没有 HTTPS 部署。
+
+## 已定的规则
+
+- 登录用 permit 号或邮箱 + 密码。名字和头像公开；纸上姓名登录后可见；permit 号只有管理员可见。
+- 只显示当天的签到表；管理员每天发布表，不发布就是封场。可以上报当天任何没结束的时段。
+- 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
+- 上报必须带现场码：只在场地范围内领，10 分钟有效，一次性，只对选定场次有效，写在签名旁一起拍。
+- 拒绝定位就不能上报和签到。定位可被伪造，靠管理员抽查。
+- 开场前取消不记警告（要写理由）；没取消又没签到才记警告；确认的警告满 3 条暂停上报 7 天；每条确认的警告可申诉一次。
+- 签到提醒：开场前 5 分钟和开场时各一封；同伴没账号的场次不查签到。测试邮件全部转到 `.env` 里的 `COURTWATCH_MAIL_REDIRECT_TO`。
+- 最终设计：Night Court（默认）。
+
+## 运行
+
+```bash
+./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
+./mvnw test                   # 80 个测试
+rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
+```
+
+- 管理员 `admin@courtwatch.test` / `demo-admin-2026`；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`；清单在 issue #3。
+- 没配邮件时，验证码和邮件打印在服务器终端。
+- 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
+- Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦（Desktop 权限），改用 Bash 后台启动，再用 preview_start 打开 url。
+- 手机拿不到定位：浏览器定位要 HTTPS，局域网 IP 是 HTTP。演示用 "Use the venue location (demo only)"。
+
+## 技术要点
+
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V12；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
+- 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
+- 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
+- SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调）；任务队列用真实时间。
+- 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
+- 演示 OCR 只在 `courtwatch.ocr.engine=demo` 时启用（读合成 PNG 里的文字）。测试用 `siteCode(...)`/`submitMatchingSingles`。
+- CSP 只允许同站资源；静态文件从 `target/classes` 读，改 HTML/JS 后要重启。
+
+## 待办和待定
+
+- **已决定、未实现（issue #1）**：取消注册/激活入口，球员账号由系统预置、管理员添加。要删 `register.html`、相关链接和 `/api/auth/register` 等接口，并给管理员加"添加账号"功能。初始密码、邮箱验证、欢迎邮件怎么处理还没定。
+- **2026-12-07 测试发现、还没记进 issue #1**：
+  - 上报页不标已订时段，当天已有预约也照样能领码；
+  - 场地表不会自动滚到当前时间；
+  - 演示位置每次都要重选；
+  - 管理员页太长、账号列表不分页、封面要手填路径；
+  - 首页照片版权不明，老师那边看不到这张图；
+  - 页脚的设计和语言切换器可能多余。
+- **还没定**：只有上报人能取消；测试密码要不要改成 `12345678`；HTTPS 部署平台（建议 PaaS，例如 Render/Railway，用户还没选）。
+- **等用户决定删不删**：kiosk 页、日历导出、改球员名单、改邮箱、清除空白行、个人简介。
+- **要问老师**：`docs/QUESTIONS_FOR_INSTRUCTOR.md`。重点是高级概念算不算、能不能接云 OCR、本机 HTTP 演示行不行、和 proposal 的差异。
+- **还没做**：真实手写识别（在 `OcrEngine` 接口后接云 OCR，默认关闭）、HTTPS 部署、管理员封场、备用录屏、GitHub Actions（`gh` 缺 `workflow` 权限）。
+- **未提交**：11-28 之后的所有改动（V10–V12、新测试、文档）都还没提交。

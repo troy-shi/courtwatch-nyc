@@ -1,6 +1,7 @@
 package nyu.cs6103.courtwatch.attendance;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 
@@ -14,7 +15,7 @@ import nyu.cs6103.courtwatch.job.JobDispatcher;
 import nyu.cs6103.courtwatch.job.JobRepository;
 
 /**
- * Finds sessions that have ended and enqueues one durable evaluation job per session. The
+ * Finds sessions that are about to start or have ended and enqueues durable reminder and evaluation jobs. The
  * idempotency key means running this every minute never creates duplicate jobs.
  */
 @Component
@@ -37,11 +38,39 @@ public class AttendanceScheduler {
         this.clock = clock;
     }
 
+    /** The first check-in reminder goes out this long before the start; the second at the start. */
+    static final Duration REMINDER_LEAD = Duration.ofMinutes(5);
+
     @Scheduled(fixedDelay = 60_000, initialDelay = 5_000)
     public void scheduledScan() {
         if (config.autoPoll()) {
+            enqueueCheckInReminders();
             enqueueDueEvaluations();
         }
+    }
+
+    /**
+     * One email shortly before a tracked session starts and one when check-in opens. The keys make each
+     * reminder go out once; a session first seen after its start (confirmed late, or the server was
+     * down) gets only the second one.
+     */
+    @Transactional
+    public int enqueueCheckInReminders() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        int enqueued = 0;
+        for (AttendanceRepository.Upcoming session : attendance.notEndedStartingBy(now, now.plus(REMINDER_LEAD), zone)) {
+            long id = session.sessionId();
+            boolean added = session.started()
+                    ? jobs.enqueue(BackgroundJob.NOTIFY_CHECK_IN_OPEN, "SESSION", id, "check-in-open:" + id)
+                    : jobs.enqueue(BackgroundJob.NOTIFY_CHECK_IN_SOON, "SESSION", id, "check-in-soon:" + id);
+            if (added) {
+                enqueued++;
+            }
+        }
+        if (enqueued > 0) {
+            dispatcher.wakeAfterCommit();
+        }
+        return enqueued;
     }
 
     @Transactional

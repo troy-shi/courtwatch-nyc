@@ -30,6 +30,7 @@ import nyu.cs6103.courtwatch.schedule.ScheduleService;
 import nyu.cs6103.courtwatch.schedule.Venue;
 import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
+import nyu.cs6103.courtwatch.warning.WarningService;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 import nyu.cs6103.courtwatch.web.RetryLaterException;
@@ -70,13 +71,14 @@ public class ReportService {
     private final AuditRepository audit;
     private final ScheduleEvents events;
     private final VenueRepository venues;
+    private final WarningService warnings;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public ReportService(ScheduleService schedules, ReportRepository reports, EvidenceStorage storage,
             EvidenceRepository evidence, JobRepository jobs, EvidenceExecutor executor, JobDispatcher dispatcher,
-            AuditRepository audit, ScheduleEvents events, VenueRepository venues, PlatformTransactionManager transactionManager,
-            Clock clock) {
+            AuditRepository audit, ScheduleEvents events, VenueRepository venues, WarningService warnings,
+            PlatformTransactionManager transactionManager, Clock clock) {
         this.schedules = schedules;
         this.reports = reports;
         this.storage = storage;
@@ -87,6 +89,7 @@ public class ReportService {
         this.audit = audit;
         this.events = events;
         this.venues = venues;
+        this.warnings = warnings;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -97,6 +100,7 @@ public class ReportService {
      */
     public SiteCode issueSiteCode(Account player, long venueId, int court, LocalTime startTime, Double latitude,
             Double longitude) {
+        warnings.requireReportingAllowed(player.id());
         OffsetDateTime now = OffsetDateTime.now(clock);
         Venue venue = venues.require(venueId);
         Schedule schedule = schedules.requirePublished(venue, now.toLocalDate());
@@ -120,6 +124,7 @@ public class ReportService {
     }
 
     public SubmitResult submit(Account reporter, SubmitCommand command, MultipartFile photo) {
+        warnings.requireReportingAllowed(reporter.id());
         // Server receipt time is the official report time; nothing time-related comes from the browser.
         OffsetDateTime receivedAt = OffsetDateTime.now(clock);
         LocalDate today = receivedAt.toLocalDate();
@@ -218,9 +223,9 @@ public class ReportService {
             throw ApiException.badRequest("Court must be between 1 and " + venue.courtCount() + ".");
         }
         if (command.startTime() == null || !venue.isValidSession(command.startTime(), command.durationHours())) {
-            throw ApiException.badRequest("Sessions start on the hour and must end by " + venue.closes() + ".");
+            throw ApiException.badRequest("Sessions start on the hour and must end by " + venue.closingLabel() + ".");
         }
-        if (!command.startTime().plusHours(command.durationHours()).isAfter(now)) {
+        if (Venue.hasEnded(command.startTime(), command.durationHours(), now)) {
             throw ApiException.badRequest("That session has already ended.");
         }
         if (command.latitude() == null || command.longitude() == null

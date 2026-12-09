@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kiosk · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="kiosk">
@@ -19,27 +20,43 @@
   <div class="grid-wrap" id="grid"></div>
   <div class="legend">
     <span style="--swatch: var(--confirmed)">Confirmed</span>
-    <span style="--swatch: var(--blank)">Available</span>
+    <span style="--swatch: var(--free-mark)">Available</span>
     <span style="--swatch: var(--conflict)">Conflict</span>
-    <span style="--swatch: var(--unknown)">Unknown: no report yet, check the paper sheet</span>
+    <span style="--swatch: var(--unknown-mark)">Unknown: no report yet, check the paper sheet</span>
   </div>
 </main>
 <script src="js/app.js"></script>
 <script src="js/grid.js"></script>
 <script>
-  // Full-screen view of today's grid for a screen at the courts. It updates itself through live updates.
+  // Full-screen view of today's grid for a screen at the courts. It updates itself through live updates, and it is
+  // left on all day: every minute it reads the server's date and time again, so after midnight it shows the new day.
   (async () => {
     const slug = new URLSearchParams(location.search).get('v') || 'fort-greene-park';
-    const cfg = await CW.config();
     const venue = await CW.api('/api/public/venues/' + encodeURIComponent(slug));
     document.getElementById('venue').textContent = venue.name + ' courts';
     document.getElementById('qr').src = '/api/public/qr.svg?path=' + encodeURIComponent('/report.html?v=' + slug);
     const clock = document.getElementById('clock');
-    const tick = () => { clock.textContent = new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }); };
+    let server = await CW.config();
+    let minutes = CW.serverClock(server.now);
+    const tick = () => {
+      const m = minutes();
+      const hour = Math.floor(m / 60) % 24;
+      clock.textContent = new Date(server.today + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' }) + ' '
+        + (hour % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
+    };
+    const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
+      venue: slug, date: () => server.today });
     tick();
-    setInterval(tick, 30000);
-    CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'), venue: slug,
-      date: () => cfg.today });
+    setInterval(async () => {
+      const latest = await CW.api('/api/public/config').catch(() => null);
+      if (latest) {
+        const newDay = latest.today !== server.today;
+        server = latest;
+        minutes = CW.serverClock(latest.now);
+        if (newDay) refresh();
+      }
+      tick();
+    }, 60000);
   })().catch((e) => { document.getElementById('status').textContent = e.message; });
 </script>
 </body>

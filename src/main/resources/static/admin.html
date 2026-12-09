@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Admin · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header></header>
 <main>
+  <h1>Administration</h1>
   <section class="panel" id="demoPanel" hidden>
     <h2>Demo test clock</h2>
     <p class="muted" id="clockNow"></p>
@@ -72,7 +74,7 @@
   </section>
 
   <section class="panel">
-    <h2>Warnings to decide</h2>
+    <h2>Warnings and appeals to decide</h2>
     <ul class="list" id="warnings"></ul>
   </section>
   <section class="panel">
@@ -103,7 +105,7 @@
         <div><label for="vRadius">Area radius (m)</label><input id="vRadius" type="number" min="20" max="2000" value="250" required></div>
         <div><label for="vCourts">Courts</label><input id="vCourts" type="number" min="1" max="30" value="6" required></div>
         <div><label for="vOpens">Opens</label><input id="vOpens" type="time" step="3600" value="07:00" required></div>
-        <div><label for="vCloses">Closes</label><input id="vCloses" type="time" step="3600" value="20:00" required></div>
+        <div><label for="vCloses">Closes</label><input id="vCloses" type="text" placeholder="20:00 or 24:00" value="20:00" required></div>
       </div>
       <label for="vCover">Cover picture path (optional, under img/)</label><input id="vCover" maxlength="200" placeholder="img/venues/fort-greene-park.jpg">
       <div class="actions">
@@ -137,7 +139,7 @@
     $('tCourt').innerHTML = '';
     for (let c = 1; c <= v.courtCount; c++) $('tCourt').add(new Option('Court ' + c, c));
     $('tTime').innerHTML = '';
-    for (let h = Number(v.opens.slice(0, 2)); h < Number(v.closes.slice(0, 2)); h++) {
+    for (let h = Number(v.opens.slice(0, 2)); h < CW.endHour(v.closes); h++) {
       const t = String(h).padStart(2, '0') + ':00';
       $('tTime').add(new Option(t, t));
     }
@@ -152,7 +154,7 @@
     }
     fillTranscription();
     $('venueList').innerHTML = venues.map((v) => '<li><strong>' + CW.escape(v.name) + '</strong> · ' + v.courtCount + ' courts · '
-      + v.opens.slice(0, 5) + '–' + v.closes.slice(0, 5) + ' · area ' + v.radiusMeters + ' m'
+      + v.opens.slice(0, 5) + '–' + CW.clock(v.closes) + ' · area ' + v.radiusMeters + ' m'
       + '<br><span class="muted">' + CW.escape(v.address) + '</span>'
       + '<div class="actions"><button class="secondary" data-venue-edit="' + v.id + '">Edit</button>'
       + '<a class="button" href="venue.html?v=' + encodeURIComponent(v.slug) + '">Open page</a></div></li>').join('');
@@ -170,7 +172,7 @@
     $('vRadius').value = v ? v.radiusMeters : 250;
     $('vCourts').value = v ? v.courtCount : 6;
     $('vOpens').value = v ? v.opens.slice(0, 5) : '07:00';
-    $('vCloses').value = v ? v.closes.slice(0, 5) : '20:00';
+    $('vCloses').value = v ? CW.clock(v.closes) : '20:00';
     $('vCover').value = v ? v.coverImage || '' : '';
     if (v) $('venueForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
@@ -180,8 +182,15 @@
     await renderReports('CONFLICT', 'disputes', 'Approve instead', 'No disputed reports.');
   }
 
+  /** How many items wait in a section, shown on its jump link like the counts on GitHub's tabs. */
+  function showCount(listId, count) {
+    const link = document.querySelector('.jump a[href="#' + $(listId).closest('section').id + '"]');
+    if (link) link.dataset.count = count || '';
+  }
+
   async function renderReports(status, listId, approveLabel, emptyText) {
     const items = await CW.api('/api/admin/reports?status=' + status);
+    showCount(listId, items.length);
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
       const ocr = item.ocr ? 'Text recognition: ' + CW.escape([item.ocr.name, item.ocr.permitNumber,
@@ -198,7 +207,10 @@
         + '<br><span class="muted">' + ocr + '</span>'
         + (item.siteCode ? '<br><strong>On-site code to look for next to the name: ' + CW.escape(item.siteCode) + '</strong>'
           + (item.ocr && item.ocr.siteCode ? ' <span class="muted">(read: ' + CW.escape(item.ocr.siteCode) + ')</span>' : '') : '')
-        + (item.evidenceReady ? '<img class="thumb" alt="Processed photo of the sheet entry" src="/api/admin/reports/' + r.id + '/evidence?thumbnail=true">' : '')
+        // Handwriting is hard to read in a thumbnail: it links to the full processed photo.
+        + (item.evidenceReady ? '<a href="/api/admin/reports/' + r.id + '/evidence" target="_blank" rel="noopener" title="Open the full photo">'
+          + '<img class="thumb" alt="Processed photo of the sheet entry (opens the full photo)" src="/api/admin/reports/' + r.id
+          + '/evidence?thumbnail=true"></a>' : '')
         + '<div class="actions"><button data-approve="' + r.id + '">' + approveLabel + '</button>'
         + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
         + '<button class="danger" data-flag="' + r.id + '">Reject as suspected false report</button></div></li>';
@@ -234,20 +246,25 @@
     const items = await CW.api('/api/admin/audit?limit=50');
     $('audit').innerHTML = items.length ? items.map((e) => '<li><strong>' + e.eventType.replaceAll('_', ' ').toLowerCase()
       + '</strong> · ' + CW.escape(e.aggregateType.toLowerCase() + (e.aggregateId != null ? ' #' + e.aggregateId : ''))
-      + '<br><span class="muted">' + new Date(e.at).toLocaleString() + ' · '
+      + '<br><span class="muted">' + new Date(e.at).toLocaleString('en-US') + ' · '
       + CW.escape(e.actorName ? e.actorName + ' (' + e.actorRole.toLowerCase() + ')' : 'system')
       + (e.details ? ' · ' + CW.escape(e.details) : '') + '</span></li>').join('') : '<li class="muted">No changes yet.</li>';
   }
 
   async function loadWarnings() {
     const items = await CW.api('/api/admin/warnings');
-    $('warnings').innerHTML = items.length ? items.map((w) => '<li><strong>' + w.type.replaceAll('_', ' ').toLowerCase()
-      + '</strong> · ' + CW.escape(w.accountName) + ' · ' + CW.escape(w.date || '') + (w.court ? ' court ' + w.court + ' ' + w.startTime : '')
-      + ' <span class="badge">' + w.status + '</span>'
-      + (w.latestExplanation ? '<br><span class="muted">Explanation: ' + CW.escape(w.latestExplanation) + '</span>' : '')
-      + '<div class="actions"><button class="danger" data-confirm="' + w.id + '">Confirm warning</button>'
-      + '<button class="secondary" data-dismiss="' + w.id + '">Dismiss</button></div></li>').join('')
-      : '<li class="muted">No open warnings.</li>';
+    showCount('warnings', items.length);
+    // An appeal is decided with the same two buttons: upholding confirms the warning again, overturning dismisses it.
+    $('warnings').innerHTML = items.length ? items.map((w) => {
+      const appeal = w.status === 'APPEALED';
+      return '<li><strong>' + (appeal ? 'Appeal: ' : '') + w.type.replaceAll('_', ' ').toLowerCase()
+        + '</strong> · ' + CW.escape(w.accountName) + ' · ' + CW.escape(w.date || '') + (w.court ? ' court ' + w.court + ' ' + w.startTime : '')
+        + ' <span class="badge">' + w.status + '</span>'
+        + (w.latestExplanation ? '<br><span class="muted">' + (appeal ? 'Reason for the appeal: ' : 'Explanation: ')
+          + CW.escape(w.latestExplanation) + '</span>' : '')
+        + '<div class="actions"><button class="danger" data-confirm="' + w.id + '"' + (appeal ? ' data-appeal="1">Uphold warning' : '>Confirm warning')
+        + '</button><button class="secondary" data-dismiss="' + w.id + '">' + (appeal ? 'Overturn' : 'Dismiss') + '</button></div></li>';
+    }).join('') : '<li class="muted">No open warnings or appeals.</li>';
   }
 
   async function loadClock() {
@@ -266,22 +283,31 @@
         ok('Report ' + d.approve + ': ' + result.outcome + (result.reason ? ' — ' + result.reason : ''));
       } else if (d.reject || d.flag) {
         const id = d.reject || d.flag;
+        if (d.flag && !await CW.confirmAction('Reject report ' + id + ' as a suspected false report?',
+          'The report is rejected and the player gets a pending warning.', 'Reject as false report')) return;
         await CW.api('/api/admin/reports/' + id + '/reject', { method: 'POST',
           json: { reason: d.flag ? 'Suspected false report.' : 'Rejected after review.', suspectedFalseReport: !!d.flag } });
         ok('Report ' + id + ' rejected.');
       } else if (d.revoke) {
-        const reason = prompt('Reason for revoking this session (shown to the reporter):', 'Revoked by an administrator.');
-        if (reason === null) return;
+        const reason = await CW.confirmAction('Revoke session ' + d.revoke + '?',
+          'The slot becomes free again, and every player in the session is emailed this reason.', 'Revoke session', 'Cancel',
+          'Reason (shown to the players)');
+        if (!reason) return;
         await CW.api('/api/admin/sessions/' + d.revoke + '/revoke', { method: 'POST', json: { reason } });
         ok('Session ' + d.revoke + ' revoked. The slot is free again.');
         await loadSessions();
       } else if (d.disable || d.enable) {
         const id = d.disable || d.enable;
+        if (d.disable && !await CW.confirmAction('Disable this account?',
+          'The player cannot sign in or use the site until you enable the account again.', 'Disable account')) return;
         const result = await CW.api('/api/admin/accounts/' + id + '/' + (d.disable ? 'disable' : 'enable'), { method: 'POST' });
         ok('Account ' + id + ': ' + result.status);
         await loadAccounts();
       } else if (d.confirm || d.dismiss) {
         const id = d.confirm || d.dismiss;
+        if (d.confirm && !await CW.confirmAction(d.appeal ? 'Uphold this warning?' : 'Confirm this warning?',
+          (d.appeal ? 'The appeal is refused; this decision is final. ' : 'It counts against the player and cannot be undone. ')
+          + 'Three confirmed warnings pause their reporting for seven days.', d.appeal ? 'Uphold warning' : 'Confirm warning')) return;
         const result = await CW.api('/api/admin/warnings/' + id + '/decision', { method: 'POST',
           json: { decision: d.confirm ? 'CONFIRM' : 'DISMISS' } });
         ok('Warning ' + id + ': ' + result.status);
@@ -322,7 +348,7 @@
     const body = { slug: $('vSlug').value.trim(), name: $('vName').value, address: $('vAddress').value,
       description: $('vDescription').value, latitude: Number($('vLat').value), longitude: Number($('vLon').value),
       radiusMeters: Number($('vRadius').value), courtCount: Number($('vCourts').value), opens: $('vOpens').value,
-      closes: $('vCloses').value, coverImage: $('vCover').value.trim() || null };
+      closes: $('vCloses').value.trim() === '24:00' ? '23:59:59.999999' : $('vCloses').value.trim(), coverImage: $('vCover').value.trim() || null };
     try {
       const id = $('vId').value;
       await CW.api('/api/admin/venues' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', json: body });
@@ -352,6 +378,20 @@
     $('tDate').value = cfg.today;
     $('sDate').value = cfg.today;
     if (cfg.demoMode) { $('demoPanel').hidden = false; await loadClock(); }
+    // Jump links to every tool, so the administrator reaches any section without scrolling past the others.
+    const nav = document.createElement('nav');
+    nav.className = 'jump';
+    nav.setAttribute('aria-label', 'Admin sections');
+    document.querySelectorAll('main > section.panel:not([hidden])').forEach((section, i) => {
+      const heading = section.querySelector('h2');
+      if (!heading) return;
+      section.id = section.id || 'tool' + i;
+      const link = document.createElement('a');
+      link.href = '#' + section.id;
+      link.textContent = heading.textContent;
+      nav.appendChild(link);
+    });
+    document.querySelector('main > section.panel:not([hidden])').before(nav);
     await loadVenues();
     await Promise.all([loadReviews(), loadWarnings(), loadSessions(), loadAccounts(), loadAudit()]);
     setInterval(() => { loadReviews(); loadWarnings(); }, 10000);

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo F · Tennis</title>
+<style>
+/* Option F: key text, the app's features, and a tennis court drawn to real proportions with a
+   small player standing inside it. 7 s. Press R to replay. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #0d1210; }
+.photo { position: absolute; inset: 0; background: url(img/moment-b.jpg) center 35% / cover; animation: kenburns 7s ease-out forwards; }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.78) 0%, rgba(0,0,0,.25) 60%, rgba(0,0,0,.1) 100%); }
+@keyframes kenburns { from { transform: scale(1.1); } to { transform: scale(1); } }
+
+/* The court: a real tennis court (78 × 36 ft, singles 27 ft, service lines 21 ft from the net)
+   seen from behind the near baseline. Points are projected in perspective and written out below. */
+.scene { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; }
+.surface { fill: rgba(16, 54, 42, .62); opacity: 0; animation: fade .6s .2s forwards; }
+.line { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw 1s ease-out forwards; }
+.d1 { animation-delay: .3s; } .d2 { animation-delay: .6s; } .d3 { animation-delay: .9s; } .d4 { animation-delay: 1.2s; }
+.net { opacity: 0; animation: fade .5s 1.5s forwards; }
+.net polygon { fill: rgba(255,255,255,.14); }
+.net path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: 1; } }
+
+/* The player stands in the near half of the court, sways, then swings at the ball. */
+.player { opacity: 0; animation: fade .6s 2.0s forwards; }
+.runner { animation: sway 2.4s ease-in-out 2.6s infinite alternate; }
+.arm { transform-origin: 60px 50px; animation: swing 1.2s ease-in-out 3.6s both; }
+@keyframes sway { from { transform: translateX(0); } to { transform: translateX(26px); } }
+@keyframes swing { 0% { transform: rotate(0deg); } 45% { transform: rotate(-95deg); } 100% { transform: rotate(-20deg); } }
+
+/* The ball comes over the net, bounces in the near court, meets the racket and goes back. */
+.ball { position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #d8f23c;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.7), 0 3px 6px rgba(0,0,0,.4); animation: rally 1.8s 2.6s linear both; }
+@keyframes rally {
+  0%   { left: 980px; top: 532px; opacity: 0; }
+  6%   { opacity: 1; }
+  33%  { left: 1000px; top: 648px; }
+  56%  { left: 1036px; top: 594px; }
+  94%  { opacity: 1; }
+  100% { left: 925px; top: 530px; opacity: 0; }
+}
+
+.brand { position: absolute; left: 64px; top: 56px; color: #c8f25a; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; font-size: 22px;
+  opacity: 0; animation: in .6s .2s forwards; }
+.brand::before { content: ""; display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #d8f23c; margin-right: 10px; vertical-align: -1px; }
+
+.key { position: absolute; left: 64px; top: 150px; width: 620px; color: #fff; }
+.key h1 { margin: 0; font-size: 96px; line-height: .95; letter-spacing: -.04em; font-weight: 900; opacity: 0; transform: translateY(30px); animation: in .8s .5s forwards; }
+.key p { margin: 18px 0 0; font-size: 30px; color: #e3ebe6; opacity: 0; transform: translateY(20px); animation: in .8s 1.3s forwards; }
+.key .sub { margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; background: #c8f25a; color: #0d1210; font-weight: 800; font-size: 26px; padding: 14px 22px; border-radius: 999px;
+  opacity: 0; animation: in .6s 2.2s forwards, press .4s 3.1s both; }
+.key .sub svg { width: 28px; height: 28px; }
+
+/* The feature list sits in the text column's normal flow, under the button, so it can never overlap it. */
+.feat { margin-top: 26px; color: #fff; font-size: 21px; line-height: 1.2; }
+.feat div { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; opacity: 0; transform: translateX(-16px); }
+.feat div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #c8f25a; flex: none; }
+.feat div:nth-child(1) { animation: slidein .5s 3.3s forwards; }
+.feat div:nth-child(2) { animation: slidein .5s 3.7s forwards; }
+.feat div:nth-child(3) { animation: slidein .5s 4.1s forwards; }
+.feat div:nth-child(4) { animation: slidein .5s 4.5s forwards; }
+.feat div:nth-child(5) { animation: slidein .5s 4.9s forwards; }
+@keyframes slidein { to { opacity: 1; transform: none; } }
+
+.card { position: absolute; right: 64px; top: 170px; width: 420px; background: #fff; color: #14201a; border-radius: 24px; padding: 24px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.4); opacity: 0; transform: translateX(60px); animation: in .8s 2.6s forwards; }
+.card .k { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #6b7670; display: flex; align-items: center; gap: 8px; }
+.card .k i { width: 12px; height: 12px; border-radius: 50%; background: #d8f23c; display: inline-block; }
+.card h2 { margin: 6px 0 14px; font-size: 32px; letter-spacing: -.02em; }
+.rows { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.box { background: #f2f5f3; border-radius: 14px; padding: 12px; font-size: 20px; font-weight: 700; }
+.box small { display: block; font-size: 12px; font-weight: 600; color: #6b7670; text-transform: uppercase; letter-spacing: .08em; }
+.btn { margin-top: 16px; background: #0d1210; color: #c8f25a; border-radius: 999px; padding: 16px; text-align: center; font-weight: 800; font-size: 21px;
+  display: flex; align-items: center; justify-content: center; gap: 10px; animation: press .4s 3.9s both; }
+.btn svg { width: 26px; height: 26px; }
+.confirm { position: absolute; inset: 0; background: #c8f25a; color: #0d1210; padding: 26px 24px; border-radius: 24px; opacity: 0; animation: in .6s 4.6s forwards; }
+.confirm .tick { font-size: 40px; font-weight: 900; }
+.confirm h3 { margin: 6px 0 6px; font-size: 30px; letter-spacing: -.02em; }
+.confirm .muted { font-size: 17px; margin: 0; }
+.code { margin-top: 16px; font: 900 52px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em; background: #0d1210; color: #c8f25a; border-radius: 16px; padding: 18px; text-align: center; }
+.foot { position: absolute; left: 64px; bottom: 56px; color: #fff; font-size: 24px; opacity: 0; animation: in .6s 5.2s forwards; }
+.score { position: absolute; right: 64px; top: 56px; color: #c8f25a; font-weight: 900; font-size: 22px; letter-spacing: .1em; text-transform: uppercase; opacity: 0; animation: in .6s 5.4s forwards; }
+
+@keyframes in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes press { 0% { transform: scale(1); } 50% { transform: scale(.96); } 100% { transform: scale(1); } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="photo"></div>
+  <div class="shade"></div>
+
+  <svg class="scene" viewBox="0 0 1280 720" aria-hidden="true">
+    <!-- Doubles court surface -->
+    <polygon class="surface" points="700,700 1220,700 1061.6,520 858.4,520"/>
+    <!-- Baselines and doubles sidelines -->
+    <path class="line d1" pathLength="100" d="M700 700 H1220 L1061.6 520 H858.4 Z"/>
+    <!-- Singles sidelines -->
+    <path class="line d2" pathLength="100" d="M765 700 L883.8 520"/>
+    <path class="line d2" pathLength="100" d="M1155 700 L1036.2 520"/>
+    <!-- Service lines (21 ft from the net, between the singles sidelines) -->
+    <path class="line d3" pathLength="100" d="M816.6 621.8 H1103.4"/>
+    <path class="line d3" pathLength="100" d="M871.4 538.9 H1048.6"/>
+    <!-- Centre service line and centre marks -->
+    <path class="line d4" pathLength="100" d="M960 621.8 V538.9"/>
+    <path class="line d4" pathLength="100" d="M960 700 V693"/>
+    <path class="line d4" pathLength="100" d="M960 520 V523"/>
+    <!-- Net across the middle, posts 3 ft outside the doubles sidelines -->
+    <g class="net">
+      <polygon points="789.6,570.5 1130.4,570.5 1130.4,542.1 960,546.2 789.6,542.1"/>
+      <path d="M789.6 570.5 V542.1 L960 546.2 L1130.4 542.1 V570.5"/>
+    </g>
+    <!-- Player in the near court, feet at (1011.6, 668.3), about 6 ft tall at that distance -->
+    <g class="player" transform="translate(978.8 586.4) scale(0.546)">
+      <g class="runner">
+        <ellipse cx="60" cy="151" rx="40" ry="9" fill="rgba(0,0,0,.45)"/>
+        <circle cx="60" cy="22" r="13" fill="#fff"/>
+        <path d="M60 38 L58 92" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+        <path d="M58 92 L40 150 M58 92 L80 150" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+        <g class="arm">
+          <path d="M60 50 L88 44" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+          <path d="M88 44 L108 16" stroke="#c8f25a" stroke-width="5" stroke-linecap="round"/>
+          <ellipse cx="110" cy="10" rx="9" ry="12" fill="none" stroke="#c8f25a" stroke-width="4"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+  <div class="ball"></div>
+
+  <div class="brand">CourtWatch NYC</div>
+  <div class="key">
+    <h1>Find a court.</h1>
+    <p>Permit courts · live from the paper sheet</p>
+    <span class="sub"><svg viewBox="0 0 24 24" fill="none" stroke="#0d1210" stroke-width="2.2" stroke-linecap="round"><ellipse cx="9" cy="9" rx="6" ry="7.5" transform="rotate(-30 9 9)"/><path d="M13 16 L20 22"/></svg>Choose a court</span>
+    <div class="feat">
+      <div>Live court grid, from the paper sheet</div>
+      <div>Report with a photo and an on-site code</div>
+      <div>Check in when the game starts</div>
+      <div>Warnings and admin review</div>
+      <div>Add bookings to your calendar</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="k"><i></i>Court 3 · Today</div>
+    <h2>Fort Greene Park</h2>
+    <div class="rows">
+      <div class="box"><small>Start</small>18:00</div>
+      <div class="box"><small>Length</small>1 hour</div>
+      <div class="box"><small>Type</small>Doubles</div>
+      <div class="box"><small>Players</small>4</div>
+    </div>
+    <div class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="#c8f25a" stroke-width="2.2" stroke-linecap="round"><ellipse cx="9" cy="9" rx="6" ry="7.5" transform="rotate(-30 9 9)"/><path d="M13 16 L20 22"/></svg>Report booking</div>
+    <div class="confirm">
+      <div class="tick">✓</div>
+      <h3>Write this code</h3>
+      <p class="muted">Beside your signature on the sheet. Ten minutes, one use.</p>
+      <div class="code">K7P</div>
+    </div>
+  </div>
+  <div class="foot">Sign the sheet. Show the code. We confirm the booking.</div>
+  <div class="score">Game on · 15–0</div>
+</div>
+<script>
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const stage = document.getElementById('stage');
+  stage.style.transform = 'scale(' + s + ')';
+  stage.style.left = ((innerWidth - 1280 * s) / 2) + 'px';
+  stage.style.top = ((innerHeight - 720 * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'r') return;
+  document.querySelectorAll('.stage *').forEach((el) => { el.style.animation = 'none'; el.getBoundingClientRect(); el.style.animation = ''; });
+});
+</script>
+</body>
+</html>

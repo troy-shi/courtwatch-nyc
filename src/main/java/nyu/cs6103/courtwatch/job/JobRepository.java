@@ -1,5 +1,7 @@
 package nyu.cs6103.courtwatch.job;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -54,12 +56,7 @@ public class JobRepository {
                 """)
                 .param("now", now)
                 .param("limit", limit)
-                .query((rs, row) -> new BackgroundJob(
-                        rs.getLong("id"),
-                        rs.getString("job_type"),
-                        rs.getString("aggregate_type"),
-                        rs.getLong("aggregate_id"),
-                        rs.getInt("attempts")))
+                .query(this::map)
                 .list();
     }
 
@@ -110,12 +107,7 @@ public class JobRepository {
                 """)
                 .param("cutoff", leaseExpiredBefore)
                 .param("maxAttempts", maxAttempts)
-                .query((rs, row) -> new BackgroundJob(
-                        rs.getLong("id"),
-                        rs.getString("job_type"),
-                        rs.getString("aggregate_type"),
-                        rs.getLong("aggregate_id"),
-                        rs.getInt("attempts")))
+                .query(this::map)
                 .list();
     }
 
@@ -150,9 +142,8 @@ public class JobRepository {
                 .update();
     }
 
-    public int countPending() {
-        return jdbc.sql("SELECT COUNT(*) FROM background_jobs WHERE status IN ('PENDING', 'RUNNING')")
-                .query(Integer.class)
-                .single();
+    private BackgroundJob map(ResultSet rs, int row) throws SQLException {
+        return new BackgroundJob(rs.getLong("id"), rs.getString("job_type"), rs.getString("aggregate_type"),
+                rs.getLong("aggregate_id"), rs.getInt("attempts"));
     }
 }

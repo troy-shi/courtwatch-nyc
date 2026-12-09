@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Court · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header></header>
 <main>
+  <p class="back"><a href="index.html">← All courts</a></p>
   <section class="hero" id="hero" hidden>
     <img alt="" id="cover">
     <div class="caption">
@@ -19,51 +21,58 @@
   <section class="panel">
     <p id="description"></p>
     <p class="muted">Confirmed bookings come from players' photos of the paper sheet. "Available" means an administrator saw the row blank;
-      a slot without any report is unknown, not free. Select a slot to report it or to see who booked it.
+      a slot without any report is unknown, not free.
       <a id="kiosk" href="kiosk.html">Open the kiosk view</a></p>
-    <div class="row">
-      <div>
-        <label for="date">Date</label>
-        <input id="date" type="date">
-      </div>
-      <div>
-        <label>Status</label>
-        <p id="status" class="muted">Loading…</p>
-      </div>
-    </div>
   </section>
   <section class="panel">
+    <div class="sheet-head">
+      <h2>Court sheet</h2>
+      <span class="live" id="status" role="status">Loading…</span>
+    </div>
+    <p id="reportRow" hidden><a class="button" id="reportLink" href="report.html">Report a booking here</a></p>
+    <p class="muted">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
+    <p class="muted" id="hint" hidden>Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.</p>
     <div class="grid-wrap" id="grid"></div>
+    <p id="publishRow" hidden><button type="button" id="publish">Publish this sheet</button> <span class="message" id="publishMessage"></span></p>
     <div class="legend">
-      <span style="--swatch: var(--confirmed)">Confirmed</span>
-      <span style="--swatch: var(--blank)">Available</span>
+      <span style="--swatch: var(--confirmed)">Confirmed booking</span>
+      <span style="--swatch: var(--free-mark)">Available (seen blank)</span>
       <span style="--swatch: var(--conflict)">Conflict</span>
-      <span style="--swatch: var(--unknown)">Unknown</span>
+      <span style="--swatch: var(--unknown-mark)">Unknown (no report yet)</span>
     </div>
   </section>
-  <section class="panel" id="details" hidden aria-live="polite"></section>
+  <!-- Historical filling trends: which hours are usually busy on this weekday, from past published sheets. -->
+  <section class="panel" id="busy" hidden>
+    <h2 id="busyTitle"></h2>
+    <p class="muted" id="busyNote"></p>
+    <ol class="busy" id="busyBars"></ol>
+  </section>
+  <!-- Slot details open in a dialog, so they appear where the player is looking instead of below a 17-row grid. -->
+  <dialog class="dialog" id="details" aria-live="polite"></dialog>
 </main>
 <script src="js/app.js"></script>
 <script src="js/grid.js"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const slug = params.get('v') || 'fort-greene-park';
-  const dateInput = document.getElementById('date');
   const details = document.getElementById('details');
   let today;
 
   function showDetails(html) {
-    details.innerHTML = html;
-    details.hidden = false;
-    details.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    details.innerHTML = html + '<div class="actions"><button type="button" class="secondary" data-close>Close</button></div>';
+    if (!details.open) details.showModal();
   }
+  // Close with the button or by clicking outside the dialog.
+  details.addEventListener('click', (event) => {
+    if (event.target === details || event.target.closest('[data-close]')) details.close();
+  });
 
   async function openSlot({ court, time, state }) {
     const title = '<h2>Court ' + court + ' · ' + time + '</h2>';
     // CONFLICT on the grid means a confirmed booking that a later sheet observation contradicts.
     if (state === 'CONFIRMED' || state === 'CONFLICT') {
       const note = state === 'CONFLICT' ? '<p class="muted">A later look at the sheet showed this row blank; an administrator will check.</p>' : '';
-      const slot = await CW.api('/api/public/venues/' + encodeURIComponent(slug) + '/schedules/' + dateInput.value
+      const slot = await CW.api('/api/public/venues/' + encodeURIComponent(slug) + '/schedules/' + today
         + '/slots/' + court + '/' + time);
       if (!slot.booked) return showDetails(title + '<p class="muted">This booking was just cancelled.</p>');
       const people = slot.players.map((p) => '<li>' + CW.avatar(p.displayName, p.avatarName, 34) + '<span><strong>'
@@ -74,29 +83,74 @@
         + '<ul class="people">' + people + '</ul>'
         + (slot.signedIn ? '' : '<p class="muted"><a href="login.html">Sign in</a> to see the names written on the sheet.</p>'));
     }
-    if (dateInput.value !== today) {
-      return showDetails(title + '<p class="muted">Reports can only be sent for today\'s sheet.</p>');
-    }
     showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?v=' + encodeURIComponent(slug)
       + '&court=' + court + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
   }
 
+  /** One bar per hour, like the popular-times charts on map sites; the current hour stands out. */
+  async function loadBusy(now) {
+    const busy = await CW.api('/api/public/venues/' + encodeURIComponent(slug) + '/busy/' + today);
+    const days = busy.weekday[0] + busy.weekday.slice(1).toLowerCase() + 's';
+    document.getElementById('busyTitle').textContent = 'Usually busy on ' + days;
+    const bars = document.getElementById('busyBars');
+    const note = document.getElementById('busyNote');
+    document.getElementById('busy').hidden = false;
+    if (busy.sheets < 2) {
+      bars.innerHTML = '';
+      note.textContent = 'Not enough history for ' + days + ' yet. The chart appears after two ' + days + ' with a published sheet.';
+      return;
+    }
+    const peak = busy.hours.reduce((a, b) => (b.averageBooked > a.averageBooked ? b : a));
+    note.textContent = (peak.averageBooked > 0 ? 'Usually busiest around ' + peak.time + '. ' : '')
+      + 'Average confirmed bookings on the last ' + busy.sheets + ' ' + days + ' with a published sheet. '
+      + 'Bookings nobody reported are not counted, so the courts may be busier than shown.';
+    const nowHour = now.slice(0, 2);
+    bars.setAttribute('aria-label', 'Usually busy on ' + days + ', by hour');
+    bars.innerHTML = busy.hours.map((h, i) => {
+      const courts = Math.round(h.averageBooked);
+      const text = h.time + ': usually ' + courts + ' of ' + busy.courtCount + ' courts booked';
+      return '<li' + (h.time.slice(0, 2) === nowHour ? ' class="now"' : '') + ' title="' + text + '"><span><i style="--share:'
+        + (h.averageBooked / busy.courtCount).toFixed(3) + '"></i></span><small aria-hidden="true">' + (i % 3 === 0 ? h.time.slice(0, 2) : '')
+        + '</small><span class="sr-only">' + text + '</span></li>';
+    }).join('');
+  }
+
   (async () => {
-    await CW.renderHeader('');
+    const user = await CW.renderHeader('index.html');
     const venue = await CW.api('/api/public/venues/' + encodeURIComponent(slug));
     document.title = venue.name + ' · CourtWatch NYC';
     document.getElementById('name').textContent = venue.name;
+    const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + venue.latitude + ',' + venue.longitude;
     document.getElementById('facts').innerHTML = ['<li>' + CW.escape(venue.address) + '</li>', '<li>' + venue.courtCount + ' courts</li>',
-      '<li>' + venue.opens.slice(0, 5) + '–' + venue.closes.slice(0, 5) + '</li>', '<li>NYC Parks permit required</li>'].join('');
+      '<li>' + venue.opens.slice(0, 5) + '–' + CW.clock(venue.closes) + '</li>', '<li>NYC Parks permit required</li>',
+      '<li><a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></li>'].join('');
     document.getElementById('description').textContent = venue.description;
     if (venue.coverImage) document.getElementById('cover').src = venue.coverImage;
     document.getElementById('hero').hidden = false;
     document.getElementById('kiosk').href = 'kiosk.html?v=' + encodeURIComponent(slug);
-    today = (await CW.config()).today;
-    dateInput.value = params.get('date') || today;
-    const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
-      venue: slug, date: () => dateInput.value, clickable: true });
-    dateInput.addEventListener('change', () => { details.hidden = true; refresh(); });
+    document.getElementById('reportLink').href = 'report.html?v=' + encodeURIComponent(slug);
+    const cfg = await CW.config();
+    today = cfg.today;
+    CW.reloadOnNewDay(today);
+    // An administrator can publish today's missing sheet right here.
+    const publishRow = document.getElementById('publishRow');
+    document.getElementById('publish').onclick = async (event) => {
+      event.target.disabled = true;
+      try {
+        await CW.api('/api/admin/schedules', { method: 'POST', json: { venueId: venue.id, date: today } });
+      } catch (e) {
+        CW.show(document.getElementById('publishMessage'), e.message, false);
+      }
+      event.target.disabled = false;
+    };
+    CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
+      venue: slug, date: () => today, clickable: true, onLoad: (grid) => {
+        document.getElementById('hint').hidden = !grid.published;
+        document.getElementById('reportRow').hidden = !grid.published;
+        publishRow.hidden = grid.published || user.role !== 'ADMIN';
+      } });
+    const busy = () => loadBusy(cfg.now).catch(() => { document.getElementById('busy').hidden = true; });
+    busy();
     document.getElementById('grid').addEventListener('click', (event) => {
       const cell = event.target.closest('button.cell');
       if (cell) openSlot(cell.dataset).catch((e) => showDetails('<p class="message show error">' + CW.escape(e.message) + '</p>'));

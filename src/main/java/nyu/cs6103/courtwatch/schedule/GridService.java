@@ -1,5 +1,6 @@
 package nyu.cs6103.courtwatch.schedule;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -31,8 +32,17 @@ public class GridService {
     public record HourSummary(String time, int booked, int seenFree) {
     }
 
+    /** Average confirmed courts per hour on one weekday. */
+    public record BusyHour(String time, double averageBooked) {
+    }
+
+    public record UsuallyBusy(DayOfWeek weekday, int sheets, int courtCount, List<BusyHour> hours) {
+    }
+
     private record Key(int court, LocalTime time) {
     }
+
+    private static final int HISTORY_WEEKS = 8;
 
     private final ScheduleRepository schedules;
 
@@ -95,6 +105,18 @@ public class GridService {
                 (int) grid.cells().stream().filter(c -> c.time().equals(time) && c.state() == CellState.CONFIRMED).count(),
                 (int) grid.cells().stream().filter(c -> c.time().equals(time) && c.state() == CellState.OBSERVED_BLANK).count()))
                 .toList();
+    }
+
+    /**
+     * How busy the weekday of {@code date} usually is, from the published sheets of the previous eight weeks.
+     * Only finished days count, so today's half-filled sheet never lowers the average.
+     */
+    public UsuallyBusy usuallyBusy(Venue venue, LocalDate date, LocalDate today) {
+        ScheduleRepository.WeekdayHistory history = schedules.weekdayHistory(venue.id(), date.getDayOfWeek().getValue(),
+                date.minusWeeks(HISTORY_WEEKS), date.isAfter(today) ? today : date);
+        List<BusyHour> hours = venue.hours().stream().map(time -> new BusyHour(time.toString(), history.sheets() == 0 ? 0
+                : history.bookedByHour().getOrDefault(time, 0) / (double) history.sheets())).toList();
+        return new UsuallyBusy(date.getDayOfWeek(), history.sheets(), venue.courtCount(), hours);
     }
 
     private Map<Key, Integer> counts(long scheduleId, String status) {

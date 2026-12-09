@@ -1,5 +1,6 @@
 package nyu.cs6103.courtwatch.notification;
 
+import java.time.LocalTime;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -37,7 +38,8 @@ public class NotificationHandler implements JobHandler {
     @Override
     public Set<String> jobTypes() {
         return Set.of(BackgroundJob.NOTIFY_WARNING_DECISION, BackgroundJob.NOTIFY_SESSION_CONFIRMED,
-                BackgroundJob.NOTIFY_SESSION_CANCELLED, BackgroundJob.NOTIFY_SESSION_REVOKED, BackgroundJob.NOTIFY_WELCOME);
+                BackgroundJob.NOTIFY_SESSION_CANCELLED, BackgroundJob.NOTIFY_SESSION_REVOKED, BackgroundJob.NOTIFY_WELCOME,
+                BackgroundJob.NOTIFY_CHECK_IN_SOON, BackgroundJob.NOTIFY_CHECK_IN_OPEN);
     }
 
     @Override
@@ -55,27 +57,41 @@ public class NotificationHandler implements JobHandler {
         long sessionId = job.aggregateId();
         SessionRepository.Session session = sessions.findById(sessionId).orElse(null);
         SessionRepository.Status expected = switch (job.jobType()) {
-            case BackgroundJob.NOTIFY_SESSION_CONFIRMED -> SessionRepository.Status.ACTIVE;
             case BackgroundJob.NOTIFY_SESSION_CANCELLED -> SessionRepository.Status.CANCELLED;
-            default -> SessionRepository.Status.REVOKED;
+            case BackgroundJob.NOTIFY_SESSION_REVOKED -> SessionRepository.Status.REVOKED;
+            default -> SessionRepository.Status.ACTIVE;
         };
         // Already superseded (for example confirmed, then cancelled before this ran): the later job reports it.
+        // A reminder for a session that was cancelled in the meantime is dropped the same way.
         if (session == null || session.status() != expected) {
             return;
         }
         String booking = session.playType().toLowerCase() + " on court " + session.court() + ", " + session.date()
                 + " at " + session.startTime();
+        // Shown like on the website: a session that ends at midnight ends at 24:00, not 00:00.
+        LocalTime endTime = session.startTime().plusHours(session.durationHours());
+        String end = endTime.equals(LocalTime.MIDNIGHT) ? "24:00" : endTime.toString();
+        String howTo = " Open CourtWatch NYC, choose Check in, and share your location inside the venue area.";
         String subject;
         String text;
-        switch (expected) {
-            case ACTIVE -> {
+        switch (job.jobType()) {
+            case BackgroundJob.NOTIFY_SESSION_CONFIRMED -> {
                 subject = "CourtWatch NYC: booking confirmed";
                 text = "Your " + booking + " is confirmed."
                         + (session.attendanceTracked() ? " Check in on CourtWatch NYC after the start time." : "");
             }
-            case CANCELLED -> {
+            case BackgroundJob.NOTIFY_CHECK_IN_SOON -> {
+                subject = "CourtWatch NYC: check-in opens at " + session.startTime();
+                text = "Your " + booking + " starts in a few minutes. Check-in opens at " + session.startTime() + "." + howTo;
+            }
+            case BackgroundJob.NOTIFY_CHECK_IN_OPEN -> {
+                subject = "CourtWatch NYC: check in now";
+                text = "Your " + booking + " has started. Check in before " + end + "." + howTo
+                        + " A missed check-in creates a warning.";
+            }
+            case BackgroundJob.NOTIFY_SESSION_CANCELLED -> {
                 subject = "CourtWatch NYC: booking cancelled";
-                text = "The " + booking + " was cancelled by the player who reported it.";
+                text = "The " + booking + " was cancelled by the player who reported it. Reason: " + session.endReason();
             }
             default -> {
                 subject = "CourtWatch NYC: booking revoked";
@@ -111,6 +127,7 @@ public class NotificationHandler implements JobHandler {
                 "CourtWatch NYC: warning " + warning.status().toLowerCase(),
                 "Your " + warning.type().replace('_', ' ').toLowerCase() + " warning for " + warning.date()
                         + (warning.court() != null ? ", court " + warning.court() + " at " + warning.startTime() : "")
-                        + " was " + warning.status().toLowerCase() + " by an administrator."));
+                        + " was " + warning.status().toLowerCase() + " by an administrator"
+                        + (warning.appealedAt() != null ? " after your appeal. This decision is final." : ".")));
     }
 }

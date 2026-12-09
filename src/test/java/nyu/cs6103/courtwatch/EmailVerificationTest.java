@@ -9,11 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +21,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.verification.EmailVerificationService;
 import nyu.cs6103.courtwatch.web.ApiException;
+import nyu.cs6103.courtwatch.web.ConflictException;
 
 @AutoConfigureMockMvc
 class EmailVerificationTest extends PostgresIntegrationTest {
@@ -101,29 +98,19 @@ class EmailVerificationTest extends PostgresIntegrationTest {
             verification.sendCode(email);
             emails.add(email);
         }
-        ExecutorService pool = Executors.newFixedThreadPool(clients);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<EmailVerificationService.Registered>> results = new ArrayList<>();
-        for (String email : emails) {
+        List<Boolean> created = runTogether(emails.stream().<Callable<Boolean>>map(email -> {
             String code = mailer.codeFor(email);
-            results.add(pool.submit(() -> {
-                start.await();
-                return verification.register("Player", "NYC-777", email, "long-enough-1", code);
-            }));
-        }
-        start.countDown();
-        int created = 0;
-        for (Future<EmailVerificationService.Registered> result : results) {
-            try {
-                result.get(60, TimeUnit.SECONDS);
-                created++;
-            } catch (java.util.concurrent.ExecutionException duplicate) {
-                assertThat(duplicate.getCause()).isInstanceOf(nyu.cs6103.courtwatch.web.ConflictException.class);
-            }
-        }
-        pool.shutdown();
+            return () -> {
+                try {
+                    verification.register("Player", "NYC-777", email, "long-enough-1", code);
+                    return true;
+                } catch (ConflictException duplicate) {
+                    return false;
+                }
+            };
+        }).toList());
 
-        assertThat(created).isEqualTo(1);
+        assertThat(created).containsOnlyOnce(true);
         assertThat(count("SELECT COUNT(*) FROM accounts WHERE permit_number = 'NYC-777'")).isEqualTo(1);
     }
 
@@ -176,32 +163,17 @@ class EmailVerificationTest extends PostgresIntegrationTest {
 
     @Test
     void simultaneousCodeRequestsSendExactlyOneEmail() throws Exception {
-        int clients = 20;
-        ExecutorService pool = Executors.newFixedThreadPool(clients);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<Boolean>> results = new ArrayList<>();
-        for (int i = 0; i < clients; i++) {
-            results.add(pool.submit(() -> {
-                start.await();
-                try {
-                    verification.sendCode(EMAIL);
-                    return true;
-                } catch (ApiException exception) {
-                    assertThat(exception.code()).isEqualTo("TOO_MANY_REQUESTS");
-                    return false;
-                }
-            }));
-        }
-        start.countDown();
-        int sent = 0;
-        for (Future<Boolean> result : results) {
-            if (result.get(30, TimeUnit.SECONDS)) {
-                sent++;
+        List<Boolean> sent = runTogether(20, () -> {
+            try {
+                verification.sendCode(EMAIL);
+                return true;
+            } catch (ApiException exception) {
+                assertThat(exception.code()).isEqualTo("TOO_MANY_REQUESTS");
+                return false;
             }
-        }
-        pool.shutdown();
+        });
 
-        assertThat(sent).isOne();
+        assertThat(sent).containsOnlyOnce(true);
         assertThat(mailer.sendCount()).isOne();
         assertThat(count("SELECT count(*) FROM email_verifications")).isOne();
     }

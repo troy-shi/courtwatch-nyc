@@ -127,9 +127,10 @@ class SchedulingFeaturesTest extends PostgresIntegrationTest {
                 "test-1002@courtwatch.test CourtWatch NYC: booking confirmed");
 
         mailer.reset();
-        changes.cancelByPlayer(reportId, avery.id());
+        changes.cancelByPlayer(reportId, avery.id(), "Rain");
         drainJobs();
-        assertThat(mailer.messages()).hasSize(2).allMatch(m -> m.subject().endsWith("booking cancelled"));
+        assertThat(mailer.messages()).hasSize(2)
+                .allMatch(m -> m.subject().endsWith("booking cancelled") && m.text().contains("Reason: Rain"));
 
         // A missed check-in warning, then the administrator's decision is emailed to that player.
         mailer.reset();

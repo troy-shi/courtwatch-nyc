@@ -1,12 +1,23 @@
 package nyu.cs6103.courtwatch.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,8 +56,9 @@ public abstract class PostgresIntegrationTest {
 
     /** A Monday in the venue's time zone; tests move the clock within this day. */
     protected static final LocalDate DAY = LocalDate.of(2026, 11, 16);
-    protected static final double INSIDE_LAT = 40.6916;
-    protected static final double INSIDE_LON = -73.9757;
+    /** At the Fort Greene courts (V11). */
+    protected static final double INSIDE_LAT = 40.6906;
+    protected static final double INSIDE_LON = -73.9755;
     protected static final double OUTSIDE_LAT = 40.7580;
     protected static final double OUTSIDE_LON = -73.9855;
     /** A precomputed hash keeps bulk test accounts fast; these accounts never log in. */
@@ -170,5 +182,50 @@ public abstract class PostgresIntegrationTest {
 
     protected int count(String sql) {
         return jdbc.sql(sql).query(Integer.class).single();
+    }
+
+    /**
+     * Runs every task on its own thread, all released at the same instant by a start latch, so the database
+     * work really overlaps; returns the results in task order.
+     */
+    protected static <T> List<T> runTogether(List<Callable<T>> tasks) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
+        CountDownLatch ready = new CountDownLatch(tasks.size());
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<T>> futures = new ArrayList<>();
+            for (Callable<T> task : tasks) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return task.call();
+                }));
+            }
+            assertThat(ready.await(30, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get(60, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** The same task on {@code clients} threads at once. */
+    protected static <T> List<T> runTogether(int clients, Callable<T> task) throws Exception {
+        return runTogether(Collections.nCopies(clients, task));
+    }
+
+    /** Waits up to five seconds for work on another thread, such as a live-update broadcast. */
+    protected static void waitUntil(BooleanSupplier condition) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("Condition not met within 5 seconds");
+            }
+            Thread.onSpinWait();
+        }
     }
 }

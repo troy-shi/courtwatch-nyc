@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo C · Phone</title>
+<style>
+/* Option C: a phone mockup shows the booking steps, with the photo behind. 6 s. Press R to replay. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #0d1210; }
+.photo { position: absolute; inset: 0; background: url(img/fort-greene-park.jpg) center 60% / cover; opacity: .55;
+  animation: kenburns 6s ease-out forwards; }
+@keyframes kenburns { from { transform: scale(1.08); } to { transform: scale(1); } }
+.copy { position: absolute; left: 70px; top: 170px; color: #fff; width: 520px; }
+.copy h1 { margin: 0; font-size: 84px; line-height: .95; letter-spacing: -.04em; font-weight: 900; animation: in .8s .2s both; }
+.copy p { font-size: 26px; color: #dfe7e2; margin: 18px 0 0; animation: in .8s .6s both; }
+.phone { position: absolute; right: 150px; top: 60px; width: 380px; height: 600px; border-radius: 52px; background: #111; padding: 14px;
+  box-shadow: 0 30px 80px rgba(0,0,0,.5); animation: in .9s .3s both; }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 40px; background: #fff; overflow: hidden; color: #14201a; padding: 26px 22px; }
+.screen h2 { margin: 6px 0 4px; font-size: 26px; letter-spacing: -.02em; }
+.muted { color: #6b7670; font-size: 14px; }
+.pick { margin-top: 16px; background: #f2f5f3; border-radius: 16px; padding: 14px; font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; }
+.pick.on { background: #c8f25a; color: #0d1210; animation: pulse .5s 2.4s both; }
+.btn { position: absolute; left: 22px; right: 22px; bottom: 26px; background: #0d1210; color: #c8f25a; border-radius: 999px; padding: 16px; text-align: center; font-weight: 800; font-size: 18px; }
+.sent { position: absolute; inset: 0; background: #c8f25a; color: #0d1210; padding: 40px 26px; display: flex; flex-direction: column; justify-content: center;
+  opacity: 0; animation: fade .6s 4.0s forwards; }
+.sent .tick { font-size: 56px; font-weight: 900; }
+.sent h3 { font-size: 32px; margin: 8px 0; letter-spacing: -.02em; }
+.code { margin-top: 18px; font: 900 46px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em; background: #0d1210; color: #c8f25a; border-radius: 16px; padding: 18px; text-align: center; }
+@keyframes in { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes fade { to { opacity: 1; } }
+@keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="photo"></div>
+  <div class="copy">
+    <h1>Book the court.</h1>
+    <p>Fort Greene Park · six permit courts</p>
+  </div>
+  <div class="phone"><div class="screen">
+    <div class="muted">Fort Greene Park</div>
+    <h2>Pick a time</h2>
+    <div class="muted">Today · courts with a free slot</div>
+    <div class="pick">18:00 · Court 3 <span>Open</span></div>
+    <div class="pick">19:00 · Court 1 <span>Open</span></div>
+    <div class="pick on">18:00 · Court 3 <span>✓</span></div>
+    <div class="btn">Report booking</div>
+    <div class="sent">
+      <div class="tick">✓</div>
+      <h3>Write this code</h3>
+      <p class="muted" style="color:#0d1210">Beside your signature. Ten minutes, one use.</p>
+      <div class="code">K7P</div>
+    </div>
+  </div></div>
+</div>
+<script>
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const stage = document.getElementById('stage');
+  stage.style.transform = 'scale(' + s + ')';
+  stage.style.left = ((innerWidth - 1280 * s) / 2) + 'px';
+  stage.style.top = ((innerHeight - 720 * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'r') return;
+  document.querySelectorAll('.stage *').forEach((el) => { el.style.animation = 'none'; el.offsetHeight; el.style.animation = ''; });
+});
+</script>
+</body>
+</html>

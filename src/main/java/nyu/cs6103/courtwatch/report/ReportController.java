@@ -101,10 +101,15 @@ public class ReportController {
         return reports.listByReporter(currentAccounts.require(authentication).id());
     }
 
-    /** Withdraws an open report, or cancels its confirmed session if it has not started yet. */
+    public record CancelRequest(@Size(max = 200) String reason) {
+    }
+
+    /** Withdraws an open report, or cancels its confirmed session with a reason if it has not started yet. */
     @PostMapping("/{id}/cancel")
-    public SessionChangeService.ChangeResult cancel(@PathVariable long id, Authentication authentication) {
-        return changes.cancelByPlayer(id, currentAccounts.require(authentication).id());
+    public SessionChangeService.ChangeResult cancel(@PathVariable long id,
+            @Valid @RequestBody(required = false) CancelRequest request, Authentication authentication) {
+        return changes.cancelByPlayer(id, currentAccounts.require(authentication).id(),
+                request == null ? null : request.reason());
     }
 
     @GetMapping("/{id}/participants")

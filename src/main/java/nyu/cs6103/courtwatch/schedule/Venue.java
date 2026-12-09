@@ -17,12 +17,34 @@ public record Venue(long id, String slug, String name, String address, String de
         return court >= 1 && court <= courtCount;
     }
 
+    /**
+     * Last full hour the venue is open, as an exclusive end. "Until midnight" is stored as
+     * 23:59:59.999999 and counts as 24, so the last session can run 23:00–24:00. Any other closing
+     * time rounds down to the hour, so no session runs past closing.
+     */
+    public int endHour() {
+        return closes.isAfter(LocalTime.of(23, 59)) ? 24 : closes.getHour();
+    }
+
+    /** Closing time for people to read: 24:00 for midnight. */
+    public String closingLabel() {
+        return String.format("%02d:00", endHour());
+    }
+
+    /**
+     * Whether a session has ended by {@code now}. Compared in minutes since midnight, because a
+     * session ending at 24:00 would wrap round to 00:00 as a LocalTime.
+     */
+    public static boolean hasEnded(LocalTime start, int durationHours, LocalTime now) {
+        return (start.getHour() + durationHours) * 60 <= now.getHour() * 60 + now.getMinute();
+    }
+
     /** A session must start on the hour, not before opening, and end no later than closing time. */
     public boolean isValidSession(LocalTime start, int durationHours) {
         return start.getMinute() == 0 && start.getSecond() == 0 && start.getNano() == 0
                 && !start.isBefore(opens)
-                && !start.plusHours(durationHours).isAfter(closes)
-                && start.plusHours(durationHours).isAfter(start);
+                && durationHours > 0
+                && start.getHour() + durationHours <= endHour();
     }
 
     public List<Integer> courts() {
@@ -35,8 +57,8 @@ public record Venue(long id, String slug, String name, String address, String de
 
     public List<LocalTime> hours() {
         List<LocalTime> hours = new ArrayList<>();
-        for (LocalTime time = opens; time.isBefore(closes); time = time.plusHours(1)) {
-            hours.add(time);
+        for (int hour = opens.getHour(); hour < endHour(); hour++) {
+            hours.add(LocalTime.of(hour, 0));
         }
         return hours;
     }

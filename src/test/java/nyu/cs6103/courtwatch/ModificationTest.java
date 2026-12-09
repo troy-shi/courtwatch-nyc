@@ -11,13 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,7 +85,7 @@ class ModificationTest extends PostgresIntegrationTest {
         assertThat(confirmations.confirm(second, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFLICT);
 
         setTime(LocalTime.of(9, 30));
-        SessionChangeService.ChangeResult result = changes.cancelByPlayer(first, avery.id());
+        SessionChangeService.ChangeResult result = changes.cancelByPlayer(first, avery.id(), "Rain");
         assertThat(result.change()).isEqualTo(SessionChangeService.Change.CANCELLED);
         assertThat(reportStatus(first)).isEqualTo("CANCELLED");
         assertThat(count("SELECT COUNT(*) FROM confirmed_slots")).isZero();
@@ -107,16 +101,18 @@ class ModificationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void cancellingIsOnlyForTheReporterAndOnlyBeforeTheStart() {
+    void cancellingIsOnlyForTheReporterBeforeTheStartAndNeedsAReason() {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
         Account blair = player("Blair Sample", "TEST-1002");
         long reportId = confirmedReport(avery, blair, 1, "10:00");
 
-        assertThatThrownBy(() -> changes.cancelByPlayer(reportId, blair.id()))
+        assertThatThrownBy(() -> changes.cancelByPlayer(reportId, blair.id(), "Rain"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
+        assertThatThrownBy(() -> changes.cancelByPlayer(reportId, avery.id(), "  "))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getMessage()).contains("reason"));
         setTime(LocalTime.of(10, 0));
-        assertThatThrownBy(() -> changes.cancelByPlayer(reportId, avery.id()))
+        assertThatThrownBy(() -> changes.cancelByPlayer(reportId, avery.id(), "Rain"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.status().value()).isEqualTo(409));
         assertThat(reportStatus(reportId)).isEqualTo("CONFIRMED");
     }
@@ -128,7 +124,7 @@ class ModificationTest extends PostgresIntegrationTest {
         Account blair = player("Blair Sample", "TEST-1002");
         long reportId = submitMatchingSingles(avery, participant(blair), 2, "11:00").reportId();
 
-        assertThat(changes.cancelByPlayer(reportId, avery.id()).change())
+        assertThat(changes.cancelByPlayer(reportId, avery.id(), null).change())
                 .isEqualTo(SessionChangeService.Change.WITHDRAWN);
         drainJobs();
         assertThat(reportStatus(reportId)).isEqualTo("CANCELLED");
@@ -208,29 +204,16 @@ class ModificationTest extends PostgresIntegrationTest {
         Account blair = player("Blair Sample", "TEST-1002");
         long reportId = confirmedReport(avery, blair, 6, "15:00");
 
-        int clients = 10;
-        ExecutorService pool = Executors.newFixedThreadPool(clients);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<Boolean>> results = new ArrayList<>();
-        for (int i = 0; i < clients; i++) {
-            results.add(pool.submit(() -> {
-                start.await();
-                try {
-                    changes.cancelByPlayer(reportId, avery.id());
-                    return true;
-                } catch (ApiException exception) {
-                    return false;
-                }
-            }));
-        }
-        start.countDown();
-        int succeeded = 0;
-        for (Future<Boolean> result : results) {
-            succeeded += result.get(30, TimeUnit.SECONDS) ? 1 : 0;
-        }
-        pool.shutdown();
+        List<Boolean> results = runTogether(10, () -> {
+            try {
+                changes.cancelByPlayer(reportId, avery.id(), "Rain");
+                return true;
+            } catch (ApiException exception) {
+                return false;
+            }
+        });
 
-        assertThat(succeeded).isOne();
+        assertThat(results).containsOnlyOnce(true);
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE event_type = 'SESSION_CANCELLED'")).isOne();
         assertThat(count("SELECT COUNT(*) FROM confirmed_sessions WHERE status = 'CANCELLED'")).isOne();
     }

@@ -62,8 +62,12 @@ public class SessionChangeService {
         this.clock = clock;
     }
 
-    /** The reporter withdraws an open report, or cancels its confirmed session before the start time. */
-    public ChangeResult cancelByPlayer(long reportId, long accountId) {
+    /**
+     * The reporter withdraws an open report, or cancels its confirmed session before the start time.
+     * A cancellation needs a short reason, which the other players see in their email. Cancelling in
+     * time never creates a warning; only a booking that is kept but not checked into does.
+     */
+    public ChangeResult cancelByPlayer(long reportId, long accountId, String reason) {
         return transactions.execute(status -> {
             Report report = reports.lockById(reportId)
                     .filter(found -> found.reporterId() == accountId)
@@ -83,9 +87,13 @@ public class SessionChangeService {
             if (!now.toInstant().isBefore(start.toInstant())) {
                 throw new ConflictException("A confirmed session can only be cancelled before it starts.");
             }
-            sessions.end(session.id(), SessionRepository.Status.CANCELLED, accountId, "Cancelled by the player.", now);
-            reports.updateStatus(reportId, Report.Status.CANCELLED, "Cancelled by the player before the start.", now);
-            audit.record(accountId, "SESSION_CANCELLED", "SESSION", session.id(), "report=" + reportId, now);
+            String why = reason == null ? "" : reason.trim();
+            if (why.isEmpty()) {
+                throw ApiException.badRequest("Write a short reason for cancelling.");
+            }
+            sessions.end(session.id(), SessionRepository.Status.CANCELLED, accountId, why, now);
+            reports.updateStatus(reportId, Report.Status.CANCELLED, "Cancelled before the start: " + why, now);
+            audit.record(accountId, "SESSION_CANCELLED", "SESSION", session.id(), "report=" + reportId + ", reason: " + why, now);
             notifyPlayers(BackgroundJob.NOTIFY_SESSION_CANCELLED, session.id(), now);
             publish(report.scheduleId(), "cancelled");
             return new ChangeResult(reportId, Change.CANCELLED, session.id());

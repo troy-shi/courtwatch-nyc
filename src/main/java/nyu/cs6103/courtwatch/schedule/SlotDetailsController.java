@@ -25,14 +25,16 @@ public class SlotDetailsController {
 
     private final SessionRepository sessions;
     private final ScheduleRepository schedules;
+    private final ScheduleService scheduleService;
     private final VenueRepository venues;
     private final AttendanceRepository attendance;
     private final CurrentAccounts currentAccounts;
 
-    public SlotDetailsController(SessionRepository sessions, ScheduleRepository schedules, VenueRepository venues,
-            AttendanceRepository attendance, CurrentAccounts currentAccounts) {
+    public SlotDetailsController(SessionRepository sessions, ScheduleRepository schedules, ScheduleService scheduleService,
+            VenueRepository venues, AttendanceRepository attendance, CurrentAccounts currentAccounts) {
         this.sessions = sessions;
         this.schedules = schedules;
+        this.scheduleService = scheduleService;
         this.venues = venues;
         this.attendance = attendance;
         this.currentAccounts = currentAccounts;
@@ -51,6 +53,7 @@ public class SlotDetailsController {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @PathVariable int court, @PathVariable @DateTimeFormat(pattern = "HH:mm") LocalTime time,
             Authentication authentication) {
+        scheduleService.requireToday(date);
         Optional<Account> viewer = currentAccounts.find(authentication);
         Venue venue = venues.requireSlug(slug);
         return schedules.findByDate(venue.id(), date)

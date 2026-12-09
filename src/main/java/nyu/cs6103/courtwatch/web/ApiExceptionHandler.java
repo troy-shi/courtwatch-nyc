@@ -1,5 +1,6 @@
 package nyu.cs6103.courtwatch.web;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +26,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -80,9 +84,17 @@ public class ApiExceptionHandler {
         log.debug("Live-update stream closed: {}", exception.getClass().getSimpleName());
     }
 
-    /** Unknown paths (for example a browser asking for /favicon.ico) are a 404, not a server error. */
+    /**
+     * Unknown paths are a 404, not a server error. API callers get JSON; a page address typed into a browser gets
+     * the site's own "Page not found" page (static/error/404.html), since a browser cannot accept JSON there.
+     */
     @ExceptionHandler(NoResourceFoundException.class)
-    ResponseEntity<Map<String, Object>> handleNoResource(NoResourceFoundException exception) {
+    ResponseEntity<Map<String, Object>> handleNoResource(NoResourceFoundException exception, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (!request.getRequestURI().startsWith("/api/")) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return null;
+        }
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body("NOT_FOUND", "Not found."));
     }
 

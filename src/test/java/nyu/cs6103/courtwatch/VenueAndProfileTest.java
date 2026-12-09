@@ -11,7 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -22,8 +24,12 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import nyu.cs6103.courtwatch.account.Account;
+import nyu.cs6103.courtwatch.admin.TranscriptionService;
+import nyu.cs6103.courtwatch.admin.TranscriptionService.Entry;
+import nyu.cs6103.courtwatch.admin.TranscriptionService.RowState;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportService;
+import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.support.SyntheticPhotos;
 import nyu.cs6103.courtwatch.web.ApiException;
@@ -34,6 +40,10 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
+    @Autowired
+    private ScheduleRepository scheduleRows;
+    @Autowired
+    private TranscriptionService transcriptions;
 
     private static final String NEW_VENUE = """
             {"slug":"test-park","name":"Test Park","address":"1 Test Ave","description":"Two courts.",
@@ -52,7 +62,7 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
         long venueId = venues.requireSlug("test-park").id();
         schedules.publish(venueId, DAY, admin.id());
 
-        mvc.perform(get("/api/public/venues").param("date", DAY.toString()))
+        mvc.perform(get("/api/public/venues"))
                 .andExpect(jsonPath("$[1].venue.slug").value("test-park"))
                 .andExpect(jsonPath("$[1].published").value(true))
                 .andExpect(jsonPath("$[1].hours.length()").value(4));
@@ -119,5 +129,49 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("image/svg+xml"));
         mvc.perform(get("/api/public/qr.svg").param("path", "https://example.org/")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/public/qr.svg").param("path", "//example.org/")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void usuallyBusyAveragesConfirmedHoursOnTheSameWeekdayOfFinishedDays() throws Exception {
+        Account admin = admin();
+        // DAY is a Monday. The two earlier Mondays count; a Sunday and today's own sheet do not.
+        bookPastSheet(admin, DAY.minusWeeks(1), new Entry(1, "18:00", RowState.BOOKED, "SINGLES"),
+                new Entry(2, "18:00", RowState.BOOKED, "SINGLES"));
+        bookPastSheet(admin, DAY.minusWeeks(2), new Entry(1, "18:00", RowState.BOOKED, "SINGLES"),
+                new Entry(3, "09:00", RowState.BOOKED, "DOUBLES", 2));
+        bookPastSheet(admin, DAY.minusDays(1), new Entry(4, "18:00", RowState.BOOKED, "SINGLES"));
+        publishDay(admin);
+        transcriptions.transcribe(venue(), DAY, List.of(new Entry(5, "18:00", RowState.BOOKED, "SINGLES")), admin.id());
+
+        // Today looks back at the two finished Mondays.
+        mvc.perform(get("/api/public/venues/fort-greene-park/busy/" + DAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weekday").value("MONDAY"))
+                .andExpect(jsonPath("$.sheets").value(2))
+                .andExpect(jsonPath("$.courtCount").value(6))
+                .andExpect(jsonPath("$.hours[0].time").value("07:00"))
+                .andExpect(jsonPath("$.hours[0].averageBooked").value(0.0))
+                .andExpect(jsonPath("$.hours[2].averageBooked").value(0.5))
+                .andExpect(jsonPath("$.hours[3].averageBooked").value(0.5))
+                .andExpect(jsonPath("$.hours[11].time").value("18:00"))
+                .andExpect(jsonPath("$.hours[11].averageBooked").value(1.5));
+    }
+
+    @Test
+    void publicPagesShowOnlyTodaysSheet() throws Exception {
+        publishDay(admin());
+        for (String path : List.of("/schedules/" + DAY.plusDays(1), "/schedules/" + DAY.minusDays(1),
+                "/busy/" + DAY.plusWeeks(1), "/schedules/" + DAY.plusDays(1) + "/slots/1/18:00")) {
+            mvc.perform(get("/api/public/venues/fort-greene-park" + path)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Only today's sheet is shown: these courts are booked on the day, at the courts."));
+        }
+        mvc.perform(get("/api/public/schedules/" + DAY.plusDays(1) + "/stream")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/public/venues/fort-greene-park/schedules/" + DAY)).andExpect(status().isOk());
+    }
+
+    /** Past dates cannot be published through the service, so the sheet row is inserted as it would have been that day. */
+    private void bookPastSheet(Account admin, LocalDate date, Entry... entries) {
+        scheduleRows.insert(venue().id(), date, admin.id(), OffsetDateTime.now(clock).minusDays(30)).orElseThrow();
+        transcriptions.transcribe(venue(), date, List.of(entries), admin.id());
     }
 }

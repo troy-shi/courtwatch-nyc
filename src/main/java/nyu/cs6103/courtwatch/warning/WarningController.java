@@ -1,5 +1,6 @@
 package nyu.cs6103.courtwatch.warning;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -37,12 +38,16 @@ public class WarningController {
     public record DecisionRequest(@NotNull WarningService.Decision decision) {
     }
 
+    /** reportingPausedUntil is null unless three confirmed warnings pause the player's reporting right now. */
+    public record MyWarnings(List<WarningRepository.WarningView> warnings, int confirmedCount,
+            OffsetDateTime reportingPausedUntil) {
+    }
+
     @GetMapping("/api/warnings/mine")
-    public Map<String, Object> mine(Authentication authentication) {
+    public MyWarnings mine(Authentication authentication) {
         long accountId = currentAccounts.require(authentication).id();
-        return Map.of(
-                "warnings", warnings.listForAccount(accountId),
-                "confirmedCount", warnings.countConfirmed(accountId));
+        return new MyWarnings(warnings.listForAccount(accountId), warnings.countConfirmed(accountId),
+                warningService.reportingPausedUntil(accountId).orElse(null));
     }
 
     @PostMapping("/api/warnings/{id}/explanations")
@@ -52,8 +57,17 @@ public class WarningController {
         return Map.of("status", "EXPLAINED");
     }
 
+    @PostMapping("/api/warnings/{id}/appeal")
+    public Map<String, String> appeal(@PathVariable long id, @Valid @RequestBody ExplanationRequest request,
+            Authentication authentication) {
+        warningService.appeal(id, currentAccounts.require(authentication).id(), request.explanation());
+        return Map.of("status", "APPEALED");
+    }
+
+    /** Open warnings and open appeals, oldest first. */
     @GetMapping("/api/admin/warnings")
-    public List<WarningRepository.WarningView> open(@RequestParam(defaultValue = "PENDING,EXPLAINED") List<String> status) {
+    public List<WarningRepository.WarningView> open(
+            @RequestParam(defaultValue = "PENDING,EXPLAINED,APPEALED") List<String> status) {
         return warnings.listByStatuses(status);
     }
 

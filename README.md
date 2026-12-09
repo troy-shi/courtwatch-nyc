@@ -1,6 +1,6 @@
 # CourtWatch NYC
 
-Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); the implementation contract is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); the implementation contract is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md); [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md) maps every assignment requirement and proposal promise to its code, test, and status.
 
 ## Status
 
@@ -21,6 +21,7 @@ All application logic is written for this project; these libraries come from Mav
 |---|---|
 | Spring Boot starters: web MVC, JDBC, security, validation, mail, actuator, Flyway | HTTP server, `JdbcClient` and transactions, sign-in and CSRF, request validation, SMTP, health check, schema migrations |
 | PostgreSQL JDBC driver, `flyway-database-postgresql` | Database access and migrations |
+| ZXing `com.google.zxing:core` | QR codes that open the site on a phone (`web/ShareController`) |
 | `io.zonky.test:embedded-postgres` (test scope) | Real PostgreSQL for tests and the local demo without installing a database |
 | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test (test scope) | Tests |
 
@@ -69,13 +70,13 @@ Without a mail host, the demo profile prints the code in the server log and the 
 
 ### Five-minute demo path
 
-1. Open the **Schedule** page in one window. The status shows "Live updates on".
-2. In another window, sign in as test1, open **Report**, choose a court and time, enter test2 (`TEST2`) as player 2, press **Use a synthetic test photo instead**, and send. Within a few seconds the report becomes `CONFIRMED` and the schedule window updates without a reload.
+1. Open **Courts → Fort Greene Park** (the venue page) in one window. The court sheet shows "Live updates on"; below it, **Usually busy** charts the same weekday's past sheets (the demo seeds six weeks of synthetic history).
+2. In another window, sign in as test1, open **Report**, choose a court and time, enter test2 (`TEST2`) as player 2, press **Get on-site code** (in the demo, **Use the venue location (demo only)**), then **Use a synthetic test photo instead**, and send. The page shows the report number and what happens next; within a few seconds the report becomes `CONFIRMED` under **My reports** and the venue window updates without a reload.
 3. Send a second report for the same slot from test2's account. It is kept and marked `CONFLICT`; the grid shows the slot as disputed.
 4. Upload a normal photo (no synthetic text layer). It goes to **Admin → Reports waiting for review**, where the administrator sees the processed thumbnail and approves or rejects it.
 5. As the administrator, record whole-sheet rows under **Transcribe the whole sheet** (booked or blank).
 6. Use **Admin → Demo test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
-7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports**. The slot frees up live; the administrator approves test2's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
+7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports** and writes a short reason, which the other players see in their email. Cancelling in time never counts as a warning. The slot frees up live; the administrator approves test2's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
 
 ## Changing things after a report
 
@@ -92,10 +93,12 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
+| System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
+| Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → Warnings and appeals to decide**, and that decision is final |
 
-Players listed in a session get an email when it is confirmed, cancelled, or revoked, and a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log.
+Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log. For testing, `COURTWATCH_MAIL_REDIRECT_TO` in `.env` sends every email to one inbox you own and names the real recipient at the top, so demo players' made-up addresses never receive mail.
 
-Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours, and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
+Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours (only today: these courts are booked on the day, at the courts), and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, directions, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. An administrator sees **Publish this sheet** on a day that has none yet. **Usually busy** (the proposal's historical filling trends) shows, per hour, the average number of confirmed courts on the same weekday over the previous eight weeks of published sheets; only finished days count, and bookings nobody reported are not counted, which the page says. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
 
 Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
 
@@ -125,22 +128,25 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 65 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 80 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
 | `ConcurrencyIntegrationTest` | 50 simultaneous report submissions are all stored; of 50 simultaneous confirmations for one slot exactly 1 wins and 49 become `CONFLICT`, with 0 lost |
+| `BackpressureTest` | While the bounded photo pool and its queue are full, an upload gets 503 with `Retry-After` and nothing is stored; once there is room the same upload is accepted (its own Spring context with a one-worker, one-slot pool, so other tests cannot free a slot) |
 | `ConfirmationRulesTest` | Automatic confirmation after background OCR; court mismatch and unreadable photos go to review; doubles conflict on the second hour leaves no partial first hour; one session per player per day; outside-venue reports are stored as rejected; transcription cannot overwrite a confirmed slot |
-| `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision |
+| `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision; check-in reminders five minutes before the start and when check-in opens, each once, and none for untracked sessions; three confirmed warnings of any kind pause reporting (code and report) until seven days after the latest one; a confirmed warning can be appealed once, still counts while open, and an overturned appeal lifts the pause |
 | `JobRecoveryTest` | A job left `RUNNING` by a crashed process is recovered and finished; failing jobs retry then become `FAILED`; concurrent claims never return the same job |
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |
 | `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; a permit can be activated only once, also when 20 people try at the same moment; the welcome email names the permit |
-| `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
+| `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start, and only with a reason; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
 | `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
 | `SiteCodeTest` | On-site codes only inside the venue area, hard-to-misread characters, 10-minute expiry, one report per code, same court and time, must appear in the photo, hourly limit |
-| `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages |
-| `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint |
+| `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
+| `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
+| `MidnightSessionTest`, `schedule/VenueHoursTest` | A venue open until midnight: the 23:00 session can still be reported and confirmed at 23:10; closing times that are not on the hour never schedule past closing |
+| `CourtWatchNycApplicationTests` | All 12 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives
 
@@ -158,17 +164,19 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | Observability | `web/RequestIdFilter` (request id on every log line and in `X-Request-Id`; background jobs log as `job-<id>`) |
 | Notifications | `notification/NotificationHandler` (durable jobs), `notification/MailConfig` (one `Mailer`: SMTP or log) |
 | Password hashing | `account/PepperedPasswordEncoder` (BCrypt cost 12 + environment pepper), `account/LoginThrottle` (blocks repeated wrong passwords) |
+| Browser security headers | `config/SecurityConfig` (Content-Security-Policy: scripts, styles, and images only from this site, no framing; Referrer-Policy; Permissions-Policy for camera and location) |
 
 ## What is not done yet
 
 - **Real handwriting recognition.** `ocr/DemoOcrEngine` only reads the text layer that synthetic test photos carry. Real camera photos always get zero confidence and go to an administrator. A Tesseract implementation of `OcrEngine` is not written.
 - **HTTPS deployment.** The app runs locally over HTTP. Phone geolocation needs HTTPS outside `localhost`; the demo profile offers the venue location instead, clearly labeled.
+- **Permit ownership is not verified.** Permit numbers and names are written on the public paper sheet, so the prototype assumes the person who activates a permit is its holder. A real deployment would check activations against NYC Parks’ permit records. Check-in confirms the player’s own account, location, and time, not their face.
 - **Live-camera enforcement.** The page asks for the camera (`capture`), but a browser cannot prove a photo was not chosen from the gallery.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
 - **Real email in the demo** needs your own SMTP settings in `.env` (see above); otherwise emails are written to the log.
 - **Sign-in throttling** is kept in memory, which suits this single-server prototype; several servers would need it in the database.
-- **Optional proposal features** (formal appeals, seven-day restriction after three confirmed warnings, AI-assisted review, historical trends) are not started.
-- **Checklist items not yet covered**: an HTTP-level SSE test, a formal accessibility pass, slides, a fallback recording, and a written grading-evidence matrix.
+- **Optional proposal features**: the seven-day restriction after three confirmed warnings, historical filling trends (**Usually busy**), and formal appeals of confirmed warnings are done; AI-assisted review is not started.
+- **Checklist items not yet covered**: slides and a fallback recording. An automated accessibility check of every page (labels, control names, headings, duplicate ids, WCAG AA text contrast in dark and light mode) passes, and the court grid works with the keyboard; it is not a full audit with screen-reader users.
 
 ## Deviations from the implementation plan
 

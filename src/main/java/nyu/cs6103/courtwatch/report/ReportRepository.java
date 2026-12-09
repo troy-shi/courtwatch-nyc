@@ -267,14 +267,6 @@ public class ReportRepository {
                 .list();
     }
 
-    public int countByStatus(long scheduleId, Report.Status status) {
-        return jdbc.sql("SELECT COUNT(*) FROM reports WHERE schedule_id = :scheduleId AND status = :status")
-                .param("scheduleId", scheduleId)
-                .param("status", status.name())
-                .query(Integer.class)
-                .single();
-    }
-
     private ReportSummary mapSummary(ResultSet rs, int row) throws SQLException {
         return new ReportSummary(
                 rs.getLong("id"),

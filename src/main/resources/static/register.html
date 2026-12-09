@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Activate your permit · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="narrow">
 <header></header>
 <main>
   <form class="panel" id="form" method="post" action="/api/auth/register">
@@ -22,7 +23,7 @@
     <button type="button" class="secondary" id="sendCode">Email me a code</button>
     <p class="muted" id="codeNote" role="status"></p>
     <label for="code">6-digit code from the email</label>
-    <input id="code" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
+    <input id="code" name="code" data-field="verificationCode" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
     <label for="password">Password (at least 8 characters)</label>
     <input id="password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
     <button type="submit">Activate</button>
@@ -36,11 +37,6 @@
   const message = $('message');
   const sendCode = $('sendCode');
   let cooldownTimer;
-
-  function explain(e) {
-    const fields = e.data && e.data.fields ? ' ' + Object.entries(e.data.fields).map(([k, v]) => k + ': ' + v).join('; ') : '';
-    return e.message + fields;
-  }
 
   function startCooldown(seconds) {
     clearInterval(cooldownTimer);
@@ -72,7 +68,7 @@
       $('code').focus();
     } catch (e) {
       sendCode.disabled = false;
-      CW.show(message, explain(e), false);
+      CW.showErrors($('form'), message, e);
     }
   });
 
@@ -90,7 +86,7 @@
       // Signed in already: go straight to the courts, where a one-time welcome card explains the next steps.
       location.replace('index.html');
     } catch (e) {
-      CW.show(message, explain(e), false);
+      CW.showErrors($('form'), message, e);
     }
   });
 </script>

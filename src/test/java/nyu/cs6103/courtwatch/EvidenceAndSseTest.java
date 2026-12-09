@@ -4,11 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,7 +117,7 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFLICT'")).isEqualTo(1);
 
         GridService.Grid grid = grids.build(venue(), DAY);
-        assertThat(grid.cells()).hasSize(6 * 13);
+        assertThat(grid.cells()).hasSize(6 * venue().hours().size());
         GridService.Cell taken = grid.cells().stream()
                 .filter(cell -> cell.court() == 2 && cell.time().equals("09:00")).findFirst().orElseThrow();
         assertThat(taken.state()).isEqualTo(GridService.CellState.CONFIRMED);
@@ -129,15 +127,5 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
         // No upload never means available.
         assertThat(other.state()).isEqualTo(GridService.CellState.UNKNOWN);
         assertThat(grid.toString()).doesNotContain("TEST-100").doesNotContain("Avery").doesNotContain("Blair");
-    }
-
-    private static void waitUntil(BooleanSupplier condition) {
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (!condition.getAsBoolean()) {
-            if (System.nanoTime() > deadline) {
-                throw new AssertionError("Condition not met within 5 seconds");
-            }
-            Thread.onSpinWait();
-        }
     }
 }

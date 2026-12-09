@@ -5,15 +5,18 @@ window.CourtGrid = (() => {
   const LABELS = { OBSERVED_BLANK: 'Available', CONFLICT: 'Conflict', UNKNOWN: 'Unknown' };
 
   function time(value) {
-    return value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    return value ? new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
   }
 
   function render(grid, gridEl, clickable) {
     if (!grid.published) {
-      gridEl.innerHTML = '<p class="muted">No sheet has been published for this date.</p>';
+      gridEl.innerHTML = '<p class="muted">No sheet has been published for today yet. An administrator publishes each day\'s sheet.</p>';
       return;
     }
     const byKey = new Map(grid.cells.map((c) => [c.court + '|' + c.time, c]));
+    // A live update redraws the grid; keep the keyboard on the cell it was on.
+    const focused = gridEl.contains(document.activeElement) && document.activeElement.matches('button.cell');
+    if (focused) remember(gridEl, document.activeElement);
     let html = '<table class="grid"><thead><tr><th scope="col">Time</th>';
     for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
     html += '</tr></thead><tbody>';
@@ -26,15 +29,23 @@ window.CourtGrid = (() => {
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
         if (cell.pendingReports) extra.push(cell.pendingReports + ' checking');
         if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
-        const content = label + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
+        // Unknown is the most common state; a quiet dot keeps booked and available cells easy to spot. Screen readers still hear the word.
+        const content = cell.state === 'UNKNOWN' && !extra.length
+          ? '<span class="dot" aria-hidden="true">·</span><span class="sr-only">' + label + '</span>'
+          : label + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
         html += '<td class="' + cell.state + '">' + (clickable
-          ? '<button type="button" class="cell" data-court="' + court + '" data-time="' + hour + '" data-state="'
+          ? '<button type="button" class="cell" tabindex="-1" data-court="' + court + '" data-time="' + hour + '" data-state="'
             + cell.state + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
           : content) + '</td>';
       }
       html += '</tr>';
     }
     gridEl.innerHTML = html + '</tbody></table>';
+    if (clickable) {
+      const active = cellAt(gridEl, gridEl.dataset.active) || gridEl.querySelector('button.cell');
+      remember(gridEl, active);
+      if (focused) active.focus({ preventScroll: true });
+    }
     // Arriving from a time on the court list (venue.html#t09:00): show that row once.
     const row = !scrolled && location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (row) {
@@ -44,11 +55,55 @@ window.CourtGrid = (() => {
     }
   }
 
-  /** Loads one venue's grid for date() now and on every server push; returns a function to switch dates. */
-  function mount({ gridEl, statusEl, venue, date, clickable = false }) {
+  function cellAt(gridEl, key) {
+    const [court, hour] = (key || '').split('|');
+    return key ? gridEl.querySelector('button.cell[data-court="' + court + '"][data-time="' + hour + '"]') : null;
+  }
+
+  /** The one cell the Tab key lands on, kept across redraws. */
+  function remember(gridEl, cell) {
+    for (const other of gridEl.querySelectorAll('button.cell[tabindex="0"]')) other.tabIndex = -1;
+    cell.tabIndex = 0;
+    gridEl.dataset.active = cell.dataset.court + '|' + cell.dataset.time;
+  }
+
+  /**
+   * The grid is one stop for the Tab key; arrow keys, Home, and End move between slots (the WAI-ARIA grid pattern),
+   * so a keyboard user does not tab through a hundred buttons.
+   */
+  function enableKeyboard(gridEl) {
+    gridEl.addEventListener('focusin', (event) => { if (event.target.matches('button.cell')) remember(gridEl, event.target); });
+    gridEl.addEventListener('keydown', (event) => {
+      const cell = event.target.closest('button.cell');
+      const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+      if (!cell || !(event.key in moves || event.key === 'Home' || event.key === 'End')) return;
+      const rows = [...gridEl.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('button.cell')]);
+      let row = rows.findIndex((r) => r.includes(cell));
+      let col = rows[row].indexOf(cell);
+      if (event.key === 'Home') col = 0;
+      else if (event.key === 'End') col = rows[row].length - 1;
+      else {
+        row = Math.min(rows.length - 1, Math.max(0, row + moves[event.key][0]));
+        col = Math.min(rows[row].length - 1, Math.max(0, col + moves[event.key][1]));
+      }
+      event.preventDefault();
+      remember(gridEl, rows[row][col]);
+      rows[row][col].focus();
+    });
+  }
+
+  /**
+   * Loads one venue's grid for date() now and on every server push, then calls onLoad(grid);
+   * returns a function that reloads it (the kiosk calls it when the day changes).
+   */
+  function mount({ gridEl, statusEl, venue, date, clickable = false, onLoad = () => {} }) {
+    if (clickable) enableKeyboard(gridEl);
     let stream;
-    const load = async () => render(await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/'
-      + date()), gridEl, clickable);
+    const load = async () => {
+      const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/' + date());
+      render(grid, gridEl, clickable);
+      onLoad(grid);
+    };
     const subscribe = () => {
       if (stream) stream.close();
       stream = new EventSource('/api/public/schedules/' + date() + '/stream');

@@ -2,7 +2,9 @@ package nyu.cs6103.courtwatch.schedule;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,18 @@ public class ScheduleService {
 
     public LocalDate today() {
         return LocalDate.now(clock);
+    }
+
+    /** The public pages show only today's sheet, because these courts are booked on the day, at the courts. */
+    public void requireToday(LocalDate date) {
+        if (!date.equals(today())) {
+            throw ApiException.badRequest("Only today's sheet is shown: these courts are booked on the day, at the courts.");
+        }
+    }
+
+    /** Time of day on the server clock (the demo test clock when one is set), to the minute. */
+    public LocalTime now() {
+        return LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES);
     }
 
     @Transactional

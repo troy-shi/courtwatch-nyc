@@ -125,6 +125,30 @@ public class AttendanceRepository {
                 .update();
     }
 
+    public record Upcoming(long sessionId, boolean started) {
+    }
+
+    /**
+     * Tracked sessions that have not ended and start by {@code soon}: the ones whose players should be
+     * reminded to check in. {@code started} tells the ones already under way from those about to start.
+     */
+    public List<Upcoming> notEndedStartingBy(OffsetDateTime now, OffsetDateTime soon, ZoneId zone) {
+        return jdbc.sql("""
+                SELECT cs.id, ((ps.schedule_date + cs.start_time) AT TIME ZONE :zone) <= :now AS started
+                FROM confirmed_sessions cs JOIN published_schedules ps ON ps.id = cs.schedule_id
+                WHERE cs.attendance_tracked AND cs.status = 'ACTIVE'
+                  AND ((ps.schedule_date + cs.start_time) AT TIME ZONE :zone) <= :soon
+                  AND ((ps.schedule_date + cs.start_time + make_interval(hours => cs.duration_hours))
+                       AT TIME ZONE :zone) > :now
+                ORDER BY cs.id
+                """)
+                .param("zone", zone.getId())
+                .param("now", now)
+                .param("soon", soon)
+                .query((rs, row) -> new Upcoming(rs.getLong("id"), rs.getBoolean("started")))
+                .list();
+    }
+
     /** Sessions whose end time has passed in the venue's time zone and were not yet evaluated. */
     public List<Long> dueForEvaluation(OffsetDateTime now, ZoneId zone) {
         return jdbc.sql("""

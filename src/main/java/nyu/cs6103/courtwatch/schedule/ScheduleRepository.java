@@ -5,7 +5,9 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -118,6 +120,29 @@ public class ScheduleRepository {
                         rs.getObject("slot_time", LocalTime.class),
                         rs.getObject("observed_at", OffsetDateTime.class)))
                 .list();
+    }
+
+    /** Published sheets on one weekday (ISO: 1 is Monday) in [from, to), and their confirmed court hours per hour. */
+    public record WeekdayHistory(int sheets, Map<LocalTime, Integer> bookedByHour) {
+    }
+
+    public WeekdayHistory weekdayHistory(long venueId, int isoWeekday, LocalDate from, LocalDate to) {
+        String sheetsOnWeekday = """
+                SELECT id FROM published_schedules
+                WHERE venue_id = :venueId AND schedule_date >= :from AND schedule_date < :to
+                  AND EXTRACT(ISODOW FROM schedule_date) = :weekday
+                """;
+        Map<String, Object> params = Map.of("venueId", venueId, "from", from, "to", to, "weekday", isoWeekday);
+        int sheets = jdbc.sql("SELECT COUNT(*) FROM (" + sheetsOnWeekday + ") sheets")
+                .params(params).query(Integer.class).single();
+        Map<LocalTime, Integer> booked = new HashMap<>();
+        jdbc.sql("SELECT slot_time, COUNT(*) AS booked FROM confirmed_slots WHERE schedule_id IN (" + sheetsOnWeekday
+                + ") GROUP BY slot_time")
+                .params(params)
+                .query(rs -> {
+                    booked.put(rs.getObject("slot_time", LocalTime.class), rs.getInt("booked"));
+                });
+        return new WeekdayHistory(sheets, booked);
     }
 
     public void insertBlankObservation(long scheduleId, int court, LocalTime slot, long adminId, OffsetDateTime at) {

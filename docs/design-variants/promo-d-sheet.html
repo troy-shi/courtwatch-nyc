@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo D · Paper Sheet</title>
+<style>
+/* Option D: a paper sheet; the player's row gets highlighted and the code is written in. 6 s. Press R to replay. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #f5f1e8; }
+.photo { position: absolute; left: 0; top: 0; width: 520px; height: 720px; background: url(img/fort-greene-park.jpg) center / cover; filter: saturate(.85);
+  animation: fadein 1s .1s both; }
+.copy { position: absolute; left: 580px; top: 80px; width: 640px; color: #1d1b16; }
+.copy .mast { font-size: 16px; letter-spacing: .14em; text-transform: uppercase; border-bottom: 2px solid #1d1b16; padding-bottom: 8px; }
+.copy h1 { font-family: Georgia, serif; font-size: 80px; line-height: 1; margin: 22px 0 8px; letter-spacing: -.02em; animation: in .8s .3s both; }
+.copy p { font-family: Georgia, serif; font-style: italic; font-size: 24px; color: #6f695c; margin: 0; animation: in .8s .6s both; }
+.sheet { position: absolute; left: 580px; top: 300px; width: 640px; background: #fffdf7; border: 1px solid #d8d0bd; border-radius: 4px; padding: 24px 28px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.12); animation: in .8s .9s both; }
+.sheet .head { display: grid; grid-template-columns: 90px 1fr 110px; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: #6f695c; padding-bottom: 8px; border-bottom: 1px solid #d8d0bd; }
+.row { display: grid; grid-template-columns: 90px 1fr 110px; align-items: center; padding: 14px 0; border-bottom: 1px solid #ece5d4; font-family: Georgia, serif; font-size: 22px; color: #1d1b16; }
+.row.me { background: #e7f0e6; margin: 0 -10px; padding: 14px 10px; animation: flash .6s 2.2s both; }
+.write { font-family: ui-monospace, Menlo, monospace; font-size: 30px; font-weight: 700; color: #a8452b; letter-spacing: .2em; opacity: 0; animation: in .4s 3.4s forwards; }
+.sig { font-family: "Snell Roundhand", "Brush Script MT", cursive; font-size: 30px; color: #1d1b16; }
+.caption { position: absolute; left: 580px; bottom: 60px; font-family: -apple-system, system-ui, sans-serif; font-size: 22px; color: #1d1b16; opacity: 0; animation: in .6s 4.4s forwards; }
+@keyframes in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes flash { from { background: #f6e3b0; } to { background: #e7f0e6; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="photo"></div>
+  <div class="copy">
+    <div class="mast">CourtWatch NYC</div>
+    <h1>Sign the sheet.</h1>
+    <p>Then show us the photo, with your code.</p>
+  </div>
+  <div class="sheet">
+    <div class="head"><span>Time</span><span>Players</span><span>Court</span></div>
+    <div class="row"><span>17:00</span><span>Jamie R.</span><span>2</span></div>
+    <div class="row me"><span>18:00</span><span class="sig">Alex K.</span><span>3</span></div>
+    <div class="row"><span>19:00</span><span></span><span>1</span></div>
+    <div class="write">Code: K7P</div>
+  </div>
+  <div class="caption">Ten minutes, one use. We confirm when the photo matches.</div>
+</div>
+<script>
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const stage = document.getElementById('stage');
+  stage.style.transform = 'scale(' + s + ')';
+  stage.style.left = ((innerWidth - 1280 * s) / 2) + 'px';
+  stage.style.top = ((innerHeight - 720 * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'r') return;
+  document.querySelectorAll('.stage *').forEach((el) => { el.style.animation = 'none'; el.offsetHeight; el.style.animation = ''; });
+});
+</script>
+</body>
+</html>

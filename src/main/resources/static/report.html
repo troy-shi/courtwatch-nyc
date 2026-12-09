@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Report · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="narrow">
 <header></header>
 <main>
-  <form class="panel" id="form">
+  <form class="panel form-steps" id="form">
     <h1>Report your sheet entry</h1>
     <p class="muted">At the courts: choose your court and time, get an on-site code, write it right next to your name on the
       paper sheet, and send a live photo of your entry. The server records the time it receives the report.</p>
+    <h2 class="step">Court and time</h2>
     <label for="venue">Courts</label>
     <select id="venue"></select>
     <div class="row">
@@ -39,20 +41,26 @@
         </select>
       </div>
     </div>
-    <h2 style="margin-top:16px">Players</h2>
+    <p class="muted" id="slotState" role="status"></p>
+    <h2 class="step">Players</h2>
     <div id="players"></div>
     <div class="actions" id="playerButtons" hidden>
       <button type="button" class="secondary" id="addPlayer">Add a player</button>
       <button type="button" class="secondary" id="removePlayer">Remove the last player</button>
     </div>
     <section class="code-box" id="codeBox">
-      <h2>On-site code</h2>
+      <h2 class="step">On-site code</h2>
       <p class="muted" id="codeHelp">Get a code while you stand at the courts. It works once, for this court and time, for 10 minutes.</p>
       <p class="site-code" id="codeValue" hidden></p>
       <button type="button" class="secondary" id="getCode">Get on-site code</button>
     </section>
+    <h2 class="step">Photo</h2>
     <label for="photo">Live photo of your sheet entry, with the code next to your name</label>
     <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment">
+    <figure class="preview" id="preview" hidden>
+      <img alt="The photo you chose" id="previewImage">
+      <figcaption class="muted">Check that your name, permit number, and the code are sharp and readable before you send.</figcaption>
+    </figure>
     <div id="demoPhoto" hidden>
       <button type="button" class="secondary" id="makePhoto">Use a synthetic test photo instead</button>
       <p class="muted" id="photoNote"></p>
@@ -70,7 +78,7 @@
 <script>
   const els = Object.fromEntries(['venue', 'court', 'time', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
     'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine',
-    'getCode', 'codeValue', 'codeHelp']
+    'getCode', 'codeValue', 'codeHelp', 'slotState']
     .map((id) => [id, document.getElementById(id)]));
   const LIMITS = { SINGLES: [2, 2], DOUBLES: [4, 8] };
   let user;
@@ -79,12 +87,24 @@
   let count = 2;
   let siteCode = null; // { id, code, expiresAt, position, court, time, venue }
   let countdown;
+  let nowHour = 0; // the current hour on the server clock: reports are for today, so earlier sessions have ended
+  let today;
+
+  /** The photo that will be sent (chosen or synthetic), so the player can check it is readable; none hides it. */
+  function showPreview(photo) {
+    const image = document.getElementById('previewImage');
+    if (image.src) URL.revokeObjectURL(image.src);
+    image.removeAttribute('src');
+    if (photo) image.src = URL.createObjectURL(photo);
+    document.getElementById('preview').hidden = !photo;
+  }
 
   /** A code belongs to one venue, court, and start time; choosing another one needs a new code. */
   function clearCode(reason) {
     if (!siteCode) return;
     siteCode = null;
     synthetic = null;
+    showPreview(els.photo.files[0]);
     els.photoNote.textContent = '';
     clearInterval(countdown);
     els.codeValue.hidden = true;
@@ -109,6 +129,27 @@
 
   const venue = () => venues.find((v) => v.slug === els.venue.value);
 
+  /**
+   * What today's public sheet already says about the chosen court and hours, before the player writes anything:
+   * a slot booked by someone else turns the report into a conflict for an administrator, so say so up front.
+   */
+  async function showSlotState() {
+    const grid = await CW.api('/api/public/venues/' + encodeURIComponent(els.venue.value) + '/schedules/' + today).catch(() => null);
+    const hours = els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
+    const start = Number(els.time.value.slice(0, 2));
+    const covered = Array.from({ length: hours }, (_, i) => String(start + i).padStart(2, '0') + ':00');
+    const cells = grid && grid.published ? grid.cells.filter((c) => c.court === Number(els.court.value) && covered.includes(c.time)) : [];
+    const where = 'Court ' + els.court.value + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: covered[0] }).time;
+    let text = '';
+    if (grid && !grid.published) text = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
+    else if (cells.some((c) => c.state === 'CONFIRMED')) {
+      text = where + ' already has a confirmed booking. If you signed this row too, your report is kept for an administrator to check.';
+    } else if (cells.some((c) => c.state === 'CONFLICT')) text = where + ' is marked as a conflict; an administrator is checking it.';
+    else if (cells.some((c) => c.pendingReports)) text = "Another player's report for " + where + ' is being checked.';
+    else if (cells.some((c) => c.state === 'OBSERVED_BLANK')) text = where + ' was last seen blank on the sheet.';
+    els.slotState.textContent = text;
+  }
+
   /** Court and hour choices follow the selected venue. */
   function fillVenue() {
     const v = venue();
@@ -117,12 +158,18 @@
     els.court.innerHTML = '';
     for (let c = 1; c <= v.courtCount; c++) els.court.add(new Option('Court ' + c, c));
     els.time.innerHTML = '';
-    for (let h = Number(v.opens.slice(0, 2)); h < Number(v.closes.slice(0, 2)); h++) {
+    for (let h = Number(v.opens.slice(0, 2)); h < CW.endHour(v.closes); h++) {
       const t = String(h).padStart(2, '0') + ':00';
-      els.time.add(new Option(t, t));
+      const option = new Option(h < nowHour ? t + ' (ended)' : t, t);
+      option.disabled = h < nowHour;
+      els.time.add(option);
     }
     if (court) els.court.value = court;
-    if (time) els.time.value = time;
+    // Keep the chosen hour; otherwise start at the current hour, the one a player at the courts most likely signed.
+    els.time.value = time || String(nowHour).padStart(2, '0') + ':00';
+    if (!els.time.value || els.time.selectedOptions[0].disabled) {
+      els.time.value = [...els.time.options].find((o) => !o.disabled)?.value ?? '';
+    }
   }
 
   /** Inputs for `count` players; values typed so far are kept when players are added or removed. */
@@ -160,7 +207,8 @@
       if (OPEN.includes(r.status)) {
         actions = '<div class="actions"><button class="secondary" data-edit="' + r.id + '" data-type="' + r.playType + '">Change players</button>'
           + '<button class="secondary" data-cancel="' + r.id + '">Withdraw report</button></div>';
-      } else if (r.status === 'CONFIRMED') {
+      } else if (r.status === 'CONFIRMED' && (r.date > today || (r.date === today && Number(r.startTime.slice(0, 2)) > nowHour))) {
+        // Only before the start: after that the server refuses, so the button would do nothing.
         actions = '<div class="actions"><button class="danger" data-cancel="' + r.id + '" data-confirmed="1">Cancel booking</button></div>';
       }
       return '<li id="r' + r.id + '"><strong>' + CW.escape(r.venueName) + ' · ' + CW.escape(r.date) + ' · Court ' + r.court + ' · '
@@ -168,6 +216,17 @@
         + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + actions
         + '<div class="edit" hidden></div></li>';
     }).join('') : '<li class="muted">No reports yet.</li>';
+    return reports;
+  }
+
+  /** Shows the new report under My reports and refreshes it while the background check runs (about 20 s at most). */
+  async function followReport(id) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const report = (await loadMine()).find((r) => r.id === id);
+      if (attempt === 0) document.getElementById('r' + id)?.scrollIntoView({ block: 'nearest' });
+      if (!report || report.status !== 'PENDING_PROCESSING') return;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
   }
 
   async function openEditor(id, playType, n) {
@@ -200,9 +259,13 @@
         CW.show(els.message, 'Players updated.');
         await loadMine();
       } else if (d.cancel) {
-        const question = d.confirmed ? 'Cancel this booking? The court slot becomes free for others.' : 'Withdraw this report?';
-        if (!confirm(question)) return;
-        const result = await CW.api('/api/reports/' + d.cancel + '/cancel', { method: 'POST' });
+        // Cancelling a booking needs a reason for the other players; withdrawing an unconfirmed report does not.
+        const answer = d.confirmed
+          ? await CW.confirmAction('Cancel this booking?', 'The court slot becomes free for others, and the other players are emailed your reason. '
+            + 'Cancelling before the start never counts as a warning.', 'Cancel booking', 'Keep it', 'Reason (for example: rain, injury)')
+          : await CW.confirmAction('Withdraw this report?', 'It will not be checked or confirmed.', 'Withdraw report', 'Keep it');
+        if (!answer) return;
+        const result = await CW.api('/api/reports/' + d.cancel + '/cancel', { method: 'POST', json: { reason: d.confirmed ? answer : null } });
         CW.show(els.message, result.change === 'CANCELLED' ? 'Booking cancelled.' : 'Report withdrawn.');
         await loadMine();
       }
@@ -212,6 +275,7 @@
   });
 
   els.playType.addEventListener('change', renderPlayers);
+  for (const id of ['venue', 'court', 'time', 'playType', 'hours']) els[id].addEventListener('change', showSlotState);
   els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
   els.removePlayer.addEventListener('click', () => { count--; renderPlayers(); });
   els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value);
@@ -234,11 +298,16 @@
       els.getCode.disabled = false;
     }
   });
-  els.photo.addEventListener('change', () => { synthetic = null; els.photoNote.textContent = ''; });
+  els.photo.addEventListener('change', () => {
+    synthetic = null;
+    els.photoNote.textContent = '';
+    showPreview(els.photo.files[0]);
+  });
   els.makePhoto.addEventListener('click', async () => {
     if (!siteCode) return CW.show(els.message, 'Get an on-site code first; the photo shows it next to your name.', false);
     synthetic = await SyntheticPhoto.create({ name: user.fullName, permit: user.permitNumber,
       court: els.court.value, time: els.time.value, code: siteCode.code });
+    showPreview(synthetic);
     els.photoNote.textContent = 'Synthetic photo ready for court ' + els.court.value + ' at ' + els.time.value
       + ' with code ' + siteCode.code + '.';
   });
@@ -267,11 +336,12 @@
       }
       form.append('photo', photo);
       const result = await CW.api('/api/reports', { method: 'POST', form });
-      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report received. It is being checked now.'
+      CW.show(els.message, result.status === 'REJECTED' ? result.reason : 'Report ' + result.reportId + ' received. '
+        + 'What happens next: if the photo matches your entry and the code, the booking is confirmed within a few seconds; '
+        + 'otherwise an administrator checks it. The status is under My reports.'
         + (position.demo ? ' (Sent with the demo venue location.)' : ''), result.status !== 'REJECTED');
       clearCode('Report sent. Get a new code for your next report.');
-      await loadMine();
-      setTimeout(loadMine, 2500);
+      await followReport(result.reportId);
     } catch (e) {
       CW.show(els.message, e.message, false);
     } finally {
@@ -283,6 +353,9 @@
     await CW.renderHeader('report.html');
     user = await CW.requireSignIn();
     const cfg = await CW.config();
+    nowHour = Number(cfg.now.slice(0, 2));
+    today = cfg.today;
+    CW.reloadOnNewDay(today);
     els.demoPhoto.hidden = !cfg.demoMode;
     venues = (await CW.api('/api/public/venues')).map((card) => card.venue);
     for (const v of venues) els.venue.add(new Option(v.name, v.slug));
@@ -293,6 +366,7 @@
     if (params.get('court')) els.court.value = params.get('court');
     if (params.get('time')) els.time.value = params.get('time');
     renderPlayers();
+    showSlotState();
     await loadMine();
   })().catch((e) => CW.show(els.message, e.message, false));
 </script>

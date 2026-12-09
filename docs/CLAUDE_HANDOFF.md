@@ -23,7 +23,7 @@ Read `docs/PROJECT_SUMMARY.md` first (in Chinese: the user's requirements, decis
 
 ```bash
 ./mvnw spring-boot:test-run   # demo at http://localhost:8080 with embedded PostgreSQL (port 54329)
-./mvnw test                   # 65 tests, all against a real embedded PostgreSQL
+./mvnw test                   # 81 tests, all against a real embedded PostgreSQL
 rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
@@ -57,14 +57,16 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 | Profile | Display name (unique, public), avatar (re-encoded 256 px PNG, public), bio; sheet names only for signed-in users | `account/AccountService`, `AccountController`, `AvatarController`, `schedule/SlotDetailsController`, `V8` |
 | Account | Change name, password (needs current one), email (needs a code; then sign in again); sign-in throttle (5 failures per login name and address in 15 minutes) | `account/AccountService`, `AccountController`, `LoginThrottle` |
 | Reports | Multipart upload, geofence, magic-byte check, metadata stripping, demo OCR, auto-confirm or review; withdraw open reports; change players while open | `report/*`, `evidence/*`, `ocr/*` |
-| Sessions | Confirm (doubles atomic), cancel by reporter before start, revoke by administrator (dismisses open warnings); ended sessions free slots and players through partial indexes | `confirmation/ConfirmationService`, `SessionChangeService`, `SessionRepository`, `V5` |
+| Sessions | Confirm (doubles atomic), cancel by reporter before start (a reason is required and emailed to the players; never a warning), revoke by administrator (dismisses open warnings); ended sessions free slots and players through partial indexes | `confirmation/ConfirmationService`, `SessionChangeService`, `SessionRepository`, `V5` |
 | Admin | Publish sheet, review, approve disputed reports instead, transcribe booked, blank, or clear rows, revoke sessions, disable accounts, change log | `admin/*`, `admin.html` |
 | Attendance | Check-in strictly inside the session window with location; scheduled evaluation creates pending warnings; ended sessions skipped | `attendance/*`, `warning/*` |
 | Pages | Court list (`index.html`: search, distance sort in the browser, welcome card, QR code), venue page with cover and grid, kiosk per venue with QR, explained location prompt with labeled demo fallback, calendar export (`.ics`), browser password saving | `static/js/app.js`, `grid.js`, `index.html`, `venue.html`, `kiosk.html`, `web/ShareController` |
-| Notifications | Booking confirmed, cancelled, revoked, and warning decisions emailed through durable jobs; one `Mailer` (SMTP or log) | `notification/*` |
+| Notifications | Booking confirmed, cancelled, revoked, check-in reminders (5 minutes before and at the start, from `AttendanceScheduler.enqueueCheckInReminders`), and warning decisions emailed through durable jobs; one `Mailer` (SMTP or log), optionally redirected to one test inbox by `COURTWATCH_MAIL_REDIRECT_TO` | `notification/*` |
+| Appeals | A player appeals a confirmed warning once (`POST /api/warnings/{id}/appeal`, status `APPEALED`, still counts); `WarningService.decide` on an appealed warning upholds (`CONFIRMED`, original `decided_at` kept) or overturns (`DISMISSED`); final | `warning/WarningService`, `V12` |
+| Trends and pause | `GET /api/public/venues/{slug}/busy/{date}` (public endpoints accept only today, `ScheduleService.requireToday`): average confirmed courts per hour on the same weekday over the previous eight weeks of finished, published days (venue page "Usually busy"); three confirmed warnings pause reporting for seven days after the latest one (`WarningService.requireReportingAllowed`, checked when issuing a code and when submitting) | `schedule/GridService.usuallyBusy`, `ScheduleRepository.weekdayHistory`, `warning/WarningService` |
 | Operations | Request id on every log line and in `X-Request-Id` (jobs log as `job-<id>`); closed SSE streams are not errors; clean shutdown order | `web/RequestIdFilter`, `web/ApiExceptionHandler`, `sse/SseRegistry` |
 
-Tests (65): `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
+Tests (81): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTest`, `schedule/VenueHoursTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
 
 ## Gotchas
 
@@ -72,7 +74,19 @@ Tests (65): `ConcurrencyIntegrationTest`, `ConfirmationRulesTest`, `AttendanceIn
 - Tests share one Spring context. `PostgresIntegrationTest` truncates tables, deletes test venues, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
 - The grid shows `CONFLICT` only for a confirmed booking contradicted by a later blank observation; disputed reports without a booking show as `UNKNOWN` with a count.
 - Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
-- New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 9).
+- New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 12).
+- Fort Greene's courts are at DeKalb Ave & S. Portland Ave (NYC Parks facility listing); V11 fixed the earlier wrong "Washington Park" address and moved the point from the middle of the park to the middle of the six courts (OpenStreetMap). Check real-world facts against an official source before writing them into seed data.
+- "Until midnight" is stored as `closes_at = 23:59:59.999999` (V10 sets it for Fort Greene). Use `Venue.endHour()`, `closingLabel()` and `Venue.hasEnded(...)`; never add hours to a `LocalTime` for an end time (23:00 + 1 h wraps to 00:00). The admin form accepts `24:00`.
+- `/api/public/config` returns `today` and `now` from the server clock; pages must use them, not the browser clock.
+- Five design versions live in `css/app.css` as token sets on `<html data-design=...>` (court default, clean, clay, grass, editorial), each dark by default and light when the browser asks. `?design=clay` or the footer picker switches it (stored in localStorage). Chinese is an optional reading aid: `app.js` swaps English text nodes using the `ZH` table; English stays the source text.
+- The user chose **Night Court** (the default, no `data-design` attribute) as the final design (2026-11-28). Its home hero and welcome screen use `static/img/courts-nyc.jpg`, a photo the user took (2026-12-09), so it may be committed and published. The older `static/img/hero.jpg` (a press photo with no known license) is no longer used; it stays in `.gitignore` together with `docs/design-variants/img/moment-a.jpg` and `moment-b.jpg`, and must never be committed or published.
+- `index.html` opens with a start screen (`.intro`, styles at the end of `app.css`): the animation from `docs/design-variants/promo-f-tennis.html` on a scaled 1280 × 720 stage. It plays once per browser tab (sessionStorage `cw-intro`), only on screens at least 700 × 420; "Choose a court" or Escape closes it, and `/?intro` plays it again. Its text must stay true to the app (the example card's button is the real "Get on-site code").
+- The demo seeder (`admin/DemoDataSeeder`) publishes today's sheet at start and every minute (so a demo left running past midnight still has one) and fills past days that have no sheet with six weeks of synthetic transcribed bookings for the busy chart; days with a real sheet are never touched.
+- Shared front-end helpers in `app.js`: `renderHeader` also adds the skip link and the password Show/Hide buttons (safe to call twice); `CW.showErrors(form, box, error)` shows server field errors GOV.UK-style (fields found by id or `data-field`). Concurrent tests use `runTogether` from `PostgresIntegrationTest`.
+- `SecurityConfig` sends a Content-Security-Policy that allows only same-site scripts, styles, and images (inline page scripts allowed). Loading anything from another site (a CDN, web fonts) needs the policy changed first.
+- Unknown page addresses get `static/error/404.html`; only `/api/` paths get a JSON 404 (`ApiExceptionHandler.handleNoResource`).
+- `PepperedPasswordEncoder` stores BCrypt of HMAC-SHA256(pepper, password), so passwords of any length work (BCrypt reads only 72 bytes); hashes made earlier as BCrypt(password + pepper) still match.
+- Public demo (2026-12-09): AWS Lightsail in Ohio (us-east-2), 1 GB, Ubuntu 24.04, Caddy for HTTPS on `<ip-with-dashes>.sslip.io`. `deploy/lightsail/deploy.sh <ip> <key.pem>` builds, uploads, and restarts; see `docs/DEPLOY_LIGHTSAIL.md`. The SSH key stays outside the project.
 - Job queue times (claim, lease, retry) use real time (`Clock.systemUTC()` in `JobDispatcher`, `CURRENT_TIMESTAMP` on enqueue); only business rules use the adjustable clock. Tests that age a job edit `available_at`/`claimed_at` with real time.
 - Every player report needs an on-site code: tests use `siteCode(...)` / `submitMatchingSingles` (which embeds the code in the synthetic photo).
 - Tests use `venue()` (Fort Greene, seeded by V7); `PostgresIntegrationTest` deletes other venues between tests.

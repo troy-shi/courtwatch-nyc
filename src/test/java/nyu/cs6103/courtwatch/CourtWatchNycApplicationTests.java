@@ -10,7 +10,14 @@ class CourtWatchNycApplicationTests extends PostgresIntegrationTest {
 
 	@Test
 	void contextLoadsAndMigrationsApply() {
-		assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success")).isEqualTo(9);
+		assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success")).isEqualTo(12);
+	}
+
+	@Test
+	void fortGreeneIsAtItsCourtsCorner() {
+		assertThat(count("SELECT COUNT(*) FROM venues WHERE slug = 'fort-greene-park'"
+				+ " AND address = 'DeKalb Ave & S. Portland Ave, Brooklyn, NY' AND latitude = 40.690554 AND longitude = -73.975459"))
+				.isEqualTo(1);
 	}
 
 }

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo E · Key Text</title>
+<style>
+/* Option E: the key text appears in order and stays on screen at the end (no fade-outs). 7 s. Press R to replay. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #0d1210; }
+.photo { position: absolute; inset: 0; background: url(img/fort-greene-park.jpg) center 70% / cover; animation: kenburns 7s ease-out forwards; }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.78) 0%, rgba(0,0,0,.25) 60%, rgba(0,0,0,.1) 100%); }
+@keyframes kenburns { from { transform: scale(1.1); } to { transform: scale(1); } }
+
+.brand { position: absolute; left: 64px; top: 56px; color: #c8f25a; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; font-size: 22px;
+  opacity: 0; animation: in .6s .2s forwards; }
+
+/* Key text block: venue name is the first thing that appears and it stays. */
+.key { position: absolute; left: 64px; top: 190px; width: 620px; color: #fff; }
+.key h1 { margin: 0; font-size: 96px; line-height: .95; letter-spacing: -.04em; font-weight: 900; opacity: 0; transform: translateY(30px);
+  animation: in .8s .5s forwards; }
+.key p { margin: 18px 0 0; font-size: 30px; color: #e3ebe6; opacity: 0; transform: translateY(20px); animation: in .8s 1.3s forwards; }
+.key .sub { margin-top: 26px; display: inline-block; background: #c8f25a; color: #0d1210; font-weight: 800; font-size: 26px; padding: 14px 22px; border-radius: 999px;
+  opacity: 0; animation: in .6s 2.2s forwards; }
+
+/* Booking card, then the confirmation with the code. */
+.card { position: absolute; right: 64px; top: 170px; width: 420px; background: #fff; color: #14201a; border-radius: 24px; padding: 24px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.4); opacity: 0; transform: translateX(60px); animation: in .8s 2.6s forwards; }
+.card .k { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #6b7670; }
+.card h2 { margin: 6px 0 14px; font-size: 32px; letter-spacing: -.02em; }
+.rows { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.box { background: #f2f5f3; border-radius: 14px; padding: 12px; font-size: 20px; font-weight: 700; }
+.box small { display: block; font-size: 12px; font-weight: 600; color: #6b7670; text-transform: uppercase; letter-spacing: .08em; }
+.btn { margin-top: 16px; background: #0d1210; color: #c8f25a; border-radius: 999px; padding: 16px; text-align: center; font-weight: 800; font-size: 21px;
+  animation: press .4s 3.9s both; }
+.confirm { position: absolute; inset: 0; background: #c8f25a; color: #0d1210; padding: 26px 24px; border-radius: 24px; opacity: 0;
+  animation: in .6s 4.6s forwards; }
+.confirm .tick { font-size: 40px; font-weight: 900; }
+.confirm h3 { margin: 6px 0 6px; font-size: 30px; letter-spacing: -.02em; }
+.confirm .muted { font-size: 17px; margin: 0; }
+.code { margin-top: 16px; font: 900 52px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em; background: #0d1210; color: #c8f25a; border-radius: 16px; padding: 18px; text-align: center; }
+.foot { position: absolute; left: 64px; bottom: 56px; color: #fff; font-size: 24px; opacity: 0; animation: in .6s 5.2s forwards; }
+
+@keyframes in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes press { 0% { transform: scale(1); } 50% { transform: scale(.96); } 100% { transform: scale(1); } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="photo"></div>
+  <div class="shade"></div>
+  <div class="brand">CourtWatch NYC</div>
+  <div class="key">
+    <h1>Fort Greene Park</h1>
+    <p>Six permit courts · book in a tap</p>
+    <span class="sub">Report a booking</span>
+  </div>
+  <div class="card">
+    <div class="k">Court 3 · Today</div>
+    <h2>Fort Greene Park</h2>
+    <div class="rows">
+      <div class="box"><small>Start</small>18:00</div>
+      <div class="box"><small>Length</small>1 hour</div>
+      <div class="box"><small>Type</small>Doubles</div>
+      <div class="box"><small>Players</small>4</div>
+    </div>
+    <div class="btn">Report booking</div>
+    <div class="confirm">
+      <div class="tick">✓</div>
+      <h3>Write this code</h3>
+      <p class="muted">Beside your signature on the sheet. Ten minutes, one use.</p>
+      <div class="code">K7P</div>
+    </div>
+  </div>
+  <div class="foot">Sign the sheet. Show the code. We confirm the booking.</div>
+</div>
+<script>
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const stage = document.getElementById('stage');
+  stage.style.transform = 'scale(' + s + ')';
+  stage.style.left = ((innerWidth - 1280 * s) / 2) + 'px';
+  stage.style.top = ((innerHeight - 720 * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'r') return;
+  document.querySelectorAll('.stage *').forEach((el) => { el.style.animation = 'none'; el.offsetHeight; el.style.animation = ''; });
+});
+</script>
+</body>
+</html>

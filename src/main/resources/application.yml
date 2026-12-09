@@ -14,8 +14,18 @@ spring:
     multipart:
       max-file-size: 8MB
       max-request-size: 9MB
+  web:
+    resources:
+      cache:
+        # Browsers keep pages, styles, and scripts but ask the server first (304 Not Modified) before reusing them,
+        # so a phone on slow Wi-Fi loads faster and still never shows an old version.
+        cachecontrol:
+          no-cache: true
 
 server:
+  # Pages, scripts, and JSON are compressed; the live-update stream is not on the list, so it is never buffered.
+  compression:
+    enabled: true
   error:
     include-message: never
     include-stacktrace: never
@@ -62,6 +72,8 @@ courtwatch:
     username: ${COURTWATCH_MAIL_USERNAME:}
     password: ${COURTWATCH_MAIL_PASSWORD:}
     from: ${COURTWATCH_MAIL_FROM:}
+    # Testing only: send every email to this one inbox (the real recipient is named in the text).
+    redirect-to: ${COURTWATCH_MAIL_REDIRECT_TO:}
   verification:
     code-ttl-minutes: 10
     resend-cooldown-seconds: 60
