@@ -128,7 +128,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 80 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 88 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -145,7 +145,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `SiteCodeTest` | On-site codes only inside the venue area, hard-to-misread characters, 10-minute expiry, one report per code, same court and time, must appear in the photo, hourly limit |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
 | `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
-| `MidnightSessionTest`, `schedule/VenueHoursTest` | A venue open until midnight: the 23:00 session can still be reported and confirmed at 23:10; closing times that are not on the hour never schedule past closing |
+| `LastSessionTest`, `schedule/VenueHoursTest` | Fort Greene closes at 21:00 like its paper sheet (7a to 8p): the 20:00 session is reported and confirmed at 20:10, and nothing starts at 21:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
 | `CourtWatchNycApplicationTests` | All 12 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives
