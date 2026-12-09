@@ -23,7 +23,7 @@ Read `docs/PROJECT_SUMMARY.md` first (in Chinese: the user's requirements, decis
 
 ```bash
 ./mvnw spring-boot:test-run   # demo at http://localhost:8080 with embedded PostgreSQL (port 54329)
-./mvnw test                   # 81 tests, all against a real embedded PostgreSQL
+./mvnw test                   # 86 tests, all against a real embedded PostgreSQL
 rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
@@ -66,7 +66,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 | Trends and pause | `GET /api/public/venues/{slug}/busy/{date}` (public endpoints accept only today, `ScheduleService.requireToday`): average confirmed courts per hour on the same weekday over the previous eight weeks of finished, published days (venue page "Usually busy"); three confirmed warnings pause reporting for seven days after the latest one (`WarningService.requireReportingAllowed`, checked when issuing a code and when submitting) | `schedule/GridService.usuallyBusy`, `ScheduleRepository.weekdayHistory`, `warning/WarningService` |
 | Operations | Request id on every log line and in `X-Request-Id` (jobs log as `job-<id>`); closed SSE streams are not errors; clean shutdown order | `web/RequestIdFilter`, `web/ApiExceptionHandler`, `sse/SseRegistry` |
 
-Tests (81): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTest`, `schedule/VenueHoursTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
+Tests (86): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTest`, `schedule/VenueHoursTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
 
 ## Gotchas
 
@@ -86,6 +86,7 @@ Tests (81): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTe
 - `SecurityConfig` sends a Content-Security-Policy that allows only same-site scripts, styles, and images (inline page scripts allowed). Loading anything from another site (a CDN, web fonts) needs the policy changed first.
 - Unknown page addresses get `static/error/404.html`; only `/api/` paths get a JSON 404 (`ApiExceptionHandler.handleNoResource`).
 - `PepperedPasswordEncoder` stores BCrypt of HMAC-SHA256(pepper, password), so passwords of any length work (BCrypt reads only 72 bytes); hashes made earlier as BCrypt(password + pepper) still match.
+- `ocr/ClaudeOcrEngine` (`courtwatch.ocr.engine=claude`, needs `ANTHROPIC_API_KEY`) transcribes every line of a real sheet photo with `claude-haiku-5-5` (the user chose the cheapest model) through structured output, and picks the line whose on-site code matches; in the demo profile synthetic photos are still read locally. `ReportProcessingHandler.mismatches` needs every digit and the code exact, names only `NAME_SIMILARITY` (0.75, edit distance over letters).
 - Public demo (2026-12-09): AWS Lightsail in Ohio (us-east-2), 1 GB, Ubuntu 24.04, Caddy for HTTPS on `<ip-with-dashes>.sslip.io`. `deploy/lightsail/deploy.sh <ip> <key.pem>` builds, uploads, and restarts; see `docs/DEPLOY_LIGHTSAIL.md`. The SSH key stays outside the project.
 - Job queue times (claim, lease, retry) use real time (`Clock.systemUTC()` in `JobDispatcher`, `CURRENT_TIMESTAMP` on enqueue); only business rules use the adjustable clock. Tests that age a job edit `available_at`/`claimed_at` with real time.
 - Every player report needs an on-site code: tests use `siteCode(...)` / `submitMatchingSingles` (which embeds the code in the synthetic photo).

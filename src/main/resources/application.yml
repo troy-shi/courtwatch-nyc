@@ -81,7 +81,8 @@ courtwatch:
     max-attempts: 5
   ocr:
     # demo reads the synthetic text layer of test photos and is only for the demo profile and tests.
-    # Without an engine every photo goes to an administrator.
+    # claude reads handwriting with Claude Haiku 5.5 and needs ANTHROPIC_API_KEY; in the demo profile it
+    # still reads test photos locally. Without an engine every photo goes to an administrator.
     engine: ${COURTWATCH_OCR_ENGINE:none}
     confidence-threshold: 0.80
   bootstrap-admin:

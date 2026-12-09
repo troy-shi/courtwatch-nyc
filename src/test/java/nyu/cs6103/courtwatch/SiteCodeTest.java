@@ -63,6 +63,28 @@ class SiteCodeTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLooselyWrittenNameStillMatchesButEveryDigitMustBeExact() {
+        publishDay(admin());
+        Account avery = player("Avery Test", "TEST-1001");
+        ReportService.SiteCode first = siteCode(avery, 1, "09:00");
+        long blurredName = reportService.submit(avery, singles(avery, 1, "09:00", first.id()),
+                photo(SyntheticPhotos.entry("Avary Tesl", "TEST-1001", 1, "09:00", 0.95, first.code()))).reportId();
+        ReportService.SiteCode second = siteCode(avery, 2, "10:00");
+        long wrongDigit = reportService.submit(avery, singles(avery, 2, "10:00", second.id()),
+                photo(SyntheticPhotos.entry("Avery Test", "TEST-1007", 2, "10:00", 0.95, second.code()))).reportId();
+        ReportService.SiteCode third = siteCode(avery, 3, "11:00");
+        long otherName = reportService.submit(avery, singles(avery, 3, "11:00", third.id()),
+                photo(SyntheticPhotos.entry("Morgan Lee", "TEST-1001", 3, "11:00", 0.95, third.code()))).reportId();
+        drainJobs();
+
+        assertThat(reportStatus(blurredName)).isEqualTo("CONFIRMED");
+        assertThat(reportStatus(wrongDigit)).isEqualTo("PENDING_REVIEW");
+        assertThat(jdbc.sql("SELECT rejection_reason FROM reports WHERE id = :id").param("id", wrongDigit)
+                .query(String.class).single()).contains("permit number");
+        assertThat(reportStatus(otherName)).isEqualTo("PENDING_REVIEW");
+    }
+
+    @Test
     void aCodeWorksOnceAndMustAppearInThePhoto() {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");

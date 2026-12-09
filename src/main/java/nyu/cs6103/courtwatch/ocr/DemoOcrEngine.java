@@ -28,10 +28,16 @@ public class DemoOcrEngine implements OcrEngine {
     private static final int MAX_CHUNK_BYTES = 64 * 1024;
 
     @Override
-    public OcrReading read(Path image) throws IOException {
+    public OcrReading read(Path image, String expectedSiteCode) throws IOException {
+        OcrReading reading = readTextLayer(image);
+        return reading != null ? reading : OcrReading.nothing("No readable text layer found; administrator review needed.");
+    }
+
+    /** The synthetic entry of a test photo, or null for a photo without the demo text layer. */
+    public static OcrReading readTextLayer(Path image) throws IOException {
         String text = findTextChunk(image);
         if (text == null) {
-            return OcrReading.nothing("No readable text layer found; administrator review needed.");
+            return null;
         }
         Map<String, String> fields = new HashMap<>();
         for (String part : text.split(";")) {

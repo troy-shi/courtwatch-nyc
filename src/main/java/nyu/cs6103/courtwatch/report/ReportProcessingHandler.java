@@ -44,7 +44,7 @@ public class ReportProcessingHandler implements JobHandler {
     private final EvidenceRepository evidence;
     private final EvidenceStorage storage;
     private final EvidenceProcessor processor;
-    /** Absent outside the demo until a real engine exists; every photo then goes to review. */
+    /** Absent when no engine is configured; every photo then goes to review. */
     private final OcrEngine ocr;
     private final OcrResultRepository ocrResults;
     private final AccountRepository accounts;
@@ -113,9 +113,10 @@ public class ReportProcessingHandler implements JobHandler {
             sendToReview(report, "No automatic text recognition; an administrator checks the photo.");
             return;
         }
+        String siteCode = reports.siteCodeForReport(reportId).orElse(null);
         OcrEngine.OcrReading reading;
         try {
-            reading = ocr.read(storage.resolve("original", file.get().storageName()));
+            reading = ocr.read(storage.resolve("original", file.get().storageName()), siteCode);
         } catch (IOException exception) {
             reading = OcrEngine.OcrReading.nothing("Text recognition failed: " + exception.getMessage());
         }
@@ -126,7 +127,7 @@ public class ReportProcessingHandler implements JobHandler {
             return;
         }
         Account reporter = accounts.findById(report.reporterId()).orElseThrow();
-        List<String> mismatches = mismatches(reading, reporter, report, reports.siteCodeForReport(reportId).orElse(null));
+        List<String> mismatches = mismatches(reading, reporter, report, siteCode);
         if (!mismatches.isEmpty()) {
             sendToReview(report, "Recognized entry does not match: " + String.join(", ", mismatches) + ".");
             return;
@@ -143,14 +144,15 @@ public class ReportProcessingHandler implements JobHandler {
 
     /**
      * The photographed entry must match the account and the court and time the player selected, and
-     * show the on-site code issued for this report.
+     * show the on-site code issued for this report. Every digit and the code must be exact; handwritten
+     * names only need to be close (see {@link #NAME_SIMILARITY}).
      */
     static List<String> mismatches(OcrEngine.OcrReading reading, Account reporter, Report report, String siteCode) {
         List<String> mismatches = new ArrayList<>();
         if (siteCode != null && (reading.siteCode() == null || !reading.siteCode().trim().equalsIgnoreCase(siteCode))) {
             mismatches.add("on-site code");
         }
-        if (!normalizeName(reading.name()).equals(normalizeName(reporter.fullName()))) {
+        if (nameSimilarity(reading.name(), reporter.fullName()) < NAME_SIMILARITY) {
             mismatches.add("name");
         }
         if (reading.permitNumber() == null
@@ -166,8 +168,36 @@ public class ReportProcessingHandler implements JobHandler {
         return mismatches;
     }
 
-    private static String normalizeName(String name) {
-        return name == null ? "" : name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    /** Letters a hand can blur (a/o, n/u, rn/m) still pass at this level; a different name does not. */
+    static final double NAME_SIMILARITY = 0.75;
+
+    /** 1 minus the edit distance over the longer name, comparing letters and digits only, ignoring case, spacing and punctuation. */
+    static double nameSimilarity(String read, String expected) {
+        String a = comparable(read);
+        String b = comparable(expected);
+        if (a.isEmpty() || b.isEmpty()) {
+            return 0.0;
+        }
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            previous[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int substitution = previous[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                current[j] = Math.min(substitution, Math.min(previous[j], current[j - 1]) + 1);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return 1.0 - (double) previous[b.length()] / Math.max(a.length(), b.length());
+    }
+
+    private static String comparable(String name) {
+        return name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     private void sendToReview(Report report, String reason) {

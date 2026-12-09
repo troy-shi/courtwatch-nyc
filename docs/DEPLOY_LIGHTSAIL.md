@@ -26,7 +26,20 @@ deploy/lightsail/deploy.sh <固定IP> <密钥路径>
 
 它会：跑测试并打包 → 删掉来源不明的首页照片 → 上传到服务器 → 第一次运行时装好 Java、PostgreSQL、Caddy，生成数据库密码和 pepper（只存在服务器的 `/etc/courtwatch/courtwatch.env`）→ 启动程序。以后改了代码，再跑同一条命令就是更新。`SKIP_TESTS=1` 跳过测试。
 
-## 三、日常操作
+## 三、开启手写识别（可选，需要 Anthropic API key）
+
+真实拍的签到单由 Claude Haiku 5.5 识别（`courtwatch.ocr.engine=claude`）：数字和现场码必须完全一致，名字只需相似。合成测试照片仍在服务器本地识别，不调用 API。
+
+1. 在 <https://platform.claude.com> 充值并创建 API key（和 claude.ai 会员分开计费，每张照片约 0.1 美分以内）。
+2. 在你自己的终端运行下面这条命令，按提示粘贴 key（输入时不显示，也不会留在命令历史里）：
+
+   ```bash
+   ssh -t -i ~/.ssh/courtwatch-lightsail-us-east-2.pem ubuntu@<固定IP> 'read -rsp "Paste API key: " K; echo; printf "ANTHROPIC_API_KEY=%s\nCOURTWATCH_OCR_ENGINE=claude\n" "$K" | sudo tee -a /etc/courtwatch/courtwatch.env >/dev/null; sudo systemctl restart courtwatch; echo done'
+   ```
+
+3. 关掉识别：删掉 `/etc/courtwatch/courtwatch.env` 里这两行，再 `sudo systemctl restart courtwatch`；照片又回到管理员审核。
+
+## 四、日常操作
 
 | 要做什么 | 命令 |
 |---|---|
@@ -36,7 +49,7 @@ deploy/lightsail/deploy.sh <固定IP> <密钥路径>
 | 暂时关掉网站 | 连上后 `sudo systemctl stop courtwatch`。注意：Lightsail 服务器停机（Stop）也照样计费 |
 | 彻底删除、停止计费 | Lightsail 控制台删除服务器，再删除固定 IP（没绑定的固定 IP 要收费） |
 
-## 四、注意
+## 五、注意
 
 - 默认用**演示模式**（`test1`–`test50`、演示识别、可调时钟），密码写在文档里，公开期间谁都能登录。要正式上线，先改测试密码，或在服务器上把 `SPRING_PROFILES_ACTIVE` 改成 `default` 再重启。
 - 程序只监听服务器本机（127.0.0.1），外面只能经过 Caddy 的 HTTPS 访问。
