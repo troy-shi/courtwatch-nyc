@@ -171,8 +171,23 @@ public class ReportProcessingHandler implements JobHandler {
     /** Letters a hand can blur (a/o, n/u, rn/m) still pass at this level; a different name does not. */
     static final double NAME_SIMILARITY = 0.75;
 
-    /** 1 minus the edit distance over the longer name, comparing letters and digits only, ignoring case, spacing and punctuation. */
+    /**
+     * A sheet row may list several players ("Avery Test + Morgan Lee"); the best-matching name counts. Each is
+     * compared as 1 minus the edit distance over the longer name, on letters and digits only, ignoring case,
+     * spacing and punctuation.
+     */
     static double nameSimilarity(String read, String expected) {
+        if (read == null) {
+            return 0.0;
+        }
+        double best = 0.0;
+        for (String name : read.split("\\s*(?:[+/&,]|\\band\\b)\\s*")) {
+            best = Math.max(best, similarity(name, expected));
+        }
+        return best;
+    }
+
+    private static double similarity(String read, String expected) {
         String a = comparable(read);
         String b = comparable(expected);
         if (a.isEmpty() || b.isEmpty()) {

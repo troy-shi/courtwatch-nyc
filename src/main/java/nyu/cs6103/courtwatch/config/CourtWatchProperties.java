@@ -35,7 +35,8 @@ public record CourtWatchProperties(
     public record Verification(int codeTtlMinutes, int resendCooldownSeconds, int maxSendsPerHour, int maxAttempts) {
     }
 
-    public record Ocr(String engine, double confidenceThreshold) {
+    /** claudeThinking: let the claude engine think before answering (slower; off reads the sheet directly). */
+    public record Ocr(String engine, double confidenceThreshold, boolean claudeThinking) {
     }
 
     public record BootstrapAdmin(String email, String password, String name, String permitNumber) {

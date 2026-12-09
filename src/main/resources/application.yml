@@ -84,7 +84,12 @@ courtwatch:
     # claude reads handwriting with Claude Haiku 5.5 and needs ANTHROPIC_API_KEY; in the demo profile it
     # still reads test photos locally. Without an engine every photo goes to an administrator.
     engine: ${COURTWATCH_OCR_ENGINE:none}
-    confidence-threshold: 0.80
+    # With claude use 0.5: its prompt defines below 0.5 as "a digit or code character is unclear", and every
+    # digit and the code must still match exactly.
+    confidence-threshold: ${COURTWATCH_OCR_CONFIDENCE_THRESHOLD:0.80}
+    # Off by default: measured on the server (2026-12-09) reads took 2-4 s instead of 5-9 s, with every field
+    # still read exactly on test sheets.
+    claude-thinking: ${COURTWATCH_OCR_CLAUDE_THINKING:false}
   bootstrap-admin:
     email: ${COURTWATCH_ADMIN_EMAIL:}
     password: ${COURTWATCH_ADMIN_PASSWORD:}

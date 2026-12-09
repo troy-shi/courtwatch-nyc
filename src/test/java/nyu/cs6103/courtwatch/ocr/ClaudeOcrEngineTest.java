@@ -33,6 +33,14 @@ class ClaudeOcrEngineTest {
     }
 
     @Test
+    void aCodeMisreadByOneCharacterStillPicksThatLineSoTheMismatchIsRecorded() {
+        Line misread = new Line("3", "16:00", "Avery Test", "TEST-1001", "RFR", 0.8);
+        OcrEngine.OcrReading reading = ClaudeOcrEngine.pick(List.of(OTHER, misread), "R7R");
+        assertThat(reading.siteCode()).isEqualTo("RFR");
+        assertThat(reading.name()).isEqualTo("Avery Test");
+    }
+
+    @Test
     void severalLinesWithoutTheCodeOrNoLinesGiveNothing() {
         assertThat(ClaudeOcrEngine.pick(List.of(OTHER, OTHER), "A7C").confidence()).isZero();
         assertThat(ClaudeOcrEngine.pick(List.of(), "A7C").diagnostic()).contains("No handwritten line");

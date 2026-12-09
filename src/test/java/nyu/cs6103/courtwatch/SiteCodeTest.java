@@ -68,7 +68,7 @@ class SiteCodeTest extends PostgresIntegrationTest {
         Account avery = player("Avery Test", "TEST-1001");
         ReportService.SiteCode first = siteCode(avery, 1, "09:00");
         long blurredName = reportService.submit(avery, singles(avery, 1, "09:00", first.id()),
-                photo(SyntheticPhotos.entry("Avary Tesl", "TEST-1001", 1, "09:00", 0.95, first.code()))).reportId();
+                photo(SyntheticPhotos.entry("Morgan Lee + Avary Tesl", "TEST-1001", 1, "09:00", 0.95, first.code()))).reportId();
         ReportService.SiteCode second = siteCode(avery, 2, "10:00");
         long wrongDigit = reportService.submit(avery, singles(avery, 2, "10:00", second.id()),
                 photo(SyntheticPhotos.entry("Avery Test", "TEST-1007", 2, "10:00", 0.95, second.code()))).reportId();

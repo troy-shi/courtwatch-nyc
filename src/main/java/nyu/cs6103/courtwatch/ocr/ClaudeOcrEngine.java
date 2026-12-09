@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,6 +21,8 @@ import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.anthropic.models.messages.ThinkingConfigDisabled;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
@@ -39,13 +43,16 @@ public class ClaudeOcrEngine implements OcrEngine {
     private static final Pattern TIME = Pattern.compile("(\\d{1,2}):(\\d{2})");
 
     private static final String PROMPT = """
-            This is a photo of a tennis court sign-in sheet. Each line has a court number, a start time, a player's
-            name, a permit number, and a 3-character on-site code. Transcribe every line that has handwriting.
+            This is a photo of a tennis court sign-up sheet. It is a table: the big label on the left (7a, 8a ... 12p,
+            1p ... 8p) is the start time of the six rows next to it; each row has a printed court number 1-6, the
+            names of the players (several names joined by + or /), a permit number, and a 3-character on-site code
+            in the CODE column. Transcribe every row that has handwriting.
 
-            - Digits must be exact. Never guess a digit: if any digit of the court, time, permit number or code is
-              unclear, still give your best reading but set confidence below 0.5.
-            - Names may be loosely written; give the closest spelling you can read.
-            - Time: 24-hour HH:MM (write 9 pm as 21:00). Court: digits only.
+            - Digits must be exact. Never guess a digit: if any digit of the permit number or a character of the
+              code is unclear, still give your best reading but set confidence below 0.5.
+            - Names may be loosely written; give the closest spelling you can read, all names on the row as written.
+            - Time: the start time of the row's block in 24-hour HH:MM (7a = 07:00, 12p = 12:00, 1p = 13:00).
+              Court: the printed court number of the row, digits only.
             - The on-site code uses only these characters: ACDEFGHJKLMNPQRTUVWXY34679.
             - Use an empty string for a field you cannot see at all.
             """;
@@ -53,7 +60,7 @@ public class ClaudeOcrEngine implements OcrEngine {
     public record Line(
             @JsonPropertyDescription("Court number, digits only") String court,
             @JsonPropertyDescription("Start time, HH:MM 24-hour") String startTime,
-            @JsonPropertyDescription("Player name as written") String name,
+            @JsonPropertyDescription("All player names on the row, as written") String name,
             @JsonPropertyDescription("Permit number as written") String permitNumber,
             @JsonPropertyDescription("3-character on-site code") String siteCode,
             @JsonPropertyDescription("0 to 1: how sure you are of every digit and the code on this line") double confidence) {
@@ -64,10 +71,12 @@ public class ClaudeOcrEngine implements OcrEngine {
 
     private final AnthropicClient client;
     private final boolean demoMode;
+    private final boolean thinking;
 
     public ClaudeOcrEngine(CourtWatchProperties properties) {
         this.client = AnthropicOkHttpClient.fromEnv();
         this.demoMode = properties.demoMode();
+        this.thinking = properties.ocr().claudeThinking();
     }
 
     @Override
@@ -80,15 +89,18 @@ public class ClaudeOcrEngine implements OcrEngine {
         }
         String photo = Base64.getEncoder().encodeToString(EvidenceProcessor.jpegForReading(image, MAX_SIDE));
         try {
-            StructuredMessage<Sheet> response = client.messages().create(MessageCreateParams.builder()
+            StructuredMessageCreateParams.Builder<Sheet> request = MessageCreateParams.builder()
                     .model(MODEL)
                     .maxTokens(8000L)
                     .outputConfig(Sheet.class)
                     .addUserMessageOfContentBlockParams(List.of(
                             ContentBlockParam.ofImage(Base64ImageSource.builder()
                                     .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG).data(photo).build()),
-                            ContentBlockParam.ofText(PROMPT)))
-                    .build());
+                            ContentBlockParam.ofText(PROMPT)));
+            if (!thinking) {
+                request.thinking(ThinkingConfigDisabled.builder().build());
+            }
+            StructuredMessage<Sheet> response = client.messages().create(request.build());
             if (response.stopReason().filter(StopReason.REFUSAL::equals).isPresent()) {
                 return OcrReading.nothing("The recognizer declined to read this photo.");
             }
@@ -100,13 +112,15 @@ public class ClaudeOcrEngine implements OcrEngine {
         }
     }
 
-    /** This report's line: the one with the expected code, or the only line on the photo. */
+    /**
+     * This report's line: the one with the expected code, else the only line on the photo, else one whose code
+     * differs by a single character (so the record shows what was read and the code mismatch is reported).
+     */
     static OcrReading pick(List<Line> lines, String expectedSiteCode) {
-        Line chosen = lines.stream()
-                .filter(line -> expectedSiteCode != null && line.siteCode() != null
-                        && expectedSiteCode.equalsIgnoreCase(line.siteCode().trim()))
-                .findFirst()
-                .orElse(lines.size() == 1 ? lines.get(0) : null);
+        Line chosen = lines.stream().filter(line -> codeDifference(line, expectedSiteCode) == 0).findFirst()
+                .or(() -> lines.size() == 1 ? Optional.of(lines.get(0)) : Optional.empty())
+                .or(() -> lines.stream().filter(line -> codeDifference(line, expectedSiteCode) == 1).findFirst())
+                .orElse(null);
         if (chosen == null) {
             return OcrReading.nothing(lines.isEmpty() ? "No handwritten line was found."
                     : "None of the " + lines.size() + " lines shows this report's on-site code.");
@@ -114,6 +128,21 @@ public class ClaudeOcrEngine implements OcrEngine {
         return new OcrReading(blankToNull(chosen.name()), blankToNull(chosen.permitNumber()), court(chosen.court()),
                 time(chosen.startTime()), blankToNull(chosen.siteCode()), chosen.confidence(),
                 "Read by " + MODEL + " from " + lines.size() + " line(s).");
+    }
+
+    /** Characters that differ from the expected code, position by position; 99 when the lengths differ. */
+    private static int codeDifference(Line line, String expected) {
+        String read = line.siteCode() == null ? "" : line.siteCode().trim().toUpperCase(Locale.ROOT);
+        if (expected == null || read.length() != expected.length()) {
+            return 99;
+        }
+        int differences = 0;
+        for (int i = 0; i < read.length(); i++) {
+            if (read.charAt(i) != Character.toUpperCase(expected.charAt(i))) {
+                differences++;
+            }
+        }
+        return differences;
     }
 
     private static Integer court(String text) {
