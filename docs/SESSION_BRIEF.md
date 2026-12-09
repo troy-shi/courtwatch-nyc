@@ -1,6 +1,6 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-08，分支 `feature/first-working-version`（`main` 只有 proposal）。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-09，分支 `feature/first-working-version`（`main` 只有 proposal）。
 
 ## 工作规则（必须遵守）
 
@@ -18,13 +18,14 @@
 
 作业（`../Course materials/FinalProjectDescription.docx`）：至少 3 个"高级概念"（技术，不是功能）；老师说"联网 + 多线程服务器 + 数据库"只是基础，要做更多，比如多用户并发和事务原子性；被订的时段不能再订；5 分钟展示；说明外部库。项目对应：并发与事务（数据库约束 + 显式 JDBC 事务）、多线程（有界线程池、持久任务队列、定时任务）、网络 + SSE 实时推送、安全（Spring Security、BCrypt + pepper、CSRF）。
 
-和 proposal（`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`）的差距：真实手写识别没做（只有演示识别，真实照片转管理员审核）；没有 HTTPS 部署。
+和 proposal（`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`）对照：已全部实现，包括真实手写识别（Claude Haiku 5.5）和 HTTPS 部署。剩下的局限：识别准确率没有用真实手写照片评估过；permit 是否本人没法验证。
 
 ## 已定的规则
 
 - 登录用 permit 号或邮箱 + 密码。名字和头像公开；纸上姓名登录后可见；permit 号只有管理员可见。
 - 只显示当天的签到表；管理员每天发布表，不发布就是封场。可以上报当天任何没结束的时段。
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
+- Fort Greene 开放 07:00–21:00，最后一场 20:00（8p）开始，和纸质表、proposal 一致（V13，12-09 改）。
 - 上报必须带现场码：只在场地范围内领，10 分钟有效，一次性，只对选定场次有效，写在签名旁一起拍。
 - 拒绝定位就不能上报和签到。定位可被伪造，靠管理员抽查。
 - 开场前取消不记警告（要写理由）；没取消又没签到才记警告；确认的警告满 3 条暂停上报 7 天；每条确认的警告可申诉一次。
@@ -35,7 +36,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 80 个测试
+./mvnw test                   # 88 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -43,31 +44,39 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 没配邮件时，验证码和邮件打印在服务器终端。
 - 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
 - Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦（Desktop 权限），改用 Bash 后台启动，再用 preview_start 打开 url。
-- 手机拿不到定位：浏览器定位要 HTTPS，局域网 IP 是 HTTP。演示用 "Use the venue location (demo only)"。
+- 手机拿不到定位：浏览器定位要 HTTPS，局域网 IP 是 HTTP。演示用 "Use the venue location (demo only)"（只在浏览器还没授权定位时出现）。
+
+## 线上部署（2026-12-09 上线）
+
+- 网址 <https://77-113-144-116.sslip.io>：AWS Lightsail，Ohio（us-east-2），$7/月 1 GB，Ubuntu 24.04，Caddy 自动 HTTPS，固定 IP `77.113.144.116`。新账号不让建 2 GB。
+- SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`（不在项目里）。部署：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`（先自己跑过测试）。指南 `docs/DEPLOY_LIGHTSAIL.md`。
+- 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
+- 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
+- 停止计费要删除实例和固定 IP（停机也收费）。
+- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、测试指南 `courtwatch-test-guide.pdf`。
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V12；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V13；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
 - SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调）；任务队列用真实时间。
 - 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
-- 演示 OCR 只在 `courtwatch.ocr.engine=demo` 时启用（读合成 PNG 里的文字）。测试用 `siteCode(...)`/`submitMatchingSingles`。
+- 识别：`ocr/ClaudeOcrEngine`（`engine=claude`，Haiku 5.5，结构化输出，不思考，约 3 秒）抄出整张表每一行，用现场码挑出这一行；现场码只用来挑行，不发给模型。`ReportProcessingHandler.mismatches`：permit、现场码、场地、时间必须一字不差，名字相似度 ≥ 0.75（多人名字取最像的）。demo 模式下合成照片仍在本地读。`DemoOcrEngine` 只用于测试。测试用 `siteCode(...)`/`submitMatchingSingles`。
+- 上报页发送后显示进度卡（已收到 → 读取中 → 结果）；场地表有待核对的上报时显示 "Checking photo"。
+- 密码：BCrypt(HMAC-SHA256(pepper, 密码))，任意长度都行；旧格式的哈希也认。
 - CSP 只允许同站资源；静态文件从 `target/classes` 读，改 HTML/JS 后要重启。
 
 ## 待办和待定
 
-- **已决定、未实现（issue #1）**：取消注册/激活入口，球员账号由系统预置、管理员添加。要删 `register.html`、相关链接和 `/api/auth/register` 等接口，并给管理员加"添加账号"功能。初始密码、邮箱验证、欢迎邮件怎么处理还没定。
-- **2026-12-07 测试发现、还没记进 issue #1**：
-  - 上报页不标已订时段，当天已有预约也照样能领码；
-  - 场地表不会自动滚到当前时间；
-  - 演示位置每次都要重选；
-  - 管理员页太长、账号列表不分页、封面要手填路径；
-  - 首页照片版权不明，老师那边看不到这张图；
-  - 页脚的设计和语言切换器可能多余。
-- **还没定**：只有上报人能取消；测试密码要不要改成 `12345678`；HTTPS 部署平台（建议 PaaS，例如 Render/Railway，用户还没选）。
+- **最先做**：12-09 之后的改动全部未提交（识别提速、进度卡、场地表 Checking photo、营业到 21:00 的 V13、`LastSessionTest`、签到表和测试指南、文档）。提交前跑 `./mvnw test`，不加署名。
+- **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
+- **周四可能要建**：教室测试场地（6 MetroTech Center，半径 300 m，07:00–21:00），用户还没决定是否让我建。
+- **要和用户确认**：issue #1 里写着"取消激活入口，账号由管理员添加"，但 12-09 用户听完"Activate permit = 用已有 permit 开账号，一个 permit 一个账号"的解释后说支持现在的做法。先问清楚，再更新 issue #1。
+- **演示脚本 `docs/DEMO_SCRIPT.md` 过时**：改成线上网址 + 手机演示、81→88 个测试、并发测试是 2 个不是 3 个；限制改成"识别没用真实手写评估过（属于机器学习评估，不在 Java 课范围）"和"单台服务器，SSE 在内存里，多实例要 Redis"。README 的已知局限也要补上识别评估这条。
+- **展示**：用户排在最后几个，大约晚上 8 点讲，所以用 8p 那一格；提前传一张照片热身。
+- **还没定**：线上要保留多久（问老师，问题清单在 `docs/QUESTIONS_FOR_INSTRUCTOR.md`）；公开的测试密码要不要改；签到表要不要加"写错了划掉，在旁边改"的提示（加的话也要改识别提示词并测试）。
+- **2026-12-07 测试发现、还没记进 issue #1**：上报页不标已订时段，当天已有预约也照样能领码；场地表不会自动滚到当前时间；演示位置每次都要重选；管理员页太长、账号列表不分页、封面要手填路径；页脚的设计和语言切换器可能多余。
 - **等用户决定删不删**：kiosk 页、日历导出、改球员名单、改邮箱、清除空白行、个人简介。
-- **要问老师**：`docs/QUESTIONS_FOR_INSTRUCTOR.md`。重点是高级概念算不算、能不能接云 OCR、本机 HTTP 演示行不行、和 proposal 的差异。
-- **还没做**：真实手写识别（在 `OcrEngine` 接口后接云 OCR，默认关闭）、HTTPS 部署、管理员封场、备用录屏、GitHub Actions（`gh` 缺 `workflow` 权限）。
-- **未提交**：11-28 之后的所有改动（V10–V12、新测试、文档）都还没提交。
+- **以后（企业级版本）**：ECS + RDS + S3、Redis 推送、Secrets Manager、自有域名、CI/CD、监控；识别要先建真实手写评测集再定门槛。

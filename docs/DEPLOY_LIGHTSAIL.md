@@ -34,10 +34,10 @@ deploy/lightsail/deploy.sh <固定IP> <密钥路径>
 2. 在你自己的终端运行下面这条命令，按提示粘贴 key（输入时不显示，也不会留在命令历史里）：
 
    ```bash
-   ssh -t -i ~/.ssh/courtwatch-lightsail-us-east-2.pem ubuntu@<固定IP> 'read -rsp "Paste API key: " K; echo; printf "ANTHROPIC_API_KEY=%s\nCOURTWATCH_OCR_ENGINE=claude\n" "$K" | sudo tee -a /etc/courtwatch/courtwatch.env >/dev/null; sudo systemctl restart courtwatch; echo done'
+   ssh -t -i ~/.ssh/courtwatch-lightsail-us-east-2.pem ubuntu@<固定IP> 'read -rsp "Paste API key: " K; echo; printf "ANTHROPIC_API_KEY=%s\nCOURTWATCH_OCR_ENGINE=claude\nCOURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5\n" "$K" | sudo tee -a /etc/courtwatch/courtwatch.env >/dev/null; sudo systemctl restart courtwatch; echo done'
    ```
 
-3. 关掉识别：删掉 `/etc/courtwatch/courtwatch.env` 里这两行，再 `sudo systemctl restart courtwatch`；照片又回到管理员审核。
+3. 关掉识别：删掉 `/etc/courtwatch/courtwatch.env` 里这三行，再 `sudo systemctl restart courtwatch`；照片又回到管理员审核。
 
 ## 四、日常操作
 

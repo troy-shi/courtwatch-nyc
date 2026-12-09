@@ -23,7 +23,7 @@ Read `docs/PROJECT_SUMMARY.md` first (in Chinese: the user's requirements, decis
 
 ```bash
 ./mvnw spring-boot:test-run   # demo at http://localhost:8080 with embedded PostgreSQL (port 54329)
-./mvnw test                   # 86 tests, all against a real embedded PostgreSQL
+./mvnw test                   # 88 tests, all against a real embedded PostgreSQL
 rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
@@ -66,7 +66,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 | Trends and pause | `GET /api/public/venues/{slug}/busy/{date}` (public endpoints accept only today, `ScheduleService.requireToday`): average confirmed courts per hour on the same weekday over the previous eight weeks of finished, published days (venue page "Usually busy"); three confirmed warnings pause reporting for seven days after the latest one (`WarningService.requireReportingAllowed`, checked when issuing a code and when submitting) | `schedule/GridService.usuallyBusy`, `ScheduleRepository.weekdayHistory`, `warning/WarningService` |
 | Operations | Request id on every log line and in `X-Request-Id` (jobs log as `job-<id>`); closed SSE streams are not errors; clean shutdown order | `web/RequestIdFilter`, `web/ApiExceptionHandler`, `sse/SseRegistry` |
 
-Tests (86): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTest`, `schedule/VenueHoursTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
+Tests (88): `ConcurrencyIntegrationTest`, `BackpressureTest`, `LastSessionTest`, `schedule/VenueHoursTest`, `ConfirmationRulesTest`, `AttendanceIntegrationTest`, `JobRecoveryTest`, `EvidenceAndSseTest`, `WebApiTest`, `EmailVerificationTest`, `ModificationTest`, `SchedulingFeaturesTest`, `ReviewFixesTest`, `VenueAndProfileTest`, `SiteCodeTest`, `CourtWatchNycApplicationTests`.
 
 ## Gotchas
 
@@ -76,7 +76,7 @@ Tests (86): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTe
 - Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
 - New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 12).
 - Fort Greene's courts are at DeKalb Ave & S. Portland Ave (NYC Parks facility listing); V11 fixed the earlier wrong "Washington Park" address and moved the point from the middle of the park to the middle of the six courts (OpenStreetMap). Check real-world facts against an official source before writing them into seed data.
-- "Until midnight" is stored as `closes_at = 23:59:59.999999` (V10 sets it for Fort Greene). Use `Venue.endHour()`, `closingLabel()` and `Venue.hasEnded(...)`; never add hours to a `LocalTime` for an end time (23:00 + 1 h wraps to 00:00). The admin form accepts `24:00`.
+- "Until midnight" is stored as `closes_at = 23:59:59.999999` (V10 had set it for Fort Greene; V13 moved Fort Greene back to 21:00 to match its paper sheet, 7a to 8p). Use `Venue.endHour()`, `closingLabel()` and `Venue.hasEnded(...)`; never add hours to a `LocalTime` for an end time (23:00 + 1 h wraps to 00:00). The admin form accepts `24:00`.
 - `/api/public/config` returns `today` and `now` from the server clock; pages must use them, not the browser clock.
 - Five design versions live in `css/app.css` as token sets on `<html data-design=...>` (court default, clean, clay, grass, editorial), each dark by default and light when the browser asks. `?design=clay` or the footer picker switches it (stored in localStorage). Chinese is an optional reading aid: `app.js` swaps English text nodes using the `ZH` table; English stays the source text.
 - The user chose **Night Court** (the default, no `data-design` attribute) as the final design (2026-11-28). Its home hero and welcome screen use `static/img/courts-nyc.jpg`, a photo the user took (2026-12-09), so it may be committed and published. The older `static/img/hero.jpg` (a press photo with no known license) is no longer used; it stays in `.gitignore` together with `docs/design-variants/img/moment-a.jpg` and `moment-b.jpg`, and must never be committed or published.
@@ -87,6 +87,7 @@ Tests (86): `ConcurrencyIntegrationTest`, `BackpressureTest`, `MidnightSessionTe
 - Unknown page addresses get `static/error/404.html`; only `/api/` paths get a JSON 404 (`ApiExceptionHandler.handleNoResource`).
 - `PepperedPasswordEncoder` stores BCrypt of HMAC-SHA256(pepper, password), so passwords of any length work (BCrypt reads only 72 bytes); hashes made earlier as BCrypt(password + pepper) still match.
 - `ocr/ClaudeOcrEngine` (`courtwatch.ocr.engine=claude`, needs `ANTHROPIC_API_KEY`) transcribes every line of a real sheet photo with `claude-haiku-5-5` (the user chose the cheapest model) through structured output, and picks the line whose on-site code matches; in the demo profile synthetic photos are still read locally. `ReportProcessingHandler.mismatches` needs every digit and the code exact, names only `NAME_SIMILARITY` (0.75, edit distance over letters).
+- Printable sheet: `docs/print/sign-up-sheet.html` (source) and `courtwatch-sign-up-sheet.pdf`, two Letter pages laid out like the park's paper sheet (hour block 7a-8p, courts 1-6, names, permit, plus a CODE column), all blank. The Claude prompt describes this layout; on the server `COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`, because the model reports 0.6-0.85 even for clear writing and the exact digit and code checks are the real guard. Thinking is off by default (`courtwatch.ocr.claude-thinking`): measured 2-4 s per read instead of 5-9 s, same accuracy on test sheets. Report page shows a live progress card after Send; the grid marks a slot with a pending report as "Checking photo".
 - Public demo (2026-12-09): AWS Lightsail in Ohio (us-east-2), 1 GB, Ubuntu 24.04, Caddy for HTTPS on `<ip-with-dashes>.sslip.io`. `deploy/lightsail/deploy.sh <ip> <key.pem>` builds, uploads, and restarts; see `docs/DEPLOY_LIGHTSAIL.md`. The SSH key stays outside the project.
 - Job queue times (claim, lease, retry) use real time (`Clock.systemUTC()` in `JobDispatcher`, `CURRENT_TIMESTAMP` on enqueue); only business rules use the adjustable clock. Tests that age a job edit `available_at`/`claimed_at` with real time.
 - Every player report needs an on-site code: tests use `siteCode(...)` / `submitMatchingSingles` (which embeds the code in the synthetic photo).
