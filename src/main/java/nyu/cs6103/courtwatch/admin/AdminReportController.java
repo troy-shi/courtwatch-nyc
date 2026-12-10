@@ -57,6 +57,12 @@ public class AdminReportController {
         }
     }
 
+    /** Counts for the header badge and the admin page's Needs your attention list. */
+    @GetMapping("/inbox")
+    public ReviewService.Inbox inbox() {
+        return reviews.inbox();
+    }
+
     /** Serves only the re-encoded copy, never the original upload with its metadata. */
     @GetMapping("/{id}/evidence")
     public ResponseEntity<byte[]> evidence(@PathVariable long id, @RequestParam(defaultValue = "false") boolean thumbnail)

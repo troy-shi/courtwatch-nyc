@@ -171,6 +171,21 @@ public class ReportRepository {
         return result;
     }
 
+    public record Waiting(int sheetChecks, int reviews, int disputes) {
+    }
+
+    /** What waits for an administrator, counted in one query: sheet checks, other reports to review, disputed reports. */
+    public Waiting countWaiting() {
+        return jdbc.sql("""
+                SELECT COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source IN ('SHEET_SHOWS_BOOKED', 'SHEET_SHOWS_EMPTY')) AS checks,
+                       COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source IN ('PLAYER', 'ADMIN_TRANSCRIPTION')) AS reviews,
+                       COUNT(*) FILTER (WHERE status = 'CONFLICT') AS disputes
+                FROM reports WHERE status IN ('PENDING_REVIEW', 'CONFLICT')
+                """)
+                .query((rs, row) -> new Waiting(rs.getInt("checks"), rs.getInt("reviews"), rs.getInt("disputes")))
+                .single();
+    }
+
     public record ReviewRow(ReportSummary summary, String reporterName, String reporterPermit, BigDecimal distanceMeters,
             boolean locationValid, boolean evidenceReady) {
     }

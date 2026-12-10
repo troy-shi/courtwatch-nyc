@@ -64,6 +64,17 @@ public class ReviewService {
         this.clock = clock;
     }
 
+    /** How much waits for an administrator, by kind; total is what the Admin link in the header shows. */
+    public record Inbox(int sheetChecks, int reviews, int disputes, int warnings, int total) {
+    }
+
+    public Inbox inbox() {
+        ReportRepository.Waiting waiting = reports.countWaiting();
+        int open = warnings.countByStatuses(WarningRepository.TO_DECIDE);
+        return new Inbox(waiting.sheetChecks(), waiting.reviews(), waiting.disputes(), open,
+                waiting.sheetChecks() + waiting.reviews() + waiting.disputes() + open);
+    }
+
     /** Two queries in total, however many reports are waiting. Replaced player lists are shown too. */
     public List<ReviewItem> list(Report.Status status) {
         List<ReportRepository.ReviewRow> rows = reports.reviewQueue(status);

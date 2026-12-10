@@ -11,6 +11,11 @@
 <header></header>
 <main>
   <h1>Administration</h1>
+  <section class="panel" id="attentionPanel">
+    <h2>Needs your attention</h2>
+    <ul class="list" id="inbox"></ul>
+  </section>
+
   <section class="panel" id="demoPanel" hidden>
     <h2>Demo test clock</h2>
     <p class="muted" id="clockNow"></p>
@@ -32,12 +37,19 @@
     <button id="publish">Publish</button>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="checksPanel">
+    <h2>Sheet checks</h2>
+    <p class="muted">Players at the courts say the paper sheet and the app disagree about one hour. Compare their photo of
+      today's sheet with the app, then make the app match the sheet, or reject the check.</p>
+    <ul class="list" id="sheetChecks"></ul>
+  </section>
+
+  <section class="panel" id="reviewsPanel">
     <h2>Reports waiting for review</h2>
     <ul class="list" id="reviews"></ul>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="disputesPanel">
     <h2>Disputed reports</h2>
     <p class="muted">Reports that lost a slot or broke the one-session-per-day rule. After the session holding the slot is
       cancelled or revoked, you can approve one of these instead.</p>
@@ -73,7 +85,7 @@
     <button id="transcribe">Record row</button>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="warningsPanel">
     <h2>Warnings and appeals to decide</h2>
     <ul class="list" id="warnings"></ul>
   </section>
@@ -178,8 +190,23 @@
   }
 
   async function loadReviews() {
-    await renderReports('PENDING_REVIEW', 'reviews', 'Approve', 'Nothing to review.');
-    await renderReports('CONFLICT', 'disputes', 'Approve instead', 'No disputed reports.');
+    const waiting = await CW.api('/api/admin/reports?status=PENDING_REVIEW');
+    renderReports(waiting.filter((item) => SHEET_CHECKS[item.report.source]), 'sheetChecks', '', 'No sheet checks.');
+    renderReports(waiting.filter((item) => !SHEET_CHECKS[item.report.source]), 'reviews', 'Approve', 'Nothing to review.');
+    renderReports(await CW.api('/api/admin/reports?status=CONFLICT'), 'disputes', 'Approve instead', 'No disputed reports.');
+    await loadInbox();
+  }
+
+  /** Everything waiting, by kind, each a link to its section; the same total is on the Admin link of every page. */
+  async function loadInbox() {
+    const c = await CW.inbox();
+    const rows = [[c.sheetChecks, 'sheet check', 'sheet checks', 'checksPanel', 'the paper sheet and the app disagree'],
+      [c.reviews, 'report waiting for review', 'reports waiting for review', 'reviewsPanel'],
+      [c.disputes, 'disputed report', 'disputed reports', 'disputesPanel'],
+      [c.warnings, 'warning or appeal to decide', 'warnings and appeals to decide', 'warningsPanel']].filter((row) => row[0]);
+    $('inbox').innerHTML = rows.length ? rows.map(([n, one, many, id, note]) => '<li><a href="#' + id + '"><strong>'
+      + n + ' ' + (n === 1 ? one : many) + '</strong></a>' + (note ? ' <span class="muted">' + note + '</span>' : '') + '</li>').join('')
+      : '<li class="muted">Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.</li>';
   }
 
   /** How many items wait in a section, shown on its jump link like the counts on GitHub's tabs. */
@@ -193,8 +220,7 @@
     SHEET_SHOWS_EMPTY: { text: 'empty on the paper sheet, booked in the app', approve: 'Free the hour (revoke the booking)' },
   };
 
-  async function renderReports(status, listId, approveLabel, emptyText) {
-    const items = await CW.api('/api/admin/reports?status=' + status);
+  function renderReports(items, listId, approveLabel, emptyText) {
     showCount(listId, items.length);
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;

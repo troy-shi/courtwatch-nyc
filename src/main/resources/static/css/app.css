@@ -116,6 +116,10 @@ header a:not(.brand), header button.link { color: var(--text); text-decoration: 
   border-radius: var(--round); }
 header a:not(.brand):hover, header button.link:hover { background: var(--soft); }
 header a[aria-current="page"]:not(.brand) { background: var(--soft-strong); }
+/* Items waiting for an administrator, on the Admin link like an unread count. */
+header a[data-count]:not([data-count=""])::after, .jump a[data-count]:not([data-count=""])::after {
+  content: attr(data-count); margin-left: 6px; padding: 0 7px; border-radius: var(--round);
+  background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .78rem; }
 header .who { display: inline-flex; align-items: center; gap: 8px; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 20px; }
@@ -244,8 +248,6 @@ dialog.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .jump a { flex: none; font-size: .85rem; padding: 6px 12px; border-radius: var(--round); border: 1px solid var(--line); color: var(--text);
   text-decoration: none; background: var(--panel); }
 .jump a:hover { border-color: var(--accent); }
-.jump a[data-count]:not([data-count=""])::after { content: attr(data-count); margin-left: 6px; padding: 0 7px; border-radius: var(--round);
-  background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .78rem; }
 main > section[id] { scroll-margin-top: 110px; }
 
 /* Home page */

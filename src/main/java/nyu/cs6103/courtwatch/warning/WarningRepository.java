@@ -151,6 +151,16 @@ public class WarningRepository {
                 .list();
     }
 
+    /** Warnings and appeals an administrator still has to decide, as listed under Admin → Warnings and appeals. */
+    public static final List<String> TO_DECIDE = List.of("PENDING", "EXPLAINED", "APPEALED");
+
+    public int countByStatuses(List<String> statuses) {
+        return jdbc.sql("SELECT COUNT(*) FROM warnings WHERE status IN (:statuses)")
+                .param("statuses", statuses)
+                .query(Integer.class)
+                .single();
+    }
+
     public int countConfirmed(long accountId) {
         return jdbc.sql("SELECT COUNT(*) FROM warnings WHERE account_id = :accountId AND " + COUNTS)
                 .param("accountId", accountId)

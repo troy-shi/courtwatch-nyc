@@ -165,6 +165,12 @@ const CW = (() => {
     'Thanks: an administrator will check it': '谢谢，管理员会核对',
     'They compare your photo with the app and fix the app. The result appears under My reports.': '管理员会对照你的照片修正网站，结果会显示在"我的上报"里。',
     "Today's sheet: compare the photo with the app.": '是当天的签到表：请对照照片和网站。',
+    'Needs your attention': '需要你处理', 'Sheet checks': '签到表核对', 'No sheet checks.': '没有签到表核对。',
+    "Players at the courts say the paper sheet and the app disagree about one hour. Compare their photo of today's sheet with the app, then make the app match the sheet, or reject the check.":
+      '球员在球场报告某个时段纸质签到表和网站对不上。对照他们拍的当天签到表，把网站改成和签到表一致，或者驳回。',
+    'Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.':
+      '没有待处理的事项。有新的会显示在这里，每个页面顶部的「管理」旁边也会出现数字。',
+    'the paper sheet and the app disagree': '纸质签到表和网站对不上',
   };
   const SHEET_KIND_ZH = { 'signed on the paper sheet, free in the app': '纸上有人签了，网站显示空着',
     'empty on the paper sheet, booked in the app': '纸上空着，网站显示已约' };
@@ -189,6 +195,8 @@ const CW = (() => {
     [/^Court (\d+) at (\d\d:\d\d) was last seen blank on the sheet\.$/, '$1 号场 $2 上次看到签到表上是空的。'],
     [/^(\d\d:\d\d) \(ended\)$/, '$1（已结束）'],
     [/^(\d\d:\d\d) \(booked\)$/, '$1（已被约）'], [/^(\d\d:\d\d) \(free\)$/, '$1（空着）'],
+    [/^(\d+) (sheet checks?|reports? waiting for review|disputed reports?|warnings? (or|and) appeals? to decide)$/, (m, n, what) => n + ' 条'
+      + (what.startsWith('sheet') ? '签到表核对' : what.startsWith('report') ? '待审核的上报' : what.startsWith('disputed') ? '有争议的上报' : '警告和申诉待决定')],
     [/^Court (\d+) at (\d\d:\d\d) shows as free in the app(; the next booked hour is selected)?\.$/, (m, c, t, next) => c + ' 号场 ' + t + ' 在网站上是空的' + (next ? '，已改选下一个已约的时段。' : '。')],
     [/^No hour on court (\d+) shows as booked in the app\.$/, '$1 号场今天在网站上没有已约的时段。'],
     [/^Court (\d+) at (\d\d:\d\d) already shows as (booked|free) in the app\.$/, (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上已经显示' + (s === 'booked' ? '已约' : '空着') + '。'],
@@ -307,6 +315,23 @@ const CW = (() => {
     }
   }
 
+  let inboxLink = null;
+  const pageTitle = document.title;
+
+  /**
+   * How much waits for an administrator: the total sits on the Admin link of every page and in the tab title, like an
+   * unread count, and is refreshed every 30 seconds (every 10 on the admin page).
+   */
+  async function inbox() {
+    const counts = await api('/api/admin/reports/inbox');
+    if (inboxLink) {
+      inboxLink.dataset.count = counts.total || '';
+      inboxLink.setAttribute('aria-label', 'Admin' + (counts.total ? ', ' + counts.total + ' waiting' : ''));
+    }
+    document.title = (counts.total ? '(' + counts.total + ') ' : '') + pageTitle;
+    return counts;
+  }
+
   async function renderHeader(current) {
     addSkipLink();
     addPasswordToggles();
@@ -325,7 +350,13 @@ const CW = (() => {
       a.href = href;
       a.textContent = label;
       if (href === current) a.setAttribute('aria-current', 'page');
+      if (href === 'admin.html') inboxLink = a;
       header.appendChild(a);
+    }
+    if (user.role === 'ADMIN' && current !== 'admin.html') {
+      const refresh = () => inbox().catch(() => {});
+      refresh();
+      setInterval(refresh, 30000);
     }
     if (user.authenticated) {
       const who = document.createElement('a');
@@ -533,5 +564,5 @@ const CW = (() => {
     return endHour(time) === 24 && time.startsWith('23:59') ? '24:00' : time.slice(0, 5);
   }
 
-  return { api, config, renderHeader, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
+  return { api, config, renderHeader, inbox, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
 })();

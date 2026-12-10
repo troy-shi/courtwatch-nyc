@@ -97,6 +97,7 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Administrator | Agree with a sheet check after comparing its photo: **Mark booked** enters the hour as a sheet booking; **Free the hour** revokes the booking holding it and gives its reporter a pending warning | **Admin → Reports waiting for review**; or reject it, also as a suspected false report |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
+| Administrator | See what waits for them: the number on the **Admin** link of every page and in the tab title (refreshed every 30 seconds), and **Admin → Needs your attention** with sheet checks, reports to review, disputed reports, and warnings or appeals, each linking to its section | `GET /api/admin/reports/inbox` |
 | System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
 | Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → Warnings and appeals to decide**, and that decision is final |
 

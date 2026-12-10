@@ -43,8 +43,11 @@ class SheetCheckTest extends PostgresIntegrationTest {
         drainJobs();
         assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
         assertThat(activeSessionsAt(2, "10:00")).isZero();
+        // The administrator is told: it is counted on its own and in the total on the Admin link.
+        assertThat(reviews.inbox()).isEqualTo(new ReviewService.Inbox(1, 0, 0, 0, 1));
 
         ConfirmationService.Result result = reviews.approve(id, admin.id());
+        assertThat(reviews.inbox().total()).isZero();
 
         assertThat(result.outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
         assertThat(reportStatus(id)).isEqualTo("RESOLVED");
