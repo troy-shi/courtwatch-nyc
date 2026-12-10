@@ -346,6 +346,8 @@
       siteCode = { ...issued, position, court: els.court.value, time: els.time.value, venue: els.venue.value };
       synthetic = null;
       els.photoNote.textContent = '';
+      els.message.className = 'message';
+      els.message.textContent = '';
       showCode();
     } catch (e) {
       CW.show(els.message, e.message, false);
