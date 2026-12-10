@@ -85,7 +85,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ## 待办和待定
 
 ### 展示准备（现在最要紧）
-- **幻灯片**：Slides artifact「CourtWatch NYC」<https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm>（12 页，最后一页备用；12-10 用户要求改成**全英文**，讲者备注也只留英文）。顺序：封面、问题、怎么用、四条要求总表、要求 1 架构（4 个高级概念）、要求 2 并发（50 → 1）、要求 3 不能重复约（三道关）、演示、测试（90）、局限、谢谢、备用（防作弊规则）。距离写的是 m / km（用户问过读法：meters / kilometers），要不要改成 mile 用户还没定。
+- **幻灯片**（12-10 晚上展示）：12-10 用户决定改用 **Google Slides**「CourtWatch NYC」<https://docs.google.com/presentation/d/10_sILcrJKV8B3IKAvfW7uPoBP_oGykcT4sOxTGqf5GM/edit>，以后的修改都改这一份。它是从 Slides artifact <https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm> 生成的 .pptx 上传转换来的（生成脚本在 scratchpad `gslides/build.js`，不在项目里）。要在原文件上改，需要在聊天里打开 Google Slides 连接器；只有 Drive 连接器时只能新建文件。13 页：封面、问题、灵感（用户自己拍的 Fort Greene 满场签到表照片，名字和 permit 号已打码；原图不进项目）、怎么用、四条要求总表、架构、并发（50 → 1）、不能重复约、演示、测试、局限、谢谢、备用。演示第 2 步拍 Fort Greene 12-10 的表（表对但人不在），第 3 步拍 12-09 的旧表（旧版没有当天签名码，提示是 No QR code / not from a CourtWatch sheet）。第 9 页还写着 86 个测试、17 个迁移（实际 94、19），用户还没让改；封面和局限页的 "NYC permit" 说法等 issue #1 那条 permit 决定。
 - **讲稿**：`docs/TALK_SCRIPT.md`（中英对照，逐页讲法、问答、演示前检查）。用户问过"要不要讲全部功能"：建议只围绕四条作业要求 + 一段演示，搜索、管理员提醒、签到表核对等不进正文，被问到再讲（问答里已有"填错时间怎么办"）。
 - **演示怎么分设备**（12-10 和用户讲定）：手机登录球员 test1 / 1 上报和签到，用**数据线 + QuickTime（文件 → 新建影片录制 → 摄像头选 iPhone）**投到电脑；电脑接投影，登录管理员 ADMIN1 / 1，一个标签页开 6 MetroTech 场地表（看实时变成已约），一个开管理员页（测试时钟 20:50 → 21:02，结束后 Back to real time）。手机自动锁定改"永不"、开勿扰；AirPlay 只当备用；Mac 的"iPhone 镜像"用不了相机。还没加进讲稿的检查清单（用户没答复要不要加）。
 - **问老师的问题**：`docs/QUESTIONS_FOR_INSTRUCTOR.md` 12-10 重写：照片核对和 HTTPS 已解决，剩下 7 条（展示形式最值得问）。
@@ -95,6 +95,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 给老师准备测试账号：两个球员 + 管理员，用用户新注册的两个邮箱（到时候用户给，地址不进仓库）。目前先用用户自己的邮箱。交之前要去掉或改掉线上的邮件转发，并先把 test2–test50 的 @gmail.com 邮箱换掉或停用，免得真发给陌生人。
 
 ### 展示后要问用户
+- **发信还没配好，展示后再弄**（12-10）：Gmail 拒绝了原来 `.env` 里的应用专用密码（`MailAuthenticationException`），线上用的也是它，所以本地和线上现在都**发不出邮件**（忘记密码页面照样显示"已发出"，错误只在日志）。新发件账号 用户指定的网站发件 Gmail（地址只在本地 `.env`，不写进仓库） 刚改过安全设置，Google 暂时不让它生成应用专用密码（"We couldn't verify that it's you"），两步验证也还没开。展示后三选一：换一个常用的 Gmail、过一两天再给这个账号生成、或改用 AWS SES。本地 `.env` 第 9 行现在是用户填的 10 位字符（不是应用专用密码，可能是真实登录密码，已提醒用户删掉）；改发件账号前的 `.env` 备份在 scratchpad `env.before-sender`。本地 8080 服务器目前没在运行。
 - **项目结束后取消网站发件邮箱**（12-10 用户要求）：网站用 用户指定的网站发件 Gmail（地址只在本地 `.env`，不写进仓库） 发信（本地 `.env` 的 USERNAME/FROM 已改，应用专用密码等用户自己填）。结束时：用户在 Google 删掉这个应用专用密码；Claude 删掉服务器 `/etc/courtwatch/courtwatch.env` 和本地 `.env` 里的 `COURTWATCH_MAIL_*`，重启服务。
 - 线上管理员和球员密码现在都是 `1`，网站公开：要不要改回去；线上保留多久。
 - **Home Test 场地**（只在线上数据库，`home-test`，在用户住处附近，坐标不进项目）删不删。
