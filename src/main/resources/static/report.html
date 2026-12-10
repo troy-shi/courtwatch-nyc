@@ -115,23 +115,34 @@
   const venue = () => venues.find((v) => v.slug === els.venue.value);
 
   /**
-   * What today's public sheet already says about the chosen court and hours, before the player writes anything:
-   * a slot booked by someone else turns the report into a conflict for an administrator, so say so up front.
+   * What today's public sheet already says about the chosen court: hours someone else already holds are greyed out
+   * as booked and cannot be chosen (the server refuses them too), and the chosen hours' state is explained.
    */
   async function showSlotState() {
     const grid = await CW.api('/api/public/venues/' + encodeURIComponent(els.venue.value) + '/schedules/' + today).catch(() => null);
     const hours = els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
-    const start = Number(els.time.value.slice(0, 2));
-    const covered = Array.from({ length: hours }, (_, i) => String(start + i).padStart(2, '0') + ':00');
-    const cells = grid && grid.published ? grid.cells.filter((c) => c.court === Number(els.court.value) && covered.includes(c.time)) : [];
-    const where = 'Court ' + els.court.value + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: covered[0] }).time;
+    const court = Number(els.court.value);
+    const onCourt = grid && grid.published ? grid.cells.filter((c) => c.court === court) : [];
+    const booked = new Set(onCourt.filter((c) => c.state === 'CONFIRMED' || c.state === 'CONFLICT').map((c) => c.time));
+    const span = (time) => Array.from({ length: hours }, (_, i) => String(Number(time.slice(0, 2)) + i).padStart(2, '0') + ':00');
+    const wanted = els.time.value;
+    for (const option of els.time.options) {
+      const ended = Number(option.value.slice(0, 2)) < nowHour;
+      const taken = span(option.value).some((t) => booked.has(t));
+      option.disabled = ended || taken;
+      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : '');
+    }
     let text = '';
+    if (wanted && els.time.selectedOptions[0]?.disabled && !(Number(wanted.slice(0, 2)) < nowHour)) {
+      els.time.value = [...els.time.options].find((o) => !o.disabled && o.value > wanted)?.value
+        ?? [...els.time.options].find((o) => !o.disabled)?.value ?? '';
+      text = 'Court ' + court + ' at ' + wanted + ' is already booked' + (els.time.value ? '; the next free hour is selected.' : '.');
+    }
+    const cells = onCourt.filter((c) => span(els.time.value || '00:00').includes(c.time));
+    const where = 'Court ' + court + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: els.time.value }).time;
     if (grid && !grid.published) text = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
-    else if (cells.some((c) => c.state === 'CONFIRMED')) {
-      text = where + ' already has a confirmed booking. If you signed this row too, your report is kept for an administrator to check.';
-    } else if (cells.some((c) => c.state === 'CONFLICT')) text = where + ' is marked as a conflict; an administrator is checking it.';
-    else if (cells.some((c) => c.pendingReports)) text = "Another player's report for " + where + ' is being checked.';
-    else if (cells.some((c) => c.state === 'OBSERVED_BLANK')) text = where + ' was last seen blank on the sheet.';
+    else if (!text && cells.some((c) => c.pendingReports)) text = "Another player's report for " + where + ' is being checked.';
+    else if (!text && cells.some((c) => c.state === 'OBSERVED_BLANK')) text = where + ' was last seen blank on the sheet.';
     els.slotState.textContent = text;
   }
 

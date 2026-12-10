@@ -18,6 +18,7 @@ import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.support.SyntheticPhotos;
 import nyu.cs6103.courtwatch.web.ApiException;
+import nyu.cs6103.courtwatch.web.ConflictException;
 
 class ConfirmationRulesTest extends PostgresIntegrationTest {
 
@@ -85,14 +86,14 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         Account avery = player("Avery Test", "TEST-1001");
         Account blair = player("Blair Sample", "TEST-1002");
 
+        // Both sent before either is confirmed. Doubles from 9:00 needs 9:00 and 10:00; once the singles holds 10:00,
+        // the doubles must not keep 9:00 either.
         long singles = submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 5, "10:00").reportId();
-        assertThat(confirmations.confirm(singles, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
-
-        // Doubles from 9:00 needs 9:00 and 10:00; 10:00 is taken, so 9:00 must not stay claimed.
         long doubles = reportService.submit(blair, new ReportService.SubmitCommand(venue().id(), 5, LocalTime.of(9, 0),
                 Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
                 List.of(participant(blair), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
                 photo(SyntheticPhotos.unreadable())).reportId();
+        assertThat(confirmations.confirm(singles, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
         ConfirmationService.Result result = confirmations.confirm(doubles, null);
 
         assertThat(result.outcome()).isEqualTo(ConfirmationService.Outcome.CONFLICT);
@@ -101,6 +102,27 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM confirmed_sessions")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM session_participants WHERE permit_number LIKE 'GUEST-%' "
                 + "AND permit_number <> 'GUEST-1'")).isZero();
+    }
+
+    @Test
+    void anHourSomeoneAlreadyHoldsIsRefusedAtOnce() {
+        publishDay(admin());
+        Account avery = player("Avery Test", "TEST-1001");
+        Account blair = player("Blair Sample", "TEST-1002");
+        long held = submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 2, "10:00").reportId();
+        assertThat(confirmations.confirm(held, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
+
+        assertThatThrownBy(() -> submitMatchingSingles(blair, guest("Guest", "GUEST-2"), 2, "10:00"))
+                .isInstanceOf(ConflictException.class).hasMessage("Court 2 at 10:00 is already booked. Choose another court or time.");
+        // Doubles from 9:00 would need 10:00 too.
+        assertThatThrownBy(() -> reportService.submit(blair, new ReportService.SubmitCommand(venue().id(), 2, LocalTime.of(9, 0),
+                Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
+                List.of(participant(blair), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
+                photo(sheetPhoto(DAY)))).isInstanceOf(ConflictException.class);
+        assertThat(count("SELECT COUNT(*) FROM reports")).isEqualTo(1);
+        // Another court at the same hour is still free.
+        assertThat(submitMatchingSingles(blair, guest("Guest", "GUEST-2"), 3, "10:00").status())
+                .isEqualTo(Report.Status.PENDING_PROCESSING);
     }
 
     @Test

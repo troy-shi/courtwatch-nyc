@@ -79,9 +79,10 @@ class ModificationTest extends PostgresIntegrationTest {
         Account avery = player("Avery Test", "TEST-1001");
         Account blair = player("Blair Sample", "TEST-1002");
         Account devon = player("Devon Mock", "TEST-1004");
-        long first = confirmedReport(avery, blair, 3, "10:00");
-        // A second report for the same slot loses and is kept as a dispute.
+        // Two reports for the same slot sent before either is confirmed: the second loses and is kept as a dispute.
+        long first = submitMatchingSingles(avery, participant(blair), 3, "10:00").reportId();
         long second = submitMatchingSingles(devon, participant(blair), 3, "10:00").reportId();
+        assertThat(confirmations.confirm(first, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
         assertThat(confirmations.confirm(second, null).outcome()).isEqualTo(ConfirmationService.Outcome.CONFLICT);
 
         setTime(LocalTime.of(9, 30));

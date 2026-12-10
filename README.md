@@ -128,13 +128,13 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 85 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 86 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
 | `ConcurrencyIntegrationTest` | 50 simultaneous report submissions are all stored; of 50 simultaneous confirmations for one slot exactly 1 wins and 49 become `CONFLICT`, with 0 lost; the same race run end to end through the background worker pool also leaves exactly one booking |
 | `BackpressureTest` | While the bounded photo pool and its queue are full, an upload gets 503 with `Retry-After` and nothing is stored; once there is room the same upload is accepted (its own Spring context with a one-worker, one-slot pool, so other tests cannot free a slot) |
-| `ConfirmationRulesTest` | Automatic confirmation once the background job finds today's sheet QR code; photos without it, of another day's sheet, or with a forged code are rejected with the reason; a photo that cannot be processed goes to review; doubles conflict on the second hour leaves no partial first hour; one session per player per venue and day; outside-venue reports are stored as rejected; transcription cannot overwrite a confirmed slot |
+| `ConfirmationRulesTest` | An hour someone already holds is refused at once (also as the second hour of doubles), while another court at that hour stays free; automatic confirmation once the background job finds today's sheet QR code; photos without it, of another day's sheet, or with a forged code are rejected with the reason; a photo that cannot be processed goes to review; doubles conflict on the second hour leaves no partial first hour; one session per player per venue and day; outside-venue reports are stored as rejected; transcription cannot overwrite a confirmed slot |
 | `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent, also 10 at the same moment; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision; check-in reminders five minutes before the start and when check-in opens, each once, and none for untracked sessions; three confirmed warnings of any kind pause reporting (code and report) until seven days after the latest one; a confirmed warning can be appealed once, still counts while open, and an overturned appeal lifts the pause |
 | `JobRecoveryTest` | A job left `RUNNING` by a crashed process is recovered and finished; failing jobs retry then become `FAILED`; concurrent claims never return the same job |
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |

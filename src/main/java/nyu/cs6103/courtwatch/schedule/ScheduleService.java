@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +62,17 @@ public class ScheduleService {
         audit.record(adminId, "SCHEDULE_PUBLISHED", "SCHEDULE", id, venue.name() + " " + date, now);
         events.publishAfterCommit(date, "published");
         return new Schedule(id, venue.id(), date, adminId, now);
+    }
+
+    /**
+     * A court hour someone else already holds is not offered again: the report is refused at once. Two reports sent
+     * at the same moment can still both pass here; the unique slot key then lets only one of them be confirmed.
+     */
+    public void requireFree(Schedule schedule, int court, LocalTime start, int hours) {
+        List<LocalTime> covered = IntStream.range(0, hours).mapToObj(start::plusHours).toList();
+        if (schedules.anyBooked(schedule.id(), court, covered)) {
+            throw new ConflictException("Court " + court + " at " + start + " is already booked. Choose another court or time.");
+        }
     }
 
     public Schedule requirePublished(Venue venue, LocalDate date) {

@@ -70,6 +70,19 @@ public class ScheduleRepository {
     public record BlankRow(int court, LocalTime slotTime, OffsetDateTime observedAt) {
     }
 
+    /** Whether a confirmed session already holds any of these hours of one court. */
+    public boolean anyBooked(long scheduleId, int court, List<LocalTime> hours) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM confirmed_slots
+                               WHERE schedule_id = :scheduleId AND court_number = :court AND slot_time IN (:hours))
+                """)
+                .param("scheduleId", scheduleId)
+                .param("court", court)
+                .param("hours", hours)
+                .query(Boolean.class)
+                .single();
+    }
+
     public List<ConfirmedSlotRow> confirmedSlots(long scheduleId) {
         return jdbc.sql("""
                 SELECT s.court_number, s.slot_time, c.play_type, c.confirmed_at

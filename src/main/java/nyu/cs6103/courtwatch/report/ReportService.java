@@ -88,6 +88,7 @@ public class ReportService {
         Venue venue = venues.require(command.venueId());
         Schedule schedule = schedules.requirePublished(venue, today);
         List<Report.Participant> participants = validate(reporter, venue, command, receivedAt.toLocalTime());
+        schedules.requireFree(schedule, command.court(), command.startTime(), command.durationHours());
 
         if (!executor.hasCapacity()) {
             throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
