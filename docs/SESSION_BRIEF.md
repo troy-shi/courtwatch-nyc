@@ -1,6 +1,6 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-10，分支 `feature/first-working-version`（`main` 只有 proposal）。**本地比 GitHub 多 55 个提交，还没推送**（用户没要求推送）。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-10，分支 `feature/first-working-version`（`main` 只有 proposal）。**12-10 用户要求后已全部推到 GitHub 的 `feature/first-working-version`**（`main` 仍只有 proposal；推送前把用户的发件邮箱从未推送的提交里清掉了，清理前的本地备份分支 `backup/before-scrub-2026-12-10`）。
 
 ## 工作规则（必须遵守）
 
