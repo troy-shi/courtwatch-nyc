@@ -27,6 +27,7 @@
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
 - Fort Greene 开放 07:00–21:00，最后一场 20:00（8p）开始，和纸质表、proposal 一致（V13，12-09 改）。
 - 上报必须带现场码：只在场地范围内领，10 分钟有效，一次性，只对选定场次有效，写在签名旁一起拍。
+- 场地范围：到场地圆心的 haversine 距离 ≤ 半径。半径统一 150 m（Android 地理围栏指南建议至少 100–150 m；V14 把 Fort Greene 从 250 改成 150，12-09）。不做"拍二维码回家补签"：纸上二维码是固定的，照片能转发。
 - 拒绝定位就不能上报和签到。定位可被伪造，靠管理员抽查。
 - 开场前取消不记警告（要写理由）；没取消又没签到才记警告；确认的警告满 3 条暂停上报 7 天；每条确认的警告可申诉一次。
 - 签到提醒：开场前 5 分钟和开场时各一封；同伴没账号的场次不查签到。测试邮件全部转到 `.env` 里的 `COURTWATCH_MAIL_REDIRECT_TO`。
@@ -36,7 +37,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 88 个测试
+./mvnw test                   # 89 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -53,11 +54,12 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
 - 停止计费要删除实例和固定 IP（停机也收费）。
-- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、测试指南 `courtwatch-test-guide.pdf`。
+- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、12-10 教室版签到表（`…-classroom-2026-12-10.pdf`）、测试指南 `courtwatch-test-guide.pdf`（第 7 节是教室 vs. 球场的位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）和 `make_guide.py`，用 Chrome headless 打印。
+- 线上有第二个场地 **TEST Classroom (NYU Tandon)**（`test-classroom`，40.694320, −73.986050，6 MetroTech 大楼中间，150 m，07:00–21:00），12-09 用 SSH + psql 直接插进线上数据库，不在代码和迁移里；演示模式每分钟自动发布当天的表。不要了可以在管理员页改，或用 SQL 删。
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V13；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V14；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
@@ -72,9 +74,9 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 - **已提交**（12-09，到 `b5b28c6` 为止）：部署、Claude 识别和提速、进度卡、营业到 21:00、签到表和测试指南。还没推送到 GitHub。
 - **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
-- **周四可能要建**：教室测试场地（6 MetroTech Center，半径 300 m，07:00–21:00），用户还没决定是否让我建。
+- **教室测试场地已建**（12-09）：课上演示在教室选 Fort Greene 被拒、选教室成功。室内真机定位还没测过。
 - **要和用户确认**：issue #1 里写着"取消激活入口，账号由管理员添加"，但 12-09 用户听完"Activate permit = 用已有 permit 开账号，一个 permit 一个账号"的解释后说支持现在的做法。先问清楚，再更新 issue #1。
-- **演示脚本 `docs/DEMO_SCRIPT.md` 过时**：改成线上网址 + 手机演示、81→88 个测试、并发测试是 2 个不是 3 个；限制改成"识别没用真实手写评估过（属于机器学习评估，不在 Java 课范围）"和"单台服务器，SSE 在内存里，多实例要 Redis"。README 的已知局限也要补上识别评估这条。
+- **演示脚本 `docs/DEMO_SCRIPT.md` 过时**（12-09 工作区里有一份没提交的改动，不是 Claude 这次改的）：改成线上网址 + 手机演示、81→89 个测试、并发测试是 2 个不是 3 个；限制改成"识别没用真实手写评估过（属于机器学习评估，不在 Java 课范围）"和"单台服务器，SSE 在内存里，多实例要 Redis"。README 的已知局限也要补上识别评估这条。
 - **展示**：用户排在最后几个，大约晚上 8 点讲，所以用 8p 那一格；提前传一张照片热身。
 - **还没定**：线上要保留多久（问老师，问题清单在 `docs/QUESTIONS_FOR_INSTRUCTOR.md`）；公开的测试密码要不要改；签到表要不要加"写错了划掉，在旁边改"的提示（加的话也要改识别提示词并测试）。
 - **2026-12-07 测试发现、还没记进 issue #1**：上报页不标已订时段，当天已有预约也照样能领码；场地表不会自动滚到当前时间；演示位置每次都要重选；管理员页太长、账号列表不分页、封面要手填路径；页脚的设计和语言切换器可能多余。
