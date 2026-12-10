@@ -22,7 +22,7 @@
 
 ## 已定的规则
 
-- 登录用 permit 号或邮箱 + 密码。名字和头像公开；纸上姓名登录后可见；permit 号只有管理员可见。
+- 登录用 permit 号或邮箱 + 密码。**没有注册页**（12-10 删掉了 Activate permit）：管理员在 Admin → Accounts 加账号。名字和头像公开；纸上姓名登录后可见；permit 号只有管理员可见。
 - 只显示当天的签到表；管理员每天发布表，不发布就是封场。可以上报当天任何没结束的时段。
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
 - 两个场地都开放 07:00–22:00，最后一场 21:00（9p）开始，签到表 7a–9p（V16，12-09 用户要求；之前 V13 是 21:00）。
@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 90 个测试
+./mvnw test                   # 94 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -63,7 +63,10 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V18；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- **账号管理**（12-10 用户要求，**本地已做、没提交、没部署**，issue #1 里三条）：管理员顶栏只留 Courts 和 Admin，打开 Report / Check in / Warnings 时显示"这是球员用的页面"（`js/app.js` 的 `PLAYER_PAGES`）。Accounts 改成表格（每页 20 个，搜索），点一行弹出详情：改名字/permit/邮箱、改密码、停用/恢复、删除。加账号时二选一：当面告诉密码（不强制改），或邮件发设置密码链接（`set-password.html#密钥`，24 小时、只能用一次，只存 SHA-256，用完直接登录；没配邮件的 demo 写进服务器日志）。删除：没用过的账号真删；用过的用 savepoint 接住外键拒绝，再抹掉个人信息（状态 `DELETED`、显示 "Deleted player"，连 `session_participants`/`report_participants` 里的 permit 和名字、审计详情一起抹），permit 和邮箱可以再用（`AccountAdminService`、V19 `password_links`）。邮箱验证码只剩"改邮箱"在用。测试 `AccountAdminTest`，`EmailVerificationTest` 改成测改邮箱。在 8081 第二个实例上点过一遍。
+- 注意：`./mvnw test` 会覆盖 `target/classes`，用户在 8080 跑着的旧服务器会读到新页面、但后台还是旧的，要重启才对得上。
+
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V19；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。

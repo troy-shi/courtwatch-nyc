@@ -90,7 +90,7 @@ public class MailConfig {
             public void send(String email, String code, int validMinutes) {
                 if (!mailer.delivers() && !properties.demoMode()) {
                     throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
-                            "Email delivery is not set up on this server, so new accounts cannot be verified.");
+                            "Email delivery is not set up on this server, so a new email address cannot be verified.");
                 }
                 mailer.send(email, "CourtWatch NYC verification code", "Your CourtWatch NYC verification code is "
                         + code + ".\n\nIt expires in " + validMinutes + " minutes. If you did not ask for it, you can "

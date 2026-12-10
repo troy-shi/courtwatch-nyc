@@ -89,14 +89,60 @@
     <h2>Warnings and appeals to decide</h2>
     <ul class="list" id="warnings"></ul>
   </section>
-  <section class="panel">
+  <section class="panel" id="accountsPanel">
     <h2>Accounts</h2>
-    <div class="row">
-      <div><label for="accountQuery">Search by name, email, or permit</label><input id="accountQuery" maxlength="100"></div>
+    <form id="accountSearch">
+      <label for="accountQuery">Search by name, email, or permit</label>
+      <input id="accountQuery" type="search" maxlength="100">
+      <div class="actions"><button type="submit" class="secondary">Search</button>
+        <button type="button" id="addAccount">Add account</button></div>
+    </form>
+    <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th scope="col">Name on the sheet</th><th scope="col">Permit</th><th scope="col">Email</th><th scope="col">Status</th></tr></thead>
+        <tbody id="accounts"></tbody>
+      </table>
     </div>
-    <button class="secondary" id="searchAccounts">Search</button>
-    <ul class="list" id="accounts"></ul>
+    <div class="actions pager">
+      <button type="button" class="secondary" id="prevAccounts">← Previous</button>
+      <span class="muted" id="accountPage"></span>
+      <button type="button" class="secondary" id="nextAccounts">Next →</button>
+    </div>
+    <div id="accountMessage" class="message" role="status"></div>
   </section>
+
+  <dialog class="dialog wide" id="accountDialog" aria-labelledby="accountTitle">
+    <form id="accountForm" novalidate>
+      <h2 id="accountTitle">Add account</h2>
+      <p class="muted" id="accountMeta"></p>
+      <label for="aName">Name on the paper sheet</label><input id="aName" data-field="fullName" maxlength="100" required>
+      <div class="row">
+        <div><label for="aPermit">Permit number</label><input id="aPermit" data-field="permitNumber" maxlength="40" autocapitalize="characters" required></div>
+        <div><label for="aEmail">Email</label><input id="aEmail" data-field="email" type="email" maxlength="254" required></div>
+      </div>
+      <div class="actions" id="aSaveRow"><button type="submit" id="aSave">Save changes</button></div>
+      <div class="dialog-section" id="aPasswordBox">
+        <h3 id="aPasswordTitle">Password</h3>
+        <div role="radiogroup" aria-labelledby="aPasswordTitle">
+          <label><input type="radio" name="aDelivery" value="link" checked> Email a link to set it (works once, within 24 hours)</label>
+          <label><input type="radio" name="aDelivery" value="person"> I give the player a password in person</label>
+        </div>
+        <div id="aPasswordRow" hidden>
+          <label for="aPassword">Password (at least 8 characters)</label>
+          <input id="aPassword" data-field="password" minlength="8" maxlength="72" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="actions"><button type="button" class="secondary" id="aPasswordAction">Send link</button></div>
+      </div>
+      <div class="dialog-section" id="aAccountBox">
+        <h3>Account</h3>
+        <p class="muted">Disabled: the player cannot sign in until you enable the account again. Delete cannot be undone.</p>
+        <div class="actions"><button type="button" class="secondary" id="aStatus">Disable account</button>
+          <button type="button" class="danger" id="aDelete">Delete account</button></div>
+      </div>
+      <div id="aMessage" class="message" role="status"></div>
+      <div class="actions"><button type="button" class="secondary" id="aClose">Close</button></div>
+    </form>
+  </dialog>
 
   <section class="panel">
     <h2>Venues</h2>
@@ -258,15 +304,80 @@
       + '</li>').join('') : '<li class="muted">No confirmed sessions on this date.</li>';
   }
 
-  async function loadAccounts() {
-    const items = await CW.api('/api/admin/accounts?q=' + encodeURIComponent($('accountQuery').value));
-    $('accounts').innerHTML = items.length ? items.map((a) => '<li><strong>' + CW.escape(a.fullName) + '</strong> · '
-      + CW.escape(a.permitNumber) + ' · ' + CW.escape(a.email) + ' <span class="badge">' + a.role + '</span> '
-      + '<span class="badge">' + a.status + '</span>'
-      + (a.role === 'PLAYER' ? '<div class="actions">' + (a.status === 'ACTIVE'
-        ? '<button class="danger" data-disable="' + a.id + '">Disable account</button>'
-        : '<button data-enable="' + a.id + '">Enable account</button>') + '</div>' : '')
-      + '</li>').join('') : '<li class="muted">No accounts found.</li>';
+  const STATUS_TEXT = { ACTIVE: 'Active', DISABLED: 'Disabled', DELETED: 'Deleted' };
+  let accountPage = 0;
+  let accountItems = [];
+  /** The account open in the dialog, or null while adding one. */
+  let editing = null;
+
+  async function loadAccounts(page = accountPage) {
+    const data = await CW.api('/api/admin/accounts?q=' + encodeURIComponent($('accountQuery').value) + '&page=' + page);
+    const last = Math.max(0, Math.ceil(data.total / data.pageSize) - 1);
+    if (!data.items.length && page > last) return loadAccounts(last);
+    accountPage = page;
+    accountItems = data.items;
+    $('accounts').innerHTML = data.items.length ? data.items.map((a, i) => {
+      const gone = a.status === 'DELETED';
+      return '<tr data-row="' + i + '"' + (gone ? ' class="deleted"' : '') + '><td><button type="button" class="link">'
+        + CW.escape(a.fullName) + '</button>' + (a.role === 'ADMIN' ? ' <span class="badge">Admin</span>' : '') + '</td>'
+        + '<td>' + (gone ? '—' : CW.escape(a.permitNumber)) + '</td><td>' + (gone ? '—' : CW.escape(a.email)) + '</td>'
+        + '<td>' + STATUS_TEXT[a.status] + '</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="muted">No accounts found.</td></tr>';
+    $('accountPage').textContent = data.total ? 'Page ' + (page + 1) + ' of ' + (last + 1) + ' · ' + data.total + ' accounts' : '';
+    $('prevAccounts').disabled = page === 0;
+    $('nextAccounts').disabled = page >= last;
+  }
+
+  const inPerson = () => $('accountForm').elements.aDelivery.value === 'person';
+
+  function showDelivery() {
+    $('aPasswordRow').hidden = !inPerson();
+    $('aPassword').required = inPerson();
+    $('aPasswordAction').textContent = inPerson() ? 'Set password' : 'Send link';
+  }
+
+  /** Opens an account to edit, or an empty form to add one (a = null). */
+  function openAccount(a) {
+    editing = a;
+    const locked = !!a && (a.role === 'ADMIN' || a.status === 'DELETED');
+    $('accountTitle').textContent = a ? a.fullName : 'Add account';
+    $('accountMeta').textContent = !a ? 'The player signs in with the permit number or the email.'
+      : a.status === 'DELETED' ? 'Deleted: its reports, sessions, and warnings stay without personal details.'
+      : a.role === 'ADMIN' ? 'Administrator accounts cannot be changed here.'
+      : STATUS_TEXT[a.status] + (a.status === 'DISABLED' ? ': cannot sign in' : '') + ' · added '
+        + new Date(a.createdAt).toLocaleDateString();
+    $('aName').value = a ? a.fullName : '';
+    $('aPermit').value = a && a.status !== 'DELETED' ? a.permitNumber : '';
+    $('aEmail').value = a && a.status !== 'DELETED' ? a.email : '';
+    for (const id of ['aName', 'aPermit', 'aEmail']) $(id).disabled = locked;
+    $('aSaveRow').hidden = locked;
+    // Adding: choose how the player gets a password first, then add. Editing: details are saved on their own.
+    if (a) $('aPasswordBox').before($('aSaveRow')); else $('aPasswordBox').after($('aSaveRow'));
+    $('aSave').textContent = a ? 'Save changes' : 'Add account';
+    $('aPasswordBox').hidden = locked;
+    $('aPasswordAction').hidden = !a;
+    $('aAccountBox').hidden = !a || locked;
+    $('aStatus').textContent = a && a.status === 'DISABLED' ? 'Enable account' : 'Disable account';
+    $('accountForm').elements.aDelivery.value = 'link';
+    $('aPassword').value = '';
+    showDelivery();
+    $('aMessage').className = 'message';
+    for (const stale of $('accountForm').querySelectorAll('.field-error')) stale.remove();
+    for (const input of $('accountForm').querySelectorAll('[aria-invalid]')) input.removeAttribute('aria-invalid');
+    if (!$('accountDialog').open) $('accountDialog').showModal();
+  }
+
+  /** What happened to the password, in words for the administrator. */
+  function passwordNote(result, email) {
+    if (result.emailDelivered === undefined) return 'Tell the player the password.';
+    return result.emailDelivered ? 'A link to set the password was emailed to ' + email + '.'
+      : 'No mail server here (demo): the email with the link is in the server log.';
+  }
+
+  async function accountChanged(id) {
+    await Promise.all([loadAccounts(), loadAudit()]);
+    const fresh = accountItems.find((x) => x.id === id);
+    if (fresh && $('accountDialog').open) openAccount(fresh);
   }
 
   async function loadAudit() {
@@ -324,13 +435,6 @@
         await CW.api('/api/admin/sessions/' + d.revoke + '/revoke', { method: 'POST', json: { reason } });
         ok('Session ' + d.revoke + ' revoked. The slot is free again.');
         await loadSessions();
-      } else if (d.disable || d.enable) {
-        const id = d.disable || d.enable;
-        if (d.disable && !await CW.confirmAction('Disable this account?',
-          'The player cannot sign in or use the site until you enable the account again.', 'Disable account')) return;
-        const result = await CW.api('/api/admin/accounts/' + id + '/' + (d.disable ? 'disable' : 'enable'), { method: 'POST' });
-        ok('Account ' + id + ': ' + result.status);
-        await loadAccounts();
       } else if (d.confirm || d.dismiss) {
         const id = d.confirm || d.dismiss;
         if (d.confirm && !await CW.confirmAction(d.appeal ? 'Uphold this warning?' : 'Confirm this warning?',
@@ -347,7 +451,69 @@
   });
 
   $('loadSessions').onclick = () => loadSessions().catch(fail);
-  $('searchAccounts').onclick = () => loadAccounts().catch(fail);
+  $('accountSearch').addEventListener('submit', (event) => { event.preventDefault(); loadAccounts(0).catch(fail); });
+  $('prevAccounts').onclick = () => loadAccounts(accountPage - 1).catch(fail);
+  $('nextAccounts').onclick = () => loadAccounts(accountPage + 1).catch(fail);
+  $('addAccount').onclick = () => openAccount(null);
+  $('accounts').addEventListener('click', (event) => {
+    const row = event.target.closest('tr[data-row]');
+    if (row) openAccount(accountItems[Number(row.dataset.row)]);
+  });
+  $('aClose').onclick = () => $('accountDialog').close();
+  $('accountForm').elements.aDelivery.forEach((radio) => radio.addEventListener('change', showDelivery));
+
+  $('accountForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = { fullName: $('aName').value, permitNumber: $('aPermit').value, email: $('aEmail').value };
+    if (!editing) body.password = inPerson() ? $('aPassword').value : null;
+    try {
+      if (editing) {
+        await CW.api('/api/admin/accounts/' + editing.id, { method: 'PUT', json: body });
+        await accountChanged(editing.id);
+        CW.show($('aMessage'), 'Saved.');
+      } else {
+        const result = await CW.api('/api/admin/accounts', { method: 'POST', json: body });
+        $('accountDialog').close();
+        CW.show($('accountMessage'), 'Account added for ' + body.fullName + '. ' + passwordNote(result, body.email));
+        await Promise.all([loadAccounts(0), loadAudit()]);
+      }
+    } catch (e) {
+      CW.showErrors($('accountForm'), $('aMessage'), e);
+      if (!editing) loadAccounts(0).catch(fail);
+    }
+  });
+
+  $('aPasswordAction').onclick = async () => {
+    try {
+      const result = await CW.api('/api/admin/accounts/' + editing.id + '/password', { method: 'POST',
+        json: { password: inPerson() ? $('aPassword').value : null } });
+      await accountChanged(editing.id);
+      CW.show($('aMessage'), inPerson() ? 'Password changed. Tell the player the new one.' : passwordNote(result, editing.email));
+    } catch (e) { CW.showErrors($('accountForm'), $('aMessage'), e); }
+  };
+
+  $('aStatus').onclick = async () => {
+    const disable = editing.status !== 'DISABLED';
+    if (disable && !await CW.confirmAction('Disable this account?',
+      'The player cannot sign in or use the site until you enable the account again.', 'Disable account')) return;
+    try {
+      await CW.api('/api/admin/accounts/' + editing.id + '/' + (disable ? 'disable' : 'enable'), { method: 'POST' });
+      await accountChanged(editing.id);
+      CW.show($('aMessage'), disable ? 'Account disabled.' : 'Account enabled.');
+    } catch (e) { CW.show($('aMessage'), e.message, false); }
+  };
+
+  $('aDelete').onclick = async () => {
+    if (!await CW.confirmAction('Delete ' + editing.fullName + '?', 'If the player never used the site, the account is removed. '
+      + 'Otherwise their name, permit number, email, password, and picture are erased, and their reports, sessions, and '
+      + 'warnings stay under "Deleted player". This cannot be undone.', 'Delete account')) return;
+    try {
+      const result = await CW.api('/api/admin/accounts/' + editing.id, { method: 'DELETE' });
+      $('accountDialog').close();
+      CW.show($('accountMessage'), result.outcome === 'REMOVED' ? 'Account removed.' : 'Personal details erased; the records stay under "Deleted player".');
+      await Promise.all([loadAccounts(), loadAudit()]);
+    } catch (e) { CW.show($('aMessage'), e.message, false); }
+  };
   $('loadAudit').onclick = () => loadAudit().catch(fail);
 
   $('publish').onclick = async () => {

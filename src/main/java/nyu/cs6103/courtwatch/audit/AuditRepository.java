@@ -34,6 +34,14 @@ public class AuditRepository {
                 .update();
     }
 
+    /** Clears the details (permit numbers, names) of every entry about a deleted account; the entries stay. */
+    public void eraseDetails(String aggregateType, long aggregateId) {
+        jdbc.sql("UPDATE audit_events SET details = NULL WHERE aggregate_type = :type AND aggregate_id = :id")
+                .param("type", aggregateType)
+                .param("id", aggregateId)
+                .update();
+    }
+
     public record AuditEntry(long id, OffsetDateTime at, String actorName, String actorRole, String eventType,
             String aggregateType, Long aggregateId, String details) {
     }

@@ -2,6 +2,8 @@ package nyu.cs6103.courtwatch.account;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -11,7 +13,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class AccountRepository {
-
 
     private final JdbcClient jdbc;
 
@@ -67,25 +68,111 @@ public class AccountRepository {
     }
 
     public record AccountSummary(long id, String fullName, String permitNumber, String email, String role,
-            String status, java.time.OffsetDateTime createdAt) {
+            String status, OffsetDateTime createdAt) {
     }
 
-    /** Administrator search by name, email, or permit; newest first. */
-    public java.util.List<AccountSummary> search(String query) {
+    public record AccountPage(List<AccountSummary> items, int page, int pageSize, long total) {
+    }
+
+    public static final int PAGE_SIZE = 20;
+
+    /** Administrator search by name, email, or permit; newest first, one page at a time. */
+    public AccountPage search(String query, int page) {
         String pattern = "%" + (query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")) + "%";
-        return jdbc.sql("""
-                SELECT id, full_name, permit_number, email, role, status, created_at
+        long[] total = {0};
+        List<AccountSummary> items = jdbc.sql("""
+                SELECT id, full_name, permit_number, email, role, status, created_at, count(*) OVER () AS total
                 FROM accounts
                 WHERE lower(full_name) LIKE :pattern OR email LIKE :pattern OR lower(permit_number) LIKE :pattern
                 ORDER BY created_at DESC, id DESC
-                LIMIT 100
+                LIMIT :limit OFFSET :offset
                 """)
                 .param("pattern", pattern)
-                .query((rs, row) -> new AccountSummary(rs.getLong("id"), rs.getString("full_name"),
-                        rs.getString("permit_number"), rs.getString("email"), rs.getString("role"),
-                        rs.getString("status"), rs.getObject("created_at", java.time.OffsetDateTime.class)))
+                .param("limit", PAGE_SIZE)
+                .param("offset", page * PAGE_SIZE)
+                .query((rs, row) -> {
+                    total[0] = rs.getLong("total");
+                    return new AccountSummary(rs.getLong("id"), rs.getString("full_name"),
+                            rs.getString("permit_number"), rs.getString("email"), rs.getString("role"),
+                            rs.getString("status"), rs.getObject("created_at", OffsetDateTime.class));
+                })
                 .list();
+        return new AccountPage(items, page, PAGE_SIZE, total[0]);
+    }
+
+    /** Throws DuplicateKeyException when another account already uses the permit number or the email. */
+    public void updateDetails(long id, String fullName, String permitNumber, String email) {
+        jdbc.sql("UPDATE accounts SET full_name = :name, permit_number = :permit, email = :email WHERE id = :id")
+                .param("id", id)
+                .param("name", fullName.trim())
+                .param("permit", normalizePermit(permitNumber))
+                .param("email", normalizeEmail(email))
+                .update();
+    }
+
+    /** Throws DataIntegrityViolationException when any record still points at the account. */
+    public void delete(long id) {
+        jdbc.sql("DELETE FROM accounts WHERE id = :id").param("id", id).update();
+    }
+
+    /**
+     * Erases the personal details of an account whose records must stay: its name, permit number, email,
+     * password, and profile, here and where reports and sessions copied the permit number and the name.
+     * The freed permit number and email can be used by a new account.
+     */
+    public void erase(long id, String permitNumber, String unusablePasswordHash) {
+        String placeholder = "DELETED-" + id;
+        jdbc.sql("""
+                UPDATE accounts SET full_name = :name, permit_number = :placeholder, email = :email,
+                       password_hash = :hash, display_name = NULL, avatar_name = NULL, bio = '', status = 'DELETED'
+                WHERE id = :id
+                """)
+                .param("id", id)
+                .param("name", DELETED_NAME)
+                .param("placeholder", placeholder)
+                .param("email", "deleted-" + id + "@deleted.invalid")
+                .param("hash", unusablePasswordHash)
+                .update();
+        jdbc.sql("UPDATE session_participants SET permit_number = :placeholder WHERE account_id = :id")
+                .param("id", id)
+                .param("placeholder", placeholder)
+                .update();
+        jdbc.sql("UPDATE report_participants SET full_name = :name, permit_number = :placeholder WHERE permit_number = :permit")
+                .param("name", DELETED_NAME)
+                .param("placeholder", placeholder)
+                .param("permit", permitNumber)
+                .update();
+    }
+
+    public static final String DELETED_NAME = "Deleted player";
+
+    /** Replaces any earlier link of the account, so only the newest link works. */
+    public void storePasswordLink(long accountId, String tokenHash, OffsetDateTime expiresAt) {
+        jdbc.sql("""
+                INSERT INTO password_links (account_id, token_hash, expires_at) VALUES (:id, :hash, :expires)
+                ON CONFLICT (account_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+                """)
+                .param("id", accountId)
+                .param("hash", tokenHash)
+                .param("expires", expiresAt)
+                .update();
+    }
+
+    public record PasswordLink(long accountId, OffsetDateTime expiresAt) {
+    }
+
+    /** Locks the link for the rest of the transaction, so it can be used only once. */
+    public Optional<PasswordLink> lockPasswordLink(String tokenHash) {
+        return jdbc.sql("SELECT account_id, expires_at FROM password_links WHERE token_hash = :hash FOR UPDATE")
+                .param("hash", tokenHash)
+                .query((rs, row) -> new PasswordLink(rs.getLong("account_id"),
+                        rs.getObject("expires_at", OffsetDateTime.class)))
+                .optional();
+    }
+
+    public void deletePasswordLink(long accountId) {
+        jdbc.sql("DELETE FROM password_links WHERE account_id = :id").param("id", accountId).update();
     }
 
     public void setStatus(long id, Account.Status status) {
@@ -177,7 +264,7 @@ public class AccountRepository {
                 rs.getString("password_hash"),
                 Account.Role.valueOf(rs.getString("role")),
                 Account.Status.valueOf(rs.getString("status")),
-                rs.getObject("created_at", java.time.OffsetDateTime.class));
+                rs.getObject("created_at", OffsetDateTime.class));
     }
 
     private String normalizeEmail(String email) {

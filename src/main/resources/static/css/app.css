@@ -9,7 +9,7 @@
   --soft: #1c2622; --soft-strong: #26322d; --accent: #c8f25a; --accent-ink: #0d1210; --accent-text: #c8f25a;
   --confirmed: #2f7d55; --confirmed-text: #ffffff; --blank: #24543c; --conflict: #c4572a; --conflict-text: #ffffff;
   --unknown: #1a221f; --free-mark: #c8f25a; --unknown-mark: #3a4842;
-  --danger: #ff8a70; --ok-bg: #17301f; --error-bg: #3a1d16; --banner: #1b2521; --welcome: #16241c;
+  --danger: #ff8a70; --ok-bg: #17301f; --error-bg: #3a1d16; --banner: #1b2521;
   --radius: 12px; --radius-lg: 22px; --round: 999px; --shadow: 0 12px 32px rgba(0, 0, 0, .28);
   --font-body: system-ui, -apple-system, "Segoe UI", sans-serif; --font-display: var(--font-body);
   --display-weight: 900; --display-tracking: -.04em;
@@ -20,7 +20,7 @@
     --bg: #f5f7f4; --panel: #ffffff; --field: #ffffff; --text: #14201a; --muted: #5d6862; --line: #dbe1dc;
     --soft: #eef2ee; --soft-strong: #e2e8e3; --accent: #b9e94a; --accent-ink: #0d1210; --accent-text: #3f7d15;
     --confirmed: #2f7d55; --blank: #e6f5cf; --unknown: #eef0ee; --free-mark: #9ccf3c; --unknown-mark: #cfd6d1;
-    --danger: #a33a22; --ok-bg: #e2f2e8; --error-bg: #f8e3dc; --banner: #f0f7e1; --welcome: #f1f8ea;
+    --danger: #a33a22; --ok-bg: #e2f2e8; --error-bg: #f8e3dc; --banner: #f0f7e1;
     --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .06);
   }
 }
@@ -30,7 +30,7 @@
   --bg: #0f1115; --panel: #171a20; --field: #12151a; --text: #eef1f5; --muted: #9aa3ad; --line: #262b33;
   --soft: #1d2128; --soft-strong: #272c35; --accent: #4f8cff; --accent-ink: #ffffff; --accent-text: #7aa8ff;
   --confirmed: #3b6fe0; --blank: #1d4038; --unknown: #171a20; --free-mark: #34c3a0; --unknown-mark: #39404a;
-  --banner: #1a2030; --welcome: #172033; --ok-bg: #133024; --error-bg: #3a1d1d;
+  --banner: #1a2030; --ok-bg: #133024; --error-bg: #3a1d1d;
   --radius: 14px; --radius-lg: 18px; --display-weight: 750; --display-tracking: -.03em;
 }
 @media (prefers-color-scheme: light) {
@@ -38,7 +38,7 @@
     --bg: #f6f7f9; --panel: #ffffff; --field: #ffffff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
     --soft: #f3f4f6; --soft-strong: #e5e7eb; --accent: #2563eb; --accent-ink: #ffffff; --accent-text: #1d4ed8;
     --confirmed: #2563eb; --blank: #d1fae5; --unknown: #f3f4f6; --free-mark: #10b981; --unknown-mark: #d1d5db;
-    --danger: #b42318; --banner: #eef2ff; --welcome: #eff6ff; --ok-bg: #e7f6ec; --error-bg: #fdecea;
+    --danger: #b42318; --banner: #eef2ff; --ok-bg: #e7f6ec; --error-bg: #fdecea;
   }
 }
 
@@ -47,7 +47,7 @@
   --bg: #1a120e; --panel: #241914; --field: #1d1410; --text: #f6ede6; --muted: #c0a999; --line: #3a2a21;
   --soft: #2c1f18; --soft-strong: #3a2a21; --accent: #e0703f; --accent-ink: #ffffff; --accent-text: #f08a5d;
   --confirmed: #c65a2e; --blank: #2f4a2c; --conflict: #d9a21b; --conflict-text: #1a120e; --unknown: #22180f; --free-mark: #8fcf6a; --unknown-mark: #4a372b;
-  --banner: #2c1f18; --welcome: #2e1e15; --ok-bg: #233320; --error-bg: #3d1a17;
+  --banner: #2c1f18; --ok-bg: #233320; --error-bg: #3d1a17;
   --radius: 10px; --radius-lg: 18px; --font-display: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
   --display-weight: 800; --display-tracking: -.02em;
 }
@@ -56,7 +56,7 @@
     --bg: #f7efe7; --panel: #fffaf5; --field: #ffffff; --text: #2b1a12; --muted: #7a6152; --line: #e8d8ca;
     --soft: #f3e6da; --soft-strong: #ead9ca; --accent: #c4552a; --accent-ink: #ffffff; --accent-text: #a8461f;
     --confirmed: #c4552a; --blank: #dfeed6; --unknown: #f1e7de; --free-mark: #4f8f37; --unknown-mark: #dccbbd;
-    --danger: #a33a22; --banner: #fbe9dc; --welcome: #fdf0e6; --ok-bg: #e6f2df; --error-bg: #f9e1da;
+    --danger: #a33a22; --banner: #fbe9dc; --ok-bg: #e6f2df; --error-bg: #f9e1da;
   }
 }
 
@@ -65,7 +65,7 @@
   --bg: #0b1410; --panel: #10201a; --field: #0d1a15; --text: #f1f5f2; --muted: #a3b5aa; --line: #1f3a2e;
   --soft: #142a21; --soft-strong: #1d3a2d; --accent: #9b6ce0; --accent-ink: #ffffff; --accent-text: #bfa0f2;
   --confirmed: #7a4fc0; --blank: #1d4a33; --unknown: #0f1c17; --free-mark: #9be07a; --unknown-mark: #2b4a3c;
-  --banner: #142a21; --welcome: #17291f;
+  --banner: #142a21;
   --radius: 8px; --radius-lg: 14px; --font-display: Georgia, "Times New Roman", serif; --display-weight: 700; --display-tracking: -.01em;
 }
 @media (prefers-color-scheme: light) {
@@ -73,7 +73,7 @@
     --bg: #f4f7f2; --panel: #ffffff; --field: #ffffff; --text: #11241a; --muted: #5b6e62; --line: #d9e3dc;
     --soft: #edf3ee; --soft-strong: #dfe9e2; --accent: #4b2a86; --accent-ink: #ffffff; --accent-text: #4b2a86;
     --confirmed: #4b2a86; --blank: #d7efdf; --unknown: #eef2ef; --free-mark: #3f9d5a; --unknown-mark: #cbd8cf;
-    --danger: #a33a22; --banner: #ece6f6; --welcome: #f1ecf9; --ok-bg: #e2f2e8; --error-bg: #f8e3dc;
+    --danger: #a33a22; --banner: #ece6f6; --ok-bg: #e2f2e8; --error-bg: #f8e3dc;
   }
 }
 
@@ -82,7 +82,7 @@
   --bg: #141310; --panel: #1b1a16; --field: #17160f; --text: #efe9dc; --muted: #a59f91; --line: #33302a;
   --soft: #201f1a; --soft-strong: #2b2923; --accent: #e05a3a; --accent-ink: #ffffff; --accent-text: #ef7a5d;
   --confirmed: #c0573c; --blank: #2c4436; --conflict: #c99a1e; --conflict-text: #141310; --unknown: #1a1915; --free-mark: #8fbf86; --unknown-mark: #3d3a33;
-  --banner: #201f1a; --welcome: #201f1a;
+  --banner: #201f1a;
   --radius: 4px; --radius-lg: 6px; --round: 3px; --shadow: none; --font-display: Georgia, "Times New Roman", serif;
   --display-weight: 700; --display-tracking: -.02em;
 }
@@ -91,7 +91,7 @@
     --bg: #f5f1e8; --panel: #fffdf7; --field: #fffdf7; --text: #1d1b16; --muted: #6f695c; --line: #d8d0bd;
     --soft: #efe9dc; --soft-strong: #e5dccb; --accent: #a8452b; --accent-ink: #ffffff; --accent-text: #a8452b;
     --confirmed: #a8452b; --blank: #dde8d6; --unknown: #efe9dc; --free-mark: #6a9a62; --unknown-mark: #d3c9b5;
-    --danger: #a33a22; --banner: #f3e7d6; --welcome: #f7efe1; --ok-bg: #e4eedc; --error-bg: #f6e0d6;
+    --danger: #a33a22; --banner: #f3e7d6; --ok-bg: #e4eedc; --error-bg: #f6e0d6;
   }
 }
 
@@ -241,6 +241,19 @@ body.kiosk table.grid th, body.kiosk table.grid td { font-size: 1.1rem; padding:
 dialog.dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); max-width: 460px; width: calc(100% - 32px); padding: 22px;
   background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 dialog.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog.dialog.wide { max-width: 560px; }
+dialog.dialog h3 { font-size: 1rem; margin: 0; }
+.dialog-section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+
+/* Admin: accounts as a compact table; a row opens the account. */
+.table-scroll { overflow-x: auto; margin-top: 12px; }
+table.data { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.data th, table.data td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+table.data thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: .85rem; }
+table.data tbody tr[data-row] { cursor: pointer; }
+table.data tbody tr[data-row]:hover { background: var(--soft); }
+table.data tr.deleted { color: var(--muted); }
+.pager { justify-content: space-between; margin-top: 8px; }
 
 /* Admin: jump links to each tool, kept in view while scrolling. */
 .jump { position: sticky; top: 52px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 10px; margin-bottom: 8px;
@@ -256,7 +269,7 @@ body.home main, body.home footer.site { max-width: 1000px; }
 @media (max-width: 699px), (max-height: 419px) {
   .intro-back { display: none; }
 }
-/* Single-task pages (sign in, activate, report, check in, warnings, account) read best in one narrow column. */
+/* Single-task pages (sign in, set password, report, check in, warnings, account) read best in one narrow column. */
 body.narrow main, body.narrow footer.site { max-width: 680px; }
 .hero-home { padding: 24px 0 6px; }
 .hero-home h1 { font-size: clamp(2.6rem, 8vw, 4.2rem); line-height: .95; margin: 0 0 12px; }
@@ -363,7 +376,6 @@ body.narrow main, body.narrow footer.site { max-width: 680px; }
 .busy li.now i { background: var(--accent); }
 .busy small { height: 1.2em; font-size: .72rem; color: var(--muted); text-align: center; overflow: visible; white-space: nowrap; }
 
-.welcome { border-color: var(--accent); background: var(--welcome); }
 .share { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .share img { width: 132px; height: 132px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 6px; }
 .share code { word-break: break-all; color: var(--accent-text); }

@@ -2,15 +2,15 @@ package nyu.cs6103.courtwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -18,30 +18,42 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.verification.EmailVerificationService;
 import nyu.cs6103.courtwatch.web.ApiException;
-import nyu.cs6103.courtwatch.web.ConflictException;
 
+/** A player moves their account to a new email only with the code sent to that address. */
 @AutoConfigureMockMvc
 class EmailVerificationTest extends PostgresIntegrationTest {
 
-    private static final String EMAIL = "new.player@courtwatch.test";
+    private static final String EMAIL = "new.address@courtwatch.test";
 
     @Autowired
     private MockMvc mvc;
     @Autowired
     private EmailVerificationService verification;
 
-    private ResultActions askForCode(String email) throws Exception {
-        return mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\"}"));
+    private Account dana;
+
+    @BeforeEach
+    void signedInPlayer() {
+        dana = player("Dana Example", "NYC-20481");
     }
 
-    private ResultActions register(String code) throws Exception {
-        return mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"New Player","permitNumber":"nyc-20481","email":"%s","password":"long-enough-1","verificationCode":"%s"}
-                """.formatted(EMAIL, code)));
+    private ResultActions askForCode(String email) throws Exception {
+        return mvc.perform(post("/api/account/email/code").with(csrf()).with(user(dana.email()))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"));
+    }
+
+    private ResultActions changeEmail(String code) throws Exception {
+        return mvc.perform(post("/api/account/email").with(csrf()).with(user(dana.email()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + EMAIL + "\",\"verificationCode\":\"" + code + "\"}"));
+    }
+
+    private String currentEmail() {
+        return accounts.findById(dana.id()).orElseThrow().email();
     }
 
     private static String wrong(String code) {
@@ -49,8 +61,8 @@ class EmailVerificationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void accountIsCreatedOnlyWithTheEmailedCode() throws Exception {
-        register("123456").andExpect(status().isBadRequest())
+    void theEmailChangesOnlyWithTheEmailedCode() throws Exception {
+        changeEmail("123456").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VERIFICATION_FAILED"));
 
         askForCode(EMAIL).andExpect(status().isOk()).andExpect(jsonPath("$.delivery").value("EMAIL"));
@@ -59,59 +71,20 @@ class EmailVerificationTest extends PostgresIntegrationTest {
         String stored = jdbc.sql("SELECT code_hash FROM email_verifications").query(String.class).single();
         assertThat(stored).hasSize(64).doesNotContain(code);
 
-        register(wrong(code)).andExpect(status().isBadRequest());
-        assertThat(count("SELECT count(*) FROM accounts")).isZero();
+        changeEmail(wrong(code)).andExpect(status().isBadRequest());
+        assertThat(currentEmail()).isEqualTo(dana.email());
 
-        register(code).andExpect(status().isCreated());
-        assertThat(count("SELECT count(*) FROM accounts WHERE email = '" + EMAIL + "'")).isOne();
-        // The code is consumed with the account, so it cannot be used again.
+        changeEmail(code).andExpect(status().isOk());
+        assertThat(currentEmail()).isEqualTo(EMAIL);
+        // The code is consumed with the change, so it cannot be used again.
         assertThat(count("SELECT count(*) FROM email_verifications")).isZero();
-        askForCode(EMAIL).andExpect(status().isConflict());
     }
 
     @Test
-    void aPermitCanBeActivatedOnlyOnce() throws Exception {
-        player("Existing Player", "NYC-20481");
-        askForCode(EMAIL).andExpect(status().isOk());
-        register(mailer.codeFor(EMAIL)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("contact an administrator")));
-        assertThat(count("SELECT COUNT(*) FROM accounts")).isEqualTo(1);
-    }
-
-    @Test
-    void theActivatedPermitIsThePlayersOwnNormalizedNumber() throws Exception {
-        askForCode(EMAIL).andExpect(status().isOk());
-        String code = mailer.codeFor(EMAIL);
-        register(wrong(code)).andExpect(status().isBadRequest());
-        register(code).andExpect(status().isCreated()).andExpect(jsonPath("$.permitNumber").value("NYC-20481"));
-        drainJobs();
-        assertThat(mailer.messages()).anyMatch(message -> message.to().equals(EMAIL)
-                && message.subject().contains("Welcome") && message.text().contains("NYC-20481"));
-    }
-
-    @Test
-    void simultaneousActivationsOfOnePermitLetOnlyOneSucceed() throws Exception {
-        int clients = 20;
-        List<String> emails = new ArrayList<>();
-        for (int i = 0; i < clients; i++) {
-            String email = "player" + i + "@courtwatch.test";
-            verification.sendCode(email);
-            emails.add(email);
-        }
-        List<Boolean> created = runTogether(emails.stream().<Callable<Boolean>>map(email -> {
-            String code = mailer.codeFor(email);
-            return () -> {
-                try {
-                    verification.register("Player", "NYC-777", email, "long-enough-1", code);
-                    return true;
-                } catch (ConflictException duplicate) {
-                    return false;
-                }
-            };
-        }).toList());
-
-        assertThat(created).containsOnlyOnce(true);
-        assertThat(count("SELECT COUNT(*) FROM accounts WHERE permit_number = 'NYC-777'")).isEqualTo(1);
+    void anAddressAnotherAccountUsesGetsNoCode() throws Exception {
+        player("Other Player", "NYC-20482");
+        askForCode("NYC-20482@CourtWatch.test").andExpect(status().isConflict());
+        assertThat(mailer.sendCount()).isZero();
     }
 
     @Test
@@ -138,16 +111,16 @@ class EmailVerificationTest extends PostgresIntegrationTest {
         askForCode(EMAIL).andExpect(status().isOk());
         String expired = mailer.codeFor(EMAIL);
         setTime(LocalTime.of(8, 10));
-        register(expired).andExpect(status().isBadRequest());
+        changeEmail(expired).andExpect(status().isBadRequest());
 
         askForCode(EMAIL).andExpect(status().isOk());
         String code = mailer.codeFor(EMAIL);
         for (int i = 0; i < 5; i++) {
-            register(wrong(code)).andExpect(status().isBadRequest());
+            changeEmail(wrong(code)).andExpect(status().isBadRequest());
         }
         // The sixth try fails even with the right code.
-        register(code).andExpect(status().isBadRequest());
-        assertThat(count("SELECT count(*) FROM accounts")).isZero();
+        changeEmail(code).andExpect(status().isBadRequest());
+        assertThat(currentEmail()).isEqualTo(dana.email());
         assertThat(count("SELECT attempts FROM email_verifications")).isEqualTo(5);
     }
 

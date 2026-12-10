@@ -50,11 +50,18 @@ rm -rf .courtwatch-demo
 | Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
 | Players | `test1@gmail.com` … `test50@gmail.com` (name `testN`) | `demo-player-2026` | TEST1 … TEST50 |
 
-Today's sheet is published automatically for every venue in the demo profile. Seeded accounts skip email verification; anyone else activates their own permit on **Activate permit** with an emailed code. Players sign in with their permit number or email.
+Today's sheet is published automatically for every venue in the demo profile. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
 
-### Registration with an email code
+### Accounts
 
-Players already hold an NYC Parks permit, so there is no separate sign-up: **Activate permit** asks for the permit number, the name written on the sheet, an email, and a password (press **Email me a code**, then enter the six-digit code). A permit can be activated once; a second claim is refused with a pointer to an administrator. A permit number alone never signs anyone in, because it is written on the public paper sheet. After activation the player lands on the court list with a one-time welcome card and gets a welcome email. The code is stored only as an HMAC, expires after 10 minutes, allows 5 guesses, can be resent once a minute (at most 5 times an hour), and is consumed in the same transaction that creates the account.
+There is no sign-up page: an administrator adds each player under **Admin → Accounts** (a table, 20 per page, with search) with the permit number, the name written on the sheet, and an email. A permit number and an email belong to one account; the database refuses a second one, also when two administrators add it at the same moment. The administrator chooses how the player gets a password:
+
+- **In person:** the administrator types a password and tells the player.
+- **Emailed link:** the player gets a link that sets the password once, within 24 hours, and signs them in. Only a SHA-256 hash of the link's secret is stored, and the secret sits after the `#`, so browsers never send it in a `Referer` or a server log. A new link replaces the old one.
+
+Clicking a row opens the account: edit its details, set a new password or send a new link, disable or enable it, or delete it. **Delete** removes an account that never did anything; an account with reports, sessions, warnings, or changes keeps those records under "Deleted player" while its name, permit number, email, password, and picture are erased (the database refuses the removal, a savepoint undoes just that, and the erasing happens in the same transaction). Administrators cannot change themselves or another administrator there.
+
+A permit number alone never signs anyone in, because it is written on the public paper sheet. A player who changes their email under **Account** confirms the new address with an emailed six-digit code: stored only as an HMAC, valid for 10 minutes, 5 guesses, resent at most once a minute and 5 times an hour, consumed in the same transaction that changes the address.
 
 To send real email, put SMTP settings in a `.env` file in the project folder (Git ignores it; the app reads it on start). For Gmail, turn on 2-Step Verification, create an App Password at <https://myaccount.google.com/apppasswords>, and use that 16-character password, not your Google password:
 
@@ -135,7 +142,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 90 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 94 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -145,17 +152,18 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `AttendanceIntegrationTest` | Check-in only strictly after start and before end; outside location rejected; duplicate check-ins idempotent, also 10 at the same moment; missed check-in creates one pending warning; explanation and administrator decision; audit row and notification job commit with the decision; check-in reminders five minutes before the start and when check-in opens, each once, and none for untracked sessions; three confirmed warnings of any kind pause reporting (code and report) until seven days after the latest one; a confirmed warning can be appealed once, still counts while open, and an overturned appeal lifts the pause |
 | `JobRecoveryTest` | A job left `RUNNING` by a crashed process is recovered and finished; failing jobs retry then become `FAILED`; concurrent claims never return the same job |
 | `EvidenceAndSseTest` | Non-image uploads rejected; stored names cannot escape the evidence folder; SSE notifies only after commit; disconnected clients are removed; public grid shows no names or permits |
-| `EmailVerificationTest` | Accounts are created only with the emailed code; the code is stored hashed, expires, allows 5 guesses, and is consumed with the account; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email; a permit can be activated only once, also when 20 people try at the same moment; the welcome email names the permit |
+| `AccountAdminTest` | An added player signs in with a password given in person; the emailed link sets the password once, signs the player in, stops working after 24 hours, and is replaced by a newer link; editing and password resets; delete removes an unused account and erases a used one while its report and session stay, and the freed permit can be added again; administrators cannot change themselves or each other; of 20 simultaneous adds of one permit exactly one succeeds; the list comes 20 per page |
+| `EmailVerificationTest` | An email change needs the code sent to the new address; the code is stored hashed, expires, allows 5 guesses, and is consumed with the change; an address in use gets no code; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email |
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start, and only with a reason; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
-| `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
+| `SchedulingFeaturesTest` | Everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
 | `SheetCheckTest` | A sheet check that the sheet shows an hour booked is marked booked after review, after which nobody can book over it; one that the sheet line is empty revokes the wrong booking and gives its reporter one pending warning; a check that agrees with the app is refused at once; checks from outside the area or with another day's sheet are rejected |
 | `SheetCodeTest` | Each venue and day has its own signed code that opens the report page; another day, another venue, or unsigned text is refused with a reason; the code is read from a photo; reports are accepted up to 150 m from the courts and refused beyond |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
-| `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
+| `WebApiTest` | Peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
 | `LastSessionTest`, `schedule/VenueHoursTest` | Venues close at 22:00 (7a to 9p on the sheet): the 21:00 session is reported and confirmed at 21:10, and nothing starts at 22:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
 | `evidence/EvidenceOrientationTest` | A phone photo stored sideways with an EXIF orientation tag is turned upright before it is checked; a photo without the tag is left alone |
-| `CourtWatchNycApplicationTests` | All 16 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
+| `CourtWatchNycApplicationTests` | All 19 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives
 
@@ -180,7 +188,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 
 - **Handwriting is not read.** A report is confirmed by location and the day's printed sheet QR code; names and permit numbers on the paper are kept in the photo for an administrator. The earlier text recognition and one-time on-site codes were removed (V17 drops their tables).
 - **Location can be faked.** A player who spoofs the phone's location and photographs that day's real sheet would pass; administrators can still review photos and revoke sessions.
-- **Permit ownership is not verified.** Permit numbers and names are written on the public paper sheet, so the prototype assumes the person who activates a permit is its holder. A real deployment would check activations against NYC Parks’ permit records. Check-in confirms the player’s own account, location, and time, not their face.
+- **Permit ownership is checked by people.** Permit numbers and names are written on the public paper sheet, so players cannot claim a permit themselves: an administrator adds each account and is trusted to check the permit and the person. A real deployment would check against NYC Parks’ permit records. Check-in confirms the player’s own account, location, and time, not their face.
 - **Gallery photos are allowed.** A photo from the gallery still has to show today's sheet QR code for that venue, so an older photo does not pass.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
 - **Real email in the demo** needs your own SMTP settings in `.env` (see above); otherwise emails are written to the log.

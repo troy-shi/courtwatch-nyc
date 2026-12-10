@@ -1,9 +1,14 @@
 package nyu.cs6103.courtwatch.account;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-
-import java.io.IOException;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -17,11 +22,17 @@ import org.springframework.web.multipart.MultipartFile;
 
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.evidence.EvidenceProcessor;
+import nyu.cs6103.courtwatch.config.CourtWatchProperties;
 import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
+import nyu.cs6103.courtwatch.notification.Mailer;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
+import nyu.cs6103.courtwatch.web.RetryLaterException;
 
-/** A signed-in user's own name, password, and public profile. Email changes go through the emailed code. */
+/**
+ * A user's own name, password, and public profile, and the emailed link that sets a password. Email
+ * changes go through the emailed code.
+ */
 @Service
 public class AccountService {
 
@@ -34,12 +45,17 @@ public class AccountService {
     private final TransactionTemplate transactions;
     private final EvidenceStorage storage;
     private final EvidenceProcessor processor;
+    private final Mailer mailer;
+    private final boolean demoMode;
     private final Clock clock;
+    private final SecureRandom random = new SecureRandom();
 
     public AccountService(AccountRepository accounts, PasswordEncoder passwords, AuditRepository audit,
             PlatformTransactionManager transactionManager, EvidenceStorage storage, EvidenceProcessor processor,
-            Clock clock) {
+            Mailer mailer, CourtWatchProperties properties, Clock clock) {
         this.accounts = accounts;
+        this.mailer = mailer;
+        this.demoMode = properties.demoMode();
         this.passwords = passwords;
         this.audit = audit;
         this.storage = storage;
@@ -104,5 +120,74 @@ public class AccountService {
             audit.record(account.id(), "ACCOUNT_PASSWORD_CHANGED", "ACCOUNT", account.id(), null,
                     OffsetDateTime.now(clock));
         });
+    }
+
+    /** A long random secret; nobody knows it, so as a password it cannot be used to sign in. */
+    public String randomSecret() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * Emails the player a link that sets their password, valid for {@link #LINK_HOURS} hours and only once.
+     * The secret is after the # in the link, so browsers never send it to a server in a Referer or a log line.
+     *
+     * @return false when there is no mail server and the email was only written to the server log (demo profile)
+     */
+    public boolean sendPasswordLink(long accountId, String siteUrl) {
+        if (!mailer.delivers() && !demoMode) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
+                    "Email is not set up on this server. Give the player a password in person instead.");
+        }
+        Account account = accounts.findById(accountId).orElseThrow(() -> ApiException.notFound("Account not found."));
+        String token = randomSecret();
+        accounts.storePasswordLink(accountId, sha256(token), OffsetDateTime.now(clock).plusHours(LINK_HOURS));
+        try {
+            mailer.send(account.email(), "Set your CourtWatch NYC password", "Hi " + account.fullName() + ",\n\n"
+                    + "An administrator added your CourtWatch NYC account for permit " + account.permitNumber()
+                    + ". Open this link to choose your password (it works once, within " + LINK_HOURS + " hours):\n\n"
+                    + siteUrl + "/set-password.html#" + token + "\n\n"
+                    + "Then sign in with your permit number or this email.\n\nHow it works:\n"
+                    + "1. Write your name and permit number on the paper sheet at the courts.\n"
+                    + "2. Open CourtWatch NYC at the courts and send a photo of today's sheet.\n"
+                    + "3. After your session starts, check in from the courts.");
+        } catch (RuntimeException failed) {
+            throw new RetryLaterException("The email could not be sent. Try sending the link again in a minute.", 60);
+        }
+        return mailer.delivers();
+    }
+
+    public static final int LINK_HOURS = 24;
+
+    /**
+     * Sets the password from an emailed link and uses the link up, in one transaction.
+     *
+     * @return the account's email, the name the caller signs in with
+     */
+    public String setPasswordWithLink(String token, String newPassword) {
+        String hash = passwords.encode(newPassword);
+        return transactions.execute(status -> {
+            AccountRepository.PasswordLink link = accounts.lockPasswordLink(sha256(token))
+                    .filter(found -> OffsetDateTime.now(clock).isBefore(found.expiresAt()))
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "LINK_INVALID",
+                            "This link has expired or was already used. Ask an administrator for a new one."));
+            Account account = accounts.findById(link.accountId())
+                    .filter(found -> found.status() == Account.Status.ACTIVE)
+                    .orElseThrow(() -> ApiException.forbidden("This account is disabled."));
+            accounts.updatePasswordHash(account.id(), hash);
+            accounts.deletePasswordLink(account.id());
+            audit.record(account.id(), "ACCOUNT_PASSWORD_SET", "ACCOUNT", account.id(), null, OffsetDateTime.now(clock));
+            return account.email();
+        });
+    }
+
+    private static String sha256(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }

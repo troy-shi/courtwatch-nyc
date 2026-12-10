@@ -14,5 +14,6 @@ public record Account(
 
     public enum Role { PLAYER, ADMIN }
 
-    public enum Status { ACTIVE, DISABLED }
+    /** DELETED: personal details erased; the account's records stay. */
+    public enum Status { ACTIVE, DISABLED, DELETED }
 }

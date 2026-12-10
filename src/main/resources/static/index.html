@@ -97,7 +97,6 @@
 <header></header>
 <main>
   <p class="back intro-back"><a href="?intro"><span aria-hidden="true">← </span><span>Back to welcome</span></a></p>
-  <section class="panel welcome" id="welcome" hidden></section>
   <section class="hero-home">
     <h1>Find a court.</h1>
     <p class="lead">NYC permit courts and what their paper sheets say. Bookings are confirmed from players' photos of the sheet.</p>
@@ -122,9 +121,9 @@
   <section class="how" aria-labelledby="howTitle">
     <h2 id="howTitle">How it works</h2>
     <ol class="steps">
-      <li><strong>Activate your permit</strong>
-        <span>Use your own NYC Parks permit number, the name you write on the sheet, and your email.</span>
-        <a href="register.html" id="howActivate">Activate a permit</a></li>
+      <li><strong>Get your account</strong>
+        <span>An administrator adds you with your NYC Parks permit number, the name you write on the sheet, and your email.
+          You sign in with the permit number or the email.</span></li>
       <li><strong>Sign the paper sheet</strong>
         <span>At the courts, write your name and permit number on the sheet, as you always do.</span></li>
       <li><strong>Report it with a photo</strong>
@@ -147,7 +146,7 @@
 </main>
 <script src="js/app.js"></script>
 <script>
-  const els = Object.fromEntries(['welcome', 'search', 'searchForm', 'searchNote', 'near', 'sortNote', 'venues', 'qr', 'shareUrl', 'howActivate']
+  const els = Object.fromEntries(['search', 'searchForm', 'searchNote', 'near', 'sortNote', 'venues', 'qr', 'shareUrl']
     .map((id) => [id, document.getElementById(id)]));
   let cards = [];
   let here = null;
@@ -282,26 +281,10 @@
   });
 
   (async () => {
-    const user = await CW.renderHeader('index.html');
+    await CW.renderHeader('index.html');
     const cfg = await CW.config();
     CW.reloadOnNewDay(cfg.today);
     serverMinutes = CW.serverClock(cfg.now);
-    if (user.authenticated) els.howActivate.remove();
-    // Shown once, right after activation.
-    let welcome = null;
-    try { welcome = sessionStorage.getItem('cw-welcome'); } catch { /* Storage blocked: no card. */ }
-    if (welcome && user.authenticated) {
-      els.welcome.innerHTML = '<h2>Welcome, ' + CW.escape(user.displayName || user.fullName) + '</h2>'
-        + '<p>Your account is active for permit <strong>' + CW.escape(user.permitNumber) + '</strong>. Sign in next time with this permit number or your email.</p>'
-        + '<p class="muted">Write your name and permit number on the paper sheet at the courts, then report it here with a photo. After the start time, check in from the courts.</p>'
-        + '<div class="actions"><a class="button" href="report.html">Report a booking</a><a class="button" href="account.html">Set a display name and picture</a>'
-        + '<button type="button" class="secondary" id="dismiss">Got it</button></div>';
-      els.welcome.hidden = false;
-      document.getElementById('dismiss').onclick = () => {
-        els.welcome.hidden = true;
-        try { sessionStorage.removeItem('cw-welcome'); } catch { /* ignore */ }
-      };
-    }
     els.qr.src = '/api/public/qr.svg?path=' + encodeURIComponent('/index.html');
     els.shareUrl.textContent = (await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url;
     await load();

@@ -15,36 +15,28 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
-import nyu.cs6103.courtwatch.job.BackgroundJob;
-import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
 /**
- * Registration with an emailed six-digit code. The code is stored only as an HMAC, expires,
- * allows a limited number of guesses, and is consumed in the same transaction that creates the
- * account.
+ * Email changes with an emailed six-digit code. The code is stored only as an HMAC, expires, allows
+ * a limited number of guesses, and is consumed in the same transaction that changes the address.
  */
 @Service
 public class EmailVerificationService {
 
-    private static final String DUPLICATE_MESSAGE = "That email or permit number is already linked to an account. "
-            + "If the permit is yours, contact an administrator.";
+    private static final String DUPLICATE_MESSAGE = "That email is already linked to an account.";
 
     private final EmailVerificationRepository verifications;
     private final AccountRepository accounts;
-    private final PasswordEncoder passwords;
     private final VerificationMailer mailer;
     private final AuditRepository audit;
-    private final JobRepository jobs;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final CourtWatchProperties.Verification limits;
@@ -52,14 +44,11 @@ public class EmailVerificationService {
     private final SecureRandom random = new SecureRandom();
 
     public EmailVerificationService(EmailVerificationRepository verifications, AccountRepository accounts,
-            PasswordEncoder passwords, VerificationMailer mailer, AuditRepository audit, JobRepository jobs,
-            TransactionTemplate transactions, Clock clock, CourtWatchProperties properties) {
+            VerificationMailer mailer, AuditRepository audit, TransactionTemplate transactions, Clock clock, CourtWatchProperties properties) {
         this.verifications = verifications;
         this.accounts = accounts;
-        this.passwords = passwords;
         this.mailer = mailer;
         this.audit = audit;
-        this.jobs = jobs;
         this.transactions = transactions;
         this.clock = clock;
         this.limits = properties.verification();
@@ -97,24 +86,6 @@ public class EmailVerificationService {
     }
 
     private record Result<T>(Outcome outcome, T value) {
-    }
-
-    /** The new account and the permit number the server assigned to it. */
-    public record Registered(long accountId, String permitNumber) {
-    }
-
-    public Registered register(String fullName, String rawPermit, String rawEmail, String rawPassword, String code) {
-        String permitNumber = AccountRepository.normalizePermit(rawPermit);
-        String email = normalize(rawEmail);
-        // Hash the password before the transaction so the row lock is held only briefly.
-        String passwordHash = passwords.encode(rawPassword);
-        return withVerifiedCode(email, code, () -> {
-            long id = accounts.insert(fullName, permitNumber, email, passwordHash, Account.Role.PLAYER);
-            audit.record(id, "ACCOUNT_REGISTERED", "ACCOUNT", id, permitNumber, OffsetDateTime.now(clock));
-            // The welcome email is a durable job, so a mail outage never blocks or undoes registration.
-            jobs.enqueue(BackgroundJob.NOTIFY_WELCOME, "ACCOUNT", id, "welcome:" + id);
-            return new Registered(id, permitNumber);
-        });
     }
 
     /** Moves an existing account to a new, verified address. The caller signs the user out afterwards. */

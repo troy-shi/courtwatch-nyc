@@ -46,8 +46,8 @@
 - [结束后点 Back to real time]
 
 **9. Tests · 测试**（约 15 秒）
-- EN: Eighty-six automated tests run against a real PostgreSQL, including the fifty-thread race and ten check-ins at once.
-- 中文：90 个自动测试连真实数据库，包括 50 线程抢场和同时签到 10 次。
+- EN: Ninety-four automated tests run against a real PostgreSQL, including the fifty-thread race and ten check-ins at once.
+- 中文：94 个自动测试连真实数据库，包括 50 线程抢场和同时签到 10 次。
 
 **10. Honest limits · 局限**（约 15 秒）
 - EN: A faked phone location could still pass, though it would also need a photo of that day's real sheet. It can't prove a permit belongs to the person. It runs on one server.

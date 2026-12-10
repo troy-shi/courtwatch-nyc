@@ -1,6 +1,6 @@
 package nyu.cs6103.courtwatch.verification;
 
-/** Delivers a registration code. Implementations: real SMTP, or the server log in the demo profile. */
+/** Delivers the code that confirms a new email address. Implementations: real SMTP, or the server log in the demo profile. */
 public interface VerificationMailer {
 
     enum Delivery {

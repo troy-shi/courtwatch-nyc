@@ -2,7 +2,6 @@ package nyu.cs6103.courtwatch.account;
 
 import java.util.Map;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -17,70 +16,47 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import nyu.cs6103.courtwatch.verification.EmailVerificationService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final EmailVerificationService verification;
+    private final AccountService accountService;
     private final AccountRepository accounts;
     private final UserDetailsService userDetails;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
-    public AuthController(EmailVerificationService verification, AccountRepository accounts,
-            UserDetailsService userDetails) {
-        this.verification = verification;
+    public AuthController(AccountService accountService, AccountRepository accounts, UserDetailsService userDetails) {
+        this.accountService = accountService;
         this.accounts = accounts;
         this.userDetails = userDetails;
     }
 
-    public record CodeRequest(@NotBlank @Email @Size(max = 254) String email) {
-    }
-
-    public record RegisterRequest(
-            @NotBlank @Size(max = 100) String fullName,
-            @NotBlank @Pattern(regexp = "\\s*[A-Za-z0-9-]{3,40}\\s*", message = "enter the permit number printed on your permit")
-            String permitNumber,
-            @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 72) String password,
-            @NotBlank @Pattern(regexp = "\\d{6}", message = "enter the 6-digit code from the email")
-            String verificationCode) {
+    /** The secret from the emailed link (after the #) and the password the player chose. */
+    public record PasswordLinkRequest(@NotBlank @Size(max = 100) String token,
+            @NotBlank @Size(min = 8, max = 72) String password) {
     }
 
     public record Me(boolean authenticated, Long id, String fullName, String permitNumber, String email, String role,
             String displayName, String avatarName) {
     }
 
-    /** Step 1 of registration: email a six-digit code to the address. */
-    @PostMapping("/verification-code")
-    public EmailVerificationService.CodeSent sendCode(@Valid @RequestBody CodeRequest request) {
-        return verification.sendCode(request.email());
-    }
-
     /**
-     * Step 2: activate the player's own NYC Parks permit number, only when the emailed code matches.
-     * A permit can be activated once. The new user is signed in right away, so there is no second login form.
+     * Sets the password from an emailed link; the link then stops working. The player is signed in right
+     * away, so there is no second form to fill in.
      */
-    @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public EmailVerificationService.Registered register(@Valid @RequestBody RegisterRequest request,
+    @PostMapping("/password-link")
+    public Map<String, String> setPassword(@Valid @RequestBody PasswordLinkRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        EmailVerificationService.Registered created = verification.register(request.fullName(), request.permitNumber(),
-                request.email(), request.password(), request.verificationCode());
-        signIn(request.email(), httpRequest, httpResponse);
-        return created;
+        signIn(accountService.setPasswordWithLink(request.token(), request.password()), httpRequest, httpResponse);
+        return Map.of("status", "UPDATED");
     }
 
     /** Same result as a form login: a fresh session id (no session fixation) holding the security context. */

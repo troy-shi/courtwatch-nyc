@@ -38,7 +38,7 @@ public class NotificationHandler implements JobHandler {
     @Override
     public Set<String> jobTypes() {
         return Set.of(BackgroundJob.NOTIFY_WARNING_DECISION, BackgroundJob.NOTIFY_SESSION_CONFIRMED,
-                BackgroundJob.NOTIFY_SESSION_CANCELLED, BackgroundJob.NOTIFY_SESSION_REVOKED, BackgroundJob.NOTIFY_WELCOME,
+                BackgroundJob.NOTIFY_SESSION_CANCELLED, BackgroundJob.NOTIFY_SESSION_REVOKED,
                 BackgroundJob.NOTIFY_CHECK_IN_SOON, BackgroundJob.NOTIFY_CHECK_IN_OPEN);
     }
 
@@ -46,8 +46,6 @@ public class NotificationHandler implements JobHandler {
     public void handle(BackgroundJob job) {
         if (job.jobType().equals(BackgroundJob.NOTIFY_WARNING_DECISION)) {
             warningDecided(job.aggregateId());
-        } else if (job.jobType().equals(BackgroundJob.NOTIFY_WELCOME)) {
-            welcome(job.aggregateId());
         } else {
             sessionChanged(job);
         }
@@ -105,17 +103,6 @@ public class NotificationHandler implements JobHandler {
                 jobs.recordDelivery(job.id(), email);
             }
         }
-    }
-
-    private void welcome(long accountId) {
-        accounts.findById(accountId).ifPresent(account -> mailer.send(account.email(), "Welcome to CourtWatch NYC",
-                "Hi " + account.fullName() + ",\n\n"
-                        + "Your CourtWatch NYC account is active for permit " + account.permitNumber()
-                        + ". You can sign in with this permit number or your email.\n\nHow it works:\n"
-                        + "1. Write your name and permit number on the paper sheet at the courts.\n"
-                        + "2. Open CourtWatch NYC, choose the court and time, and send a photo of your entry.\n"
-                        + "3. After your session starts, check in from the courts.\n\n"
-                        + "You can set a display name and a profile picture under Account."));
     }
 
     private void warningDecided(long warningId) {

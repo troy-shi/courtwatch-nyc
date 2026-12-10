@@ -62,7 +62,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/error").permitAll()
-                        .requestMatchers("/api/public/**", "/api/auth/register", "/api/auth/verification-code", "/api/auth/csrf", "/api/auth/me",
+                        .requestMatchers("/api/public/**", "/api/auth/password-link", "/api/auth/csrf", "/api/auth/me",
                                 "/actuator/health").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

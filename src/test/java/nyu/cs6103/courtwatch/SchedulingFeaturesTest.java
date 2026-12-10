@@ -15,8 +15,6 @@ import java.time.LocalTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,7 +25,7 @@ import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.warning.WarningService;
 
-/** Registration sign-in, slot details, calendar export, notifications, request ids, and sign-in throttling. */
+/** Slot details, calendar export, notifications, request ids, and sign-in throttling. */
 @AutoConfigureMockMvc
 class SchedulingFeaturesTest extends PostgresIntegrationTest {
 
@@ -47,24 +45,6 @@ class SchedulingFeaturesTest extends PostgresIntegrationTest {
     private long confirmedSession(Account reporter, Account partner, int court, String time) {
         long reportId = submitMatchingSingles(reporter, participant(partner), court, time).reportId();
         return confirmations.confirm(reportId, null).sessionId();
-    }
-
-    @Test
-    void registrationSignsTheNewUserIn() throws Exception {
-        mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"new.player@courtwatch.test\"}")).andExpect(status().isOk());
-        String code = mailer.codeFor("new.player@courtwatch.test");
-
-        MockHttpSession session = (MockHttpSession) mvc.perform(post("/api/auth/register").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("""
-                        {"fullName":"New Player","permitNumber":"NYC-31337","email":"new.player@courtwatch.test","password":"long-enough-1","verificationCode":"%s"}
-                        """.formatted(code)))
-                .andExpect(status().isCreated())
-                .andReturn().getRequest().getSession(false);
-
-        mvc.perform(get("/api/auth/me").session(session))
-                .andExpect(jsonPath("$.authenticated").value(true))
-                .andExpect(jsonPath("$.permitNumber").value("NYC-31337"));
     }
 
     @Test

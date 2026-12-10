@@ -77,7 +77,7 @@ const CW = (() => {
   // attributes are swapped for the entries below as pages render. Anything without an entry stays in English.
   const ZH = {
     'Courts': '场地', 'Report': '上报', 'Check in': '签到', 'Warnings': '警告', 'Admin': '管理', 'Sign in': '登录',
-    'Activate permit': '激活许可证', 'Sign out': '退出', 'Your account': '我的账户', 'Design': '设计', 'Language': '语言',
+    'Sign out': '退出', 'Your account': '我的账户', 'Design': '设计', 'Language': '语言',
     'Demo profile: synthetic test data and a test clock.': '演示模式：虚构的测试数据和可调的测试时钟。',
     'Find a court.': '找一个场地。',
     'Back to welcome': '返回欢迎页',
@@ -90,9 +90,9 @@ const CW = (() => {
     'No more hours today.': '今天已经没有剩余时段。', 'All booked': '已约满', 'No reports': '没人上报', 'Permit required': '需要许可证',
     'Open the court sheet': '查看场地表', 'Search': '搜索', 'Show all courts': '显示全部场地', 'Clear search': '清除搜索',
     'No courts to show. Try another word, or show all courts.': '没有可显示的场地。换个词试试，或者显示全部场地。', 'Sorted by distance from you.': '已按离你的距离排序。',
-    'How it works': '使用步骤', 'Activate your permit': '激活你的许可证',
+    'How it works': '使用步骤', 'Get your account': '拿到账号',
     'Use your own NYC Parks permit number, the name you write on the sheet, and your email.': '填写你自己的纽约公园许可证号、你在签到表上写的名字和邮箱。',
-    'Activate a permit': '去激活', 'Sign the paper sheet': '在纸质签到表上签名',
+    'Sign the paper sheet': '在纸质签到表上签名',
     'At the courts, write your name and permit number on the sheet, as you always do.': '到了球场，像平常一样在签到表上写下名字和许可证号。',
     'Report it with a photo': '拍照上报',
     "Inside the court area, send a photo of the sheet that shows today's QR code at the bottom. If it is today's sheet for these courts, the booking is confirmed at once.":
@@ -336,17 +336,20 @@ const CW = (() => {
     return counts;
   }
 
+  const PLAYER_PAGES = [['report.html', 'Report'], ['checkin.html', 'Check in'], ['warnings.html', 'Warnings']];
+
   async function renderHeader(current) {
     addSkipLink();
     addPasswordToggles();
     const header = document.querySelector('header');
     const user = await me();
     const links = [['index.html', 'Courts']];
-    if (user.authenticated) {
-      links.push(['report.html', 'Report'], ['checkin.html', 'Check in'], ['warnings.html', 'Warnings']);
-      if (user.role === 'ADMIN') links.push(['admin.html', 'Admin']);
+    if (user.role === 'ADMIN') {
+      links.push(['admin.html', 'Admin']);
+    } else if (user.authenticated) {
+      links.push(...PLAYER_PAGES);
     } else {
-      links.push(['login.html', 'Sign in'], ['register.html', 'Activate permit']);
+      links.push(['login.html', 'Sign in']);
     }
     header.innerHTML = '<a class="brand" href="index.html">CourtWatch NYC</a>';
     for (const [href, label] of links) {
@@ -388,6 +391,13 @@ const CW = (() => {
       document.querySelector('main').prepend(banner);
     }
     renderFooter();
+    if (user.role === 'ADMIN' && PLAYER_PAGES.some(([href]) => href === current)) {
+      // Reporting, checking in, and warnings are a player's own; the page script never runs for an administrator.
+      document.querySelector('main').innerHTML = '<section class="panel"><h1>This page is for players</h1>'
+        + '<p class="muted">Administrators manage bookings, warnings, and accounts on the Admin page.</p>'
+        + '<div class="actions"><a class="button" href="admin.html">Go to Admin</a></div></section>';
+      return new Promise(() => {});
+    }
     return user;
   }
 

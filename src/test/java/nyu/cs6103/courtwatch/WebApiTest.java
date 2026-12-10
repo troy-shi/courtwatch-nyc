@@ -34,18 +34,6 @@ class WebApiTest extends PostgresIntegrationTest {
     @Autowired
     private PasswordEncoder passwords;
 
-    private String requestCode(String email) throws Exception {
-        mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\"}")).andExpect(status().isOk());
-        return mailer.codeFor(email);
-    }
-
-    private static String registration(String name, String permit, String email, String code) {
-        return """
-                {"fullName":"%s","permitNumber":"%s","email":"%s","password":"long-enough-1","verificationCode":"%s"}
-                """.formatted(name, permit, email, code);
-    }
-
     @Test
     void configGivesTodayAndTheTimeFromTheServerClock() throws Exception {
         // The base test freezes the clock at 08:00 on DAY.
@@ -89,30 +77,6 @@ class WebApiTest extends PostgresIntegrationTest {
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().string("Permissions-Policy", containsString("geolocation=(self)")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
-    }
-
-    @Test
-    void registrationActivatesThePlayersOwnPermit() throws Exception {
-        String code = requestCode("Avery@CourtWatch.test");
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(registration("Avery Test", "test-1001", "Avery@CourtWatch.test", code)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.permitNumber").value("TEST-1001"));
-        // Same email in different case: no code is even sent.
-        mvc.perform(post("/api/auth/verification-code").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"avery@courtwatch.test\"}")).andExpect(status().isConflict());
-        String otherCode = requestCode("other@courtwatch.test");
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(registration("Other", "TEST-1002", "other@courtwatch.test", otherCode)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.permitNumber").value("TEST-1002"));
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
-                {"fullName":"","email":"not-an-email","password":"short"}
-                """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
-
-        String hash = jdbc.sql("SELECT password_hash FROM accounts WHERE permit_number = 'TEST-1001'")
-                .query(String.class).single();
-        assertThat(hash).startsWith("$2a$12$").doesNotContain("long-enough-1");
     }
 
     @Test

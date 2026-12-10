@@ -51,7 +51,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 
 | Area | Behavior | Main code |
 |---|---|---|
-| Activation | Player enters their own permit number (unique, activated once), name, email, password; emailed 6-digit code (HMAC-stored, 10-minute expiry, 5 guesses, resend cooldown and hourly cap); signed in right after; welcome email job. Sign-in with email or permit number (`AccountRepository.findByLogin`). The V4 sequence is no longer used | `verification/EmailVerificationService`, `account/AuthController`, `config/SecurityConfig`, `V3` |
+| Accounts | No sign-up page (removed 2026-12-10). Admin → Accounts: table (20 per page, search), row opens a dialog to edit, set a password or email a set-password link (`password_links`, SHA-256 of the secret, 24 h, once, secret after `#`, signs the player in), disable/enable, delete (unused → removed; used → savepoint catches the FK refusal, then `AccountRepository.erase` sets status `DELETED` and erases name, permit, email, password, profile, the copies in `session_participants`/`report_participants`, and account audit details). Email change still uses the emailed 6-digit code. Sign-in with email or permit number (`AccountRepository.findByLogin`) | `admin/AccountAdminService`, `admin/AdminAccountController`, `account/AccountService`, `account/AuthController`, `verification/EmailVerificationService`, `V19` |
 | Venues | `venues` table (courts, hours, area, cover, introduction); each published sheet belongs to one venue; admin add/edit; public list with per-hour summary; venue page and kiosk per venue | `schedule/Venue`, `VenueRepository`, `PublicScheduleController`, `admin/AdminVenueController`, `V7` |
 | On-site code | `POST /api/reports/site-code` issues a 3-character one-time code inside the venue area (10 min, one report, same court and time, 6 per hour); submit requires `siteCodeId`; processing compares the code read from the photo; review shows the expected code. Synthetic photos carry `code=` | `report/ReportService.issueSiteCode`, `ReportProcessingHandler.mismatches`, `V9` |
 | Profile | Display name (unique, public), avatar (re-encoded 256 px PNG, public), bio; sheet names only for signed-in users | `account/AccountService`, `AccountController`, `AvatarController`, `schedule/SlotDetailsController`, `V8` |
@@ -100,7 +100,7 @@ Tests (88): `ConcurrencyIntegrationTest`, `BackpressureTest`, `LastSessionTest`,
 Review list given on 2026-11-13; nothing removed yet:
 
 1. Kiosk view, 2. calendar export, 3. change players, 4. change email, 5. clear blank row: possibly unnecessary.
-6. ~~Permit numbers assigned by the app~~ Decided 2026-11-20: players activate their own permit.
+6. ~~Permit numbers assigned by the app~~ Decided 2026-11-20: players activate their own permit; 2026-12-10: administrators add accounts instead.
 7. Only the reporter can cancel; partners cannot.
 8. ~~Who sees bookers~~ Decided 2026-11-20: display names and avatars public, sheet names for signed-in users.
 9. Demo passwords: the user suggested one simple shared password; the app requires at least 8 characters, so `12345678` was proposed. Not changed yet.
@@ -111,4 +111,4 @@ Review list given on 2026-11-13; nothing removed yet:
 - Real handwriting recognition (Tesseract via Tess4J needs Tesseract installed): the biggest gap against the proposal.
 - HTTPS deployment (proposal milestone December 3–9).
 - Administrator court blocking, presentation slides, fallback recording, GitHub Actions CI.
-- Proposal V11 says users register with a test permit number; activation with the player's own permit now matches it again.
+- Proposal V11 says users register with a test permit number; since 2026-12-10 an administrator adds accounts instead (proposal left unchanged).
