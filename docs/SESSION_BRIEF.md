@@ -95,7 +95,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 给老师准备测试账号：两个球员 + 管理员，用用户新注册的两个邮箱（到时候用户给，地址不进仓库）。目前先用用户自己的邮箱。交之前要去掉或改掉线上的邮件转发，并先把 test2–test50 的 @gmail.com 邮箱换掉或停用，免得真发给陌生人。
 
 ### 展示后要问用户
-- **发信还没配好，展示后再弄**（12-10）：Gmail 拒绝了原来 `.env` 里的应用专用密码（`MailAuthenticationException`），线上用的也是它，所以本地和线上现在都**发不出邮件**（忘记密码页面照样显示"已发出"，错误只在日志）。新发件账号 用户指定的网站发件 Gmail（地址只在本地 `.env`，不写进仓库） 刚改过安全设置，Google 暂时不让它生成应用专用密码（"We couldn't verify that it's you"），两步验证也还没开。展示后三选一：换一个常用的 Gmail、过一两天再给这个账号生成、或改用 AWS SES。本地 `.env` 第 9 行现在是用户填的 10 位字符（不是应用专用密码，可能是真实登录密码，已提醒用户删掉）；改发件账号前的 `.env` 备份在 scratchpad `env.before-sender`。本地 8080 服务器目前没在运行。
+- **发信还没配好，展示后再弄**（12-10）：Gmail 拒绝了原来 `.env` 里的应用专用密码（`MailAuthenticationException`），线上用的也是它。**12-10 展示前用户要求线上改回"只写日志"**：服务器设置恢复成 `courtwatch.env.before-mail` 的内容，带邮件的版本另存为 `/etc/courtwatch/courtwatch.env.with-mail`（换回去：`sudo cp` 它到 `courtwatch.env` 再重启）。本地 `.env` 还带着 Gmail 设置，发信会失败（忘记密码页面照样显示"已发出"，错误只在日志）。新发件账号 用户指定的网站发件 Gmail（地址只在本地 `.env`，不写进仓库） 刚改过安全设置，Google 暂时不让它生成应用专用密码（"We couldn't verify that it's you"），两步验证也还没开。展示后三选一：换一个常用的 Gmail、过一两天再给这个账号生成、或改用 AWS SES。本地 `.env` 第 9 行现在是用户填的 10 位字符（不是应用专用密码，可能是真实登录密码，已提醒用户删掉）；改发件账号前的 `.env` 备份在 scratchpad `env.before-sender`。本地 8080 服务器目前没在运行。
 - **项目结束后取消网站发件邮箱**（12-10 用户要求）：网站用 用户指定的网站发件 Gmail（地址只在本地 `.env`，不写进仓库） 发信（本地 `.env` 的 USERNAME/FROM 已改，应用专用密码等用户自己填）。结束时：用户在 Google 删掉这个应用专用密码；Claude 删掉服务器 `/etc/courtwatch/courtwatch.env` 和本地 `.env` 里的 `COURTWATCH_MAIL_*`，重启服务。
 - 线上管理员和球员密码现在都是 `1`，网站公开：要不要改回去；线上保留多久。
 - **Home Test 场地**（只在线上数据库，`home-test`，在用户住处附近，坐标不进项目）删不删。
