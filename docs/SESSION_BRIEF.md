@@ -1,6 +1,6 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-09，分支 `feature/first-working-version`（`main` 只有 proposal）。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-10，分支 `feature/first-working-version`（`main` 只有 proposal）。**本地比 GitHub 多 48 个提交，还没推送**（用户没要求推送）。
 
 ## 工作规则（必须遵守）
 
@@ -59,7 +59,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - **首页搜索改进**（用户手机上搜 "6metrotech" 找不到；本地看过后 12-10 部署了 763780a）：忽略大小写、空格和标点，打错一两个字母也能找到相近的（`index.html` 的 `matchVenue`）；加了 Search 按钮，搜完显示找到几个或没找到，并有 Show all courts。 完全没匹配时提示 "No courts match … Other courts:" 并照常列出所有场地（12-10 部署了 9c1be09）。
 - 停止计费要删除实例和固定 IP（停机也收费）。
 - 打印材料在 `docs/print/`：`sign sheet/`（不进 git，签到表上印的是能用的当天码）是按天的签到表，12-10、12-11 × 6 MetroTech / Fort Greene / Home Test 是新版（没有 CODE 栏，底部 1.35 英寸当天二维码，纠错 M），12-09 和 `fortgreenepark2026-12-10.pdf` 是旧版别用。外面是演示流程单 `courtwatch-demo-flow.pdf` 和测试指南 `courtwatch-test-guide.pdf`（12-10 改成新流程，全程 test1 / 1，搭档 test2）；空白模板 `courtwatch-sign-up-sheet.pdf` 还是旧版。生成脚本不在项目里（scratchpad `sheetgen/`）：`SheetQr.java`（用项目的 `DailySheetCode` 和线上 `COURTWATCH_SHEET_SECRET` 生成某天二维码，密钥经 ssh 读进环境变量，不显示）、`make_sheet.py`（`QRSVG`、`VENUE`、`DAYTEXT`、`ALLDAY`）、`make_guide.py`、`make_flow.py`，Chrome headless 打印。
-- 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–21:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
+- 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–22:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
 
 ## 技术要点
 
@@ -79,17 +79,22 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 待办和待定
 
-- **已提交**（12-09，到 `5d5cdcf` 为止，含 V14 半径 150 m、V15 的 6 MetroTech Center 和它的签到表）：部署、Claude 识别和提速、进度卡、营业到 21:00、签到表和测试指南。还没推送到 GitHub。
-- **用户测完 12-09 晚上的实拍后要做**：识别提示词加"划掉的不算，用旁边重写的值"，并把 7a…9p 对应的时间逐个写出来（issue #1 已记）；改完用划掉重写的实拍照片测。部署会重启服务器、重置测试时钟，用户在测试时不要部署。
-- **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
-- **Home Test 场地**（12-09，用户要求）：只在线上数据库（`home-test`，24 小时，300 m，6 片场），在用户住处附近；坐标和地址不写进项目。签到表 `docs/print/sign sheet/home-test-2026-12-09.pdf`、`…-12-10.pdf`（12a–11p，每天 3 页，`ALLDAY=1 make_sheet.py`）。测完要问用户删不删。
-- **上报成功界面**（12-09）：识别通过后表单换成成功界面（场地、场号、时间、要不要签到），Back to start 回到同场地的空白表单。
-- **6 MetroTech Center 已上线**（12-09）：课上演示在教室选 Fort Greene 被拒、选 6 MetroTech 成功。本地用模拟坐标验证过（领码、合成照片确认）；教室里真手机的室内定位还没测过。
-- 本地演示 12-09 全新重开：旧的 `.courtwatch-demo` 挪到了 scratchpad 备份（会话临时目录，可能被清掉）。
-- **要和用户确认**：issue #1 里写着"取消激活入口，账号由管理员添加"，但 12-09 用户听完"Activate permit = 用已有 permit 开账号，一个 permit 一个账号"的解释后说支持现在的做法。先问清楚，再更新 issue #1。
-- **演示脚本 `docs/DEMO_SCRIPT.md` 过时**（12-09 工作区里有一份没提交的改动，不是 Claude 这次改的）：改成线上网址 + 手机演示、81→89 个测试、并发测试是 2 个不是 3 个；限制改成"识别没用真实手写评估过（属于机器学习评估，不在 Java 课范围）"和"单台服务器，SSE 在内存里，多实例要 Redis"。README 的已知局限也要补上识别评估这条。
-- **展示**：用户排在最后几个，大约晚上 8 点讲，所以用 8p 那一格；提前传一张照片热身。
-- **还没定**：线上要保留多久（问老师，问题清单在 `docs/QUESTIONS_FOR_INSTRUCTOR.md`）；公开的测试密码要不要改；签到表要不要加"写错了划掉，在旁边改"的提示（加的话也要改识别提示词并测试）。
-- **2026-12-07 测试发现、还没记进 issue #1**：上报页不标已订时段，当天已有预约也照样能领码；场地表不会自动滚到当前时间；演示位置每次都要重选；管理员页太长、账号列表不分页、封面要手填路径；页脚的设计和语言切换器可能多余。
+### 展示准备（现在最要紧）
+- **幻灯片**：Slides artifact「CourtWatch NYC」<https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm>（12 页，最后一页备用；12-10 用户要求改成**全英文**，讲者备注也只留英文）。顺序：封面、问题、怎么用、四条要求总表、要求 1 架构（4 个高级概念）、要求 2 并发（50 → 1）、要求 3 不能重复约（三道关）、演示、测试（90）、局限、谢谢、备用（防作弊规则）。距离写的是 m / km（用户问过读法：meters / kilometers），要不要改成 mile 用户还没定。
+- **讲稿**：`docs/TALK_SCRIPT.md`（中英对照，逐页讲法、问答、演示前检查）。用户问过"要不要讲全部功能"：建议只围绕四条作业要求 + 一段演示，搜索、管理员提醒、签到表核对等不进正文，被问到再讲（问答里已有"填错时间怎么办"）。
+- **演示怎么分设备**（12-10 和用户讲定）：手机登录球员 test1 / 1 上报和签到，用**数据线 + QuickTime（文件 → 新建影片录制 → 摄像头选 iPhone）**投到电脑；电脑接投影，登录管理员 ADMIN1 / 1，一个标签页开 6 MetroTech 场地表（看实时变成已约），一个开管理员页（测试时钟 20:50 → 21:02，结束后 Back to real time）。手机自动锁定改"永不"、开勿扰；AirPlay 只当备用；Mac 的"iPhone 镜像"用不了相机。还没加进讲稿的检查清单（用户没答复要不要加）。
+- **问老师的问题**：`docs/QUESTIONS_FOR_INSTRUCTOR.md` 12-10 重写：照片核对和 HTTPS 已解决，剩下 7 条（展示形式最值得问）。
+- **展示**：用户排在最后几个，大约晚上 8 点讲；提前传一张照片热身。
+
+### 展示后要问用户
+- 线上管理员和球员密码现在都是 `1`，网站公开：要不要改回去；线上保留多久。
+- **Home Test 场地**（只在线上数据库，`home-test`，在用户住处附近，坐标不进项目）删不删。
+- 本地 `.courtwatch-demo` 有测试时留下的签到表核对等数据，要不要重置。
+
+### 其他未完成
+- issue #1 还开着的：「取消激活入口，账号由管理员添加」（12-09 用户听完解释后说支持现在的做法，要先问清楚再改 issue）；首页距离不到 0.1 mi 显示 0.0 mi（用户没决定）。
+- `docs/DEMO_SCRIPT.md` 工作区里有一份**不是 Claude 改的**未提交改动，内容过时（新的讲法在 TALK_SCRIPT）；`docs/CODE_MAP.html` 未跟踪，也不是 Claude 的，里面还有旧功能。都别动，除非用户要求。
+- 备用录屏还没做（`REQUIREMENTS_TRACE` 里写着）。
+- **2026-12-07 测试发现、还没记进 issue #1**：场地表不会自动滚到当前时间；管理员页太长、账号列表不分页、封面要手填路径；页脚的设计和语言切换器可能多余。
 - **等用户决定删不删**：kiosk 页、日历导出、改球员名单、改邮箱、清除空白行、个人简介。
-- **以后（企业级版本）**：ECS + RDS + S3、Redis 推送、Secrets Manager、自有域名、CI/CD、监控；识别要先建真实手写评测集再定门槛。
+- **以后（企业级版本）**：ECS + RDS + S3、Redis 推送、Secrets Manager、自有域名、CI/CD、监控。
