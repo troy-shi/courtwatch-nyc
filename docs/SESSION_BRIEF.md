@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 89 个测试
+./mvnw test                   # 91 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -67,6 +67,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调）；任务队列用真实时间。
 - 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
 - 识别：`ocr/ClaudeOcrEngine`（`engine=claude`，Haiku 5.5，结构化输出，不思考，约 3 秒）抄出整张表每一行，用现场码挑出这一行；现场码只用来挑行，不发给模型。`ReportProcessingHandler.mismatches`：permit、现场码、场地、时间必须一字不差，名字相似度 ≥ 0.75（多人名字取最像的）。demo 模式下合成照片仍在本地读。`DemoOcrEngine` 只用于测试。测试用 `siteCode(...)`/`submitMatchingSingles`。
+- 照片先按 JPEG 的 EXIF 方向（3/6/8）转正再处理和识别（`EvidenceProcessor.readBounded`，12-09 修：iPhone 竖拍的照片之前是横着送去识别的）。
 - 上报页发送后显示进度卡（已收到 → 读取中 → 结果）；场地表有待核对的上报时显示 "Checking photo"。
 - 密码：BCrypt(HMAC-SHA256(pepper, 密码))，任意长度都行；旧格式的哈希也认。
 - CSP 只允许同站资源；静态文件从 `target/classes` 读，改 HTML/JS 后要重启。
@@ -74,6 +75,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ## 待办和待定
 
 - **已提交**（12-09，到 `5d5cdcf` 为止，含 V14 半径 150 m、V15 的 6 MetroTech Center 和它的签到表）：部署、Claude 识别和提速、进度卡、营业到 21:00、签到表和测试指南。还没推送到 GitHub。
+- **用户测完 12-09 晚上的实拍后要做**：识别提示词加"划掉的不算，用旁边重写的值"，并把 7a…9p 对应的时间逐个写出来（issue #1 已记）；改完用划掉重写的实拍照片测。部署会重启服务器、重置测试时钟，用户在测试时不要部署。
 - **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
 - **6 MetroTech Center 已上线**（12-09）：课上演示在教室选 Fort Greene 被拒、选 6 MetroTech 成功。本地用模拟坐标验证过（领码、合成照片确认）；教室里真手机的室内定位还没测过。
 - 本地演示 12-09 全新重开：旧的 `.courtwatch-demo` 挪到了 scratchpad 备份（会话临时目录，可能被清掉）。
