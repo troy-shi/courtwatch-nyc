@@ -40,6 +40,18 @@ class SiteCodeTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void theVenueAreaReaches150MetresFromTheCourts() {
+        publishDay(admin());
+        Account avery = player("Avery Test", "TEST-1001");
+        assertThat(venue().radiusMeters()).isEqualTo(150);
+        // About 120 m and 200 m north of the middle of the courts (40.690554, -73.975459).
+        assertThat(reportService.issueSiteCode(avery, venue().id(), 1, LocalTime.of(9, 0), 40.691634, -73.975459))
+                .isNotNull();
+        assertThatThrownBy(() -> reportService.issueSiteCode(avery, venue().id(), 2, LocalTime.of(9, 0), 40.692354,
+                -73.975459)).isInstanceOf(ApiException.class).hasMessageContaining("Fort Greene Park");
+    }
+
+    @Test
     void aReportNeedsItsOwnFreshCodeForThatCourtAndTime() {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
