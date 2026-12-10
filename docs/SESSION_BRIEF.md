@@ -65,7 +65,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 - **账号管理**（12-10 用户要求，a4b46e3，**12-10 已部署**，线上迁移到 V19，部署前备份在服务器 `~/backups/courtwatch-2026-12-10-before-v19.dump`；issue #1 里三条已勾掉）：管理员顶栏只留 Courts 和 Admin，打开 Report / Check in / Warnings 时显示"这是球员用的页面"（`js/app.js` 的 `PLAYER_PAGES`）。Accounts 改成表格（每页 20 个，搜索），点一行弹出详情：改名字/permit/邮箱、改密码、停用/恢复、删除。加账号时二选一：当面告诉密码（不强制改），或邮件发设置密码链接（`set-password.html#密钥`，24 小时、只能用一次，只存 SHA-256，用完直接登录；没配邮件的 demo 写进服务器日志）。删除：没用过的账号真删；用过的用 savepoint 接住外键拒绝，再抹掉个人信息（状态 `DELETED`、显示 "Deleted player"，连 `session_participants`/`report_participants` 里的 permit 和名字、审计详情一起抹），permit 和邮箱可以再用（`AccountAdminService`、V19 `password_links`）。邮箱验证码只剩"改邮箱"在用。测试 `AccountAdminTest`，`EmailVerificationTest` 改成测改邮箱。在 8081 第二个实例上点过一遍。
 - **忘记密码 + 去掉登录锁定**（12-10 用户要求，83e4f20，已部署）：登录页 "Forgot your password?" → `forgot-password.html`，填 permit 或邮箱，给有效账号发同样的设置密码链接；不管账号存不存在回答都一样；每个账号 1 分钟最多 1 封（一条 SQL 里判断并写入）。`LoginThrottle` 删掉了，输错密码不再锁。演示数据改成按角色找管理员（78d14e2），所以线上改管理员邮箱不会多建一个管理员。
-- **线上邮件**（12-10）：服务器 `/etc/courtwatch/courtwatch.env` 加了 `COURTWATCH_MAIL_*`（从本地 `.env` 用管道传上去，`HOST=smtp.gmail.com` 是补的，本地 `.env` 里没有 HOST，所以**本地其实不发邮件、只写日志**）；改之前备份成 `courtwatch.env.before-mail`。所有线上邮件都转到 `COURTWATCH_MAIL_REDIRECT_TO`。线上管理员（permit `ADMIN1`、密码 `1`）的邮箱改成了用户给的测试邮箱（地址不写进仓库）。还没确认 Gmail 真能发出去：本地 `.env` 里的应用专用密码是 28 个字符，不像普通的 16 位，如果用户收不到，先看 `journalctl -u courtwatch` 里的发信错误。
+- **线上邮件**（12-10）：服务器 `/etc/courtwatch/courtwatch.env` 加了 `COURTWATCH_MAIL_*`（从本地 `.env` 用管道传上去，`HOST=smtp.gmail.com` 是补的，本地 `.env` 里没有 HOST，所以**本地其实不发邮件、只写日志**）；改之前备份成 `courtwatch.env.before-mail`。所有线上邮件都转到 `COURTWATCH_MAIL_REDIRECT_TO`。线上管理员（permit `ADMIN1`、密码 `1`）的邮箱改成了用户给的测试邮箱（地址不写进仓库）。12-10 本地 `.env` 也补上了 `COURTWATCH_MAIL_HOST=smtp.gmail.com`（改前备份在 scratchpad `env.before-host`），本地现在也真发信，同样转到 REDIRECT_TO。**本地管理员**也改成和线上一样：permit `ADMIN1`、密码 `1`、用户的测试邮箱（直接改本地数据库，代码里的种子数据还是 `admin@courtwatch.test` / `demo-admin-2026`，删 `.courtwatch-demo` 重置后会变回去）。还没确认 Gmail 真能发出去：本地 `.env` 里的应用专用密码是 28 个字符，不像普通的 16 位，如果用户收不到，先看 `journalctl -u courtwatch` 里的发信错误。
 - 注意：`./mvnw test` 会覆盖 `target/classes`，用户在 8080 跑着的旧服务器会读到新页面、但后台还是旧的，要重启才对得上。
 
 - 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V19；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
@@ -90,6 +90,9 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - **演示怎么分设备**（12-10 和用户讲定）：手机登录球员 test1 / 1 上报和签到，用**数据线 + QuickTime（文件 → 新建影片录制 → 摄像头选 iPhone）**投到电脑；电脑接投影，登录管理员 ADMIN1 / 1，一个标签页开 6 MetroTech 场地表（看实时变成已约），一个开管理员页（测试时钟 20:50 → 21:02，结束后 Back to real time）。手机自动锁定改"永不"、开勿扰；AirPlay 只当备用；Mac 的"iPhone 镜像"用不了相机。还没加进讲稿的检查清单（用户没答复要不要加）。
 - **问老师的问题**：`docs/QUESTIONS_FOR_INSTRUCTOR.md` 12-10 重写：照片核对和 HTTPS 已解决，剩下 7 条（展示形式最值得问）。
 - **展示**：用户排在最后几个，大约晚上 8 点讲；提前传一张照片热身。
+
+### 最终提交前（issue #1 已记）
+- 给老师准备测试账号：两个球员 + 管理员，用用户新注册的两个邮箱（到时候用户给，地址不进仓库）。目前先用用户自己的邮箱。交之前要去掉或改掉线上的邮件转发，并先把 test2–test50 的 @gmail.com 邮箱换掉或停用，免得真发给陌生人。
 
 ### 展示后要问用户
 - 线上管理员和球员密码现在都是 `1`，网站公开：要不要改回去；线上保留多久。
