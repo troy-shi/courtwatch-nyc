@@ -80,6 +80,15 @@
     </section>
     <div id="message" class="message" role="status"></div>
   </form>
+  <section class="panel" id="done" hidden aria-live="polite">
+    <h1>Booking confirmed</h1>
+    <p id="doneWhat"></p>
+    <p class="muted" id="doneNext"></p>
+    <div class="actions">
+      <button type="button" id="doneBack">Back to start</button>
+      <a id="doneSheet">See today's sheet</a>
+    </div>
+  </section>
   <section class="panel">
     <h2>My reports</h2>
     <ul class="list" id="mine"></ul>
@@ -255,7 +264,7 @@
    * Follows the new report while a background worker reads the photo (usually under 10 seconds), and shows how it
    * ended. My reports keeps the status if the page is left open longer.
    */
-  async function followReport(id, court, time) {
+  async function followReport(id) {
     const note = document.getElementById('progressNote');
     const started = Date.now();
     let report;
@@ -266,14 +275,10 @@
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     const title = document.getElementById('progressTitle');
-    const seconds = Math.round((Date.now() - started) / 1000);
     if (!report || report.status === 'PENDING_PROCESSING') {
       note.textContent = 'Still checking. The result will appear under My reports.';
     } else if (report.status === 'CONFIRMED') {
-      step('stepRead', 'done', 'Your line matched: names, permit number, court, time and code');
-      step('stepResult', 'done', 'Booking confirmed: court ' + court + ' at ' + time + ' now shows as booked on every open page');
-      title.textContent = 'Booking confirmed';
-      note.textContent = 'Checked in ' + seconds + ' s.';
+      return showDone(report);
     } else {
       step('stepRead', 'done', 'Photo checked');
       step('stepResult', 'failed', (report.status === 'PENDING_REVIEW' ? 'Sent to an administrator' : 'Not confirmed')
@@ -282,6 +287,32 @@
       note.textContent = report.status === 'PENDING_REVIEW' ? 'You get an email when it is decided.' : '';
     }
     document.getElementById('r' + id)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * A confirmed booking replaces the form with what was booked and whether it needs a check-in; Back to start opens a
+   * fresh form for the same venue.
+   */
+  async function showDone(report) {
+    const start = Number(report.startTime.slice(0, 2));
+    const hour = (h) => String(h).padStart(2, '0') + ':00';
+    const end = hour(start + report.durationHours);
+    document.getElementById('doneWhat').textContent = report.venueName + ' · Court ' + report.court + ' · '
+      + hour(start) + '–' + end + ' today. It now shows as booked on every open page.';
+    const sessions = await CW.api('/api/sessions/mine').catch(() => []);
+    const session = sessions.find((s) => s.venue === els.venue.value && s.court === report.court
+      && s.startTime.slice(0, 5) === report.startTime.slice(0, 5));
+    const next = document.getElementById('doneNext');
+    if (session && session.attendanceTracked) {
+      next.innerHTML = 'Check in on the <a href="checkin.html">Check in</a> page between ' + hour(start) + ' and ' + end
+        + ', while you are at the courts.';
+    } else if (session) {
+      next.textContent = 'No check-in needed: this session was confirmed after it started, or not every player has an account.';
+    }
+    document.getElementById('doneSheet').href = 'venue.html?v=' + encodeURIComponent(els.venue.value);
+    document.getElementById('form').hidden = true;
+    document.getElementById('done').hidden = false;
+    window.scrollTo(0, 0);
   }
 
   async function openEditor(id, playType, n) {
@@ -329,6 +360,7 @@
     }
   });
 
+  document.getElementById('doneBack').addEventListener('click', () => location.replace('report.html?v=' + encodeURIComponent(els.venue.value)));
   els.playType.addEventListener('change', renderPlayers);
   for (const id of ['venue', 'court', 'time', 'playType', 'hours']) els[id].addEventListener('change', showSlotState);
   els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
@@ -392,8 +424,6 @@
         form.append('participantPermit', document.getElementById('p' + i).value);
       }
       form.append('photo', photo);
-      const court = els.court.value;
-      const time = els.time.value;
       startProgress(photo);
       const result = await CW.api('/api/reports', { method: 'POST', form });
       clearCode('Report sent. Get a new code for your next report.');
@@ -404,7 +434,7 @@
       step('stepUpload', 'done', 'Photo received (report ' + result.reportId + ')'
         + (position.demo ? ', sent with the demo venue location' : ''));
       step('stepRead', 'active');
-      await followReport(result.reportId, court, time);
+      await followReport(result.reportId);
     } catch (e) {
       document.getElementById('progress').hidden = true;
       CW.show(els.message, e.message, false);

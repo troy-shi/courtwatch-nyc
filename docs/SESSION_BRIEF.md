@@ -42,7 +42,7 @@
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
-- 管理员 `admin@courtwatch.test` / `demo-admin-2026`；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`；清单在 issue #3。
+- 管理员 `admin@courtwatch.test` / `demo-admin-2026`；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`；清单在 issue #3。**线上**这 50 个球员的密码 12-09 改成了 `1`（直接改线上数据库，哈希在服务器上用 pepper 算）；本地、代码和指南 PDF 还是 `demo-player-2026`，管理员没改。
 - 没配邮件时，验证码和邮件打印在服务器终端。
 - 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
 - Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦（Desktop 权限），改用 Bash 后台启动，再用 preview_start 打开 url。
@@ -78,6 +78,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - **用户测完 12-09 晚上的实拍后要做**：识别提示词加"划掉的不算，用旁边重写的值"，并把 7a…9p 对应的时间逐个写出来（issue #1 已记）；改完用划掉重写的实拍照片测。部署会重启服务器、重置测试时钟，用户在测试时不要部署。
 - **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
 - **Home Test 场地**（12-09，用户要求）：只在线上数据库（`home-test`，24 小时，300 m，6 片场），在用户住处附近；坐标和地址不写进项目。签到表 `docs/print/sign sheet/home-test-2026-12-09.pdf`、`…-12-10.pdf`（12a–11p，每天 3 页，`ALLDAY=1 make_sheet.py`）。测完要问用户删不删。
+- **上报成功界面**（12-09）：识别通过后表单换成成功界面（场地、场号、时间、要不要签到），Back to start 回到同场地的空白表单。
 - **6 MetroTech Center 已上线**（12-09）：课上演示在教室选 Fort Greene 被拒、选 6 MetroTech 成功。本地用模拟坐标验证过（领码、合成照片确认）；教室里真手机的室内定位还没测过。
 - 本地演示 12-09 全新重开：旧的 `.courtwatch-demo` 挪到了 scratchpad 备份（会话临时目录，可能被清掉）。
 - **要和用户确认**：issue #1 里写着"取消激活入口，账号由管理员添加"，但 12-09 用户听完"Activate permit = 用已有 permit 开账号，一个 permit 一个账号"的解释后说支持现在的做法。先问清楚，再更新 issue #1。
