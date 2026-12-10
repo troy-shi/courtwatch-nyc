@@ -1,54 +1,136 @@
-# 5 分钟展示脚本（草稿，等你批阅）
+# 期末展示提纲和脚本（12-10 原型展示）
 
-整理于 2026-11-29。按秒分段：左边是要点和操作，右边是可以直接念的英文。所有操作都是网站真实能做的事。
-要证明的三件事：①解决真实问题；②不是简单增删改查（并发、事务、多线程、实时推送）；③限制说实话。
+更新于 2026-12-09，替换 11-29 的旧稿（旧稿里的 localhost、78 个测试和"识别只认合成照片、没有 HTTPS"都已过时）。
 
----
+## 老师的要求（12-02 公告，12-08 确认为最终版）
 
-## 展示前准备（提前 10 分钟）
+- 时长 5–8 分钟。**先用几页幻灯片讲清三件事：项目是什么、用了哪些技术、架构框图**，再演示。
+- 12-10 这一组演示**原型**就够，不要求做完。
+- 项目说明里老师看重：至少 3 个"高级概念"；**不能只是三层增删改查**，要处理多用户并发和事务原子性。
+- 没有公布展示的评分细则。按上面几条讲到位，就是最稳的做法。
 
-1. 启动演示：`./mvnw spring-boot:test-run`，打开 <http://localhost:8080>。
-2. 开两个浏览器窗口并排：
-   - 左边：**Courts → Fort Greene Park**（场地页，不登录）。
-   - 右边：用 test1（`TEST1` / `demo-player-2026`）登录，打开 **Report**。
-3. 再开一个无痕窗口，用管理员（`admin@courtwatch.test` / `demo-admin-2026`）登录，打开 **Admin**。
-4. 提前跑一次并发测试，把结果留在终端里：`./mvnw test -Dtest=ConcurrencyIntegrationTest`（3 个测试本身约 5 秒，加上启动整个命令约 1 分钟，所以一定要提前跑）。
-5. 首页地址加 `?intro` 可以再播一次开场动画（每个标签页只自动播一次）。
-6. 备用方案：每一步截一张图放进幻灯片；网络或电脑出问题时直接讲截图。
-7. 幻灯片（10 页，英文，讲稿在每页的备注里）：<https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm>。封面的 `[Your name]` 换成你的名字；现在只有你自己能打开，要给别人看需要在页面的 Share 菜单里分享。
+目标：讲 **7 分钟**，留 1 分钟余量。幻灯片约 3 分钟，演示约 2.5 分钟，收尾约 1.5 分钟。
 
 ---
 
-## 时间线
+## 结构总览
 
-| 时间 | 要点和操作 | 可以念的英文 |
+| # | 时间 | 幻灯片（现有 id） | 要证明什么 |
+|---|---|---|---|
+| 1 | 0:00–0:20 | 封面 `cover` | 我是谁、做的是什么 |
+| 2 | 0:20–0:50 | 问题 `problem` | 解决的是真实问题 |
+| 3 | 0:50–1:30 | 怎么用 `how` | 项目是什么（老师要求①） |
+| 4 | 1:30–2:30 | 技术和架构框图 `architecture` | 用了哪些技术、架构（老师要求②③） |
+| 5 | 2:30–3:10 | 并发 `concurrency` | 不是简单增删改查（老师最看重） |
+| 6 | 3:10–5:40 | **原型演示**（从 `states` 切过去） | 真能跑 |
+| 7 | 5:40–6:15 | 测试 `quality` | 不是靠运气演示成功 |
+| 8 | 6:15–6:50 | 限制和下一步 `limits` | 说实话 |
+| 9 | 6:50–7:00 | 谢谢 `thanks` | 收尾、接问题 |
+
+`fairness`（防作弊规则表）放到最后当备用页，被问到"怎么防作弊"时再翻出来。
+
+---
+
+## 逐页要点和可以念的英文
+
+### 1. 封面（0:00–0:20）
+- 名字、课程、线上网址 <https://77-113-144-116.sslip.io>。
+- "Hi, I'm [name]. My project is CourtWatch NYC: the paper sign-up sheet at NYC permit tennis courts, put online with only verified bookings."
+
+### 2. 问题（0:20–0:50）
+- Fort Greene 有 6 片场，靠现场一张纸质表占场，在家看不到；白跑一趟才知道满了。
+- "At Fort Greene Park, you book a court by writing your name on a paper sheet at the courts. There's no way to see that sheet from home, so you only find out it's full after you travel there. That happened to me several times."
+
+### 3. 怎么用（0:50–1:30）
+- 四步：激活 permit → 现场在纸上签字 → 领现场码、写在签名旁、拍照上报 → 开场后现场签到。
+- 强调：**纸质表保留，网站只负责核对**。
+- "The paper sheet stays; the site checks it. You activate your own permit once. At the courts you sign the sheet as always, get a three-character on-site code that is only issued inside the venue area, write it next to your name, and send a photo. After the start time you check in from the courts."
+
+### 4. 技术和架构框图（1:30–2:30）——老师点名要的
+框图从左到右：
+
+```
+手机/浏览器 ──HTTPS──> Caddy ──> Spring Boot 服务器 ──JDBC──> PostgreSQL
+ (HTML/CSS/JS,          (AWS       ├ HTTP API + SSE 实时推送
+  摄像头、定位)          Lightsail) ├ 有界线程池处理照片（满了回 503）
+                                   ├ 持久任务队列（FOR UPDATE SKIP LOCKED）
+                                   ├ 定时任务（签到检查、提醒邮件）
+                                   └ Spring Security（BCrypt + pepper）
+                                        └──> Claude Haiku 5.5（读手写签到表）
+```
+
+技术清单：Java 17、Spring Boot 4、纯 JDBC + 显式事务（不用 JPA）、PostgreSQL、Flyway（16 个迁移）、Spring Security、Server-Sent Events、Anthropic Java SDK、Caddy + AWS Lightsail（HTTPS）。
+
+- "Here's the architecture. The browser talks over HTTPS to a Spring Boot server on AWS. Inside it: an HTTP API, live updates over Server-Sent Events, a bounded thread pool that processes photos, a durable job queue in the database, and scheduled jobs for check-ins and reminders. Data lives in PostgreSQL through plain JDBC with explicit transactions. Handwritten sheet photos are read by Claude Haiku through its Java SDK."
+- 高级概念点名：**并发与事务、多线程、网络与实时推送、安全**（四个，比要求的三个多）。
+
+### 5. 并发（2:30–3:10）
+- 50 个人同一时刻上报同一场同一小时：50 条全部保存，**恰好 1 条确认**，其余标为冲突。
+- 规则写在 PostgreSQL 唯一索引里，不靠"先查再写"的 Java 代码；双打两个小时在一个事务里，要么都成功要么都回滚。
+- "The hard part is concurrency. Fifty players report the same court and hour at the same moment. All fifty reports are kept, and exactly one is confirmed. That rule lives in PostgreSQL unique indexes, not in check-then-write Java code, so it holds under any race. Doubles claim both hours in one transaction: both or neither."
+
+### 6. 原型演示（3:10–5:40）
+翻到 `states` 页说一句 "Unknown never means free"，然后切到浏览器：
+
+| 时间 | 操作 | 说什么 |
 |---|---|---|
-| 0:00–0:30 | **问题**。打开首页（开场动画或直接首页）。 | "At NYC permit courts like Fort Greene, you book by writing your name on a paper sheet at the courts. You only find out the courts are full after you travel there. CourtWatch NYC puts that paper sheet online, but only with bookings that are verified." |
-| 0:30–1:00 | **场地页**（左窗口）。指出四种状态，强调"没人上报 ≠ 空闲"；往下滚到 **Usually busy**。 | "Each slot is confirmed, seen blank, conflicting, or unknown. Unknown never means free. Below, the usually-busy chart averages past published sheets for this weekday; it was an optional item in my proposal." |
-| 1:00–2:00 | **上报**（右窗口）。选场号和时间 → 第 2 位球员填 test2 / `TEST2` → **Get on-site code**（演示用场地位置）→ **Use a synthetic test photo instead** → **Send report**。看右边状态变 CONFIRMED，左边表格**不刷新自动变化**。 | "A player signs the paper sheet, gets a one-time on-site code that is only issued inside the venue area, writes it next to the signature, and sends a photo. A bounded thread pool checks the photo in the background. When it matches, the booking is confirmed, and every open page updates through Server-Sent Events, sent only after the transaction commits." |
-| 2:00–2:50 | **并发**。切到终端，指着并发测试结果。 | "The hard part is concurrency. Fifty players report the same court and hour at the same moment. All fifty reports are kept, and exactly one is confirmed. That rule lives in PostgreSQL unique and partial unique indexes, not in check-then-write Java code, so it holds under any race. Doubles claim both hours in one transaction: either both or neither." |
-| 2:50–3:40 | **管理员**（无痕窗口）。展示 **Reports waiting for review**（真实照片都到这里）、**Transcribe the whole sheet**、**Warnings to decide**、**Change log**。 | "Real photos are reviewed here; the administrator sees the expected on-site code next to the photo. Bookings from people without the app are transcribed from the sheet. A missed check-in creates a pending warning; only an administrator's decision makes it count, and three confirmed warnings pause reporting for seven days." |
-| 3:40–4:30 | **Java 架构**（一张图或口述）。 | "Under the hood: Spring Boot with plain JDBC and explicit transactions; a bounded ThreadPoolExecutor with a blocking queue, which answers 503 Retry-After when it is full; durable background jobs stored in the same transaction as the change and claimed with FOR UPDATE SKIP LOCKED, so work survives a restart; and a thread-safe SSE registry. Eighty automated tests run against a real PostgreSQL." |
-| 4:30–5:00 | **限制和下一步**（如实说）。 | "Two honest limits. Handwriting recognition currently works only on synthetic test photos, so real photos go to an administrator. And the demo runs locally over HTTP, not deployed with HTTPS. Next steps are a real recognition engine and a deployment. Thank you." |
+| 3:10–3:40 | 左窗口：Fort Greene 场地页（不登录）。指四种状态，滚到 Usually busy | "Each slot is confirmed, seen blank, conflicting, or unknown. Unknown never means free." |
+| 3:40–4:50 | 右窗口：test1 登录 → Report → 选场号和 8p → 第 2 位球员 test2 → Get on-site code → 拍照（或用合成测试照片）→ Send | "I get a one-time code, write it next to my name, and send a photo. A worker thread reads it in the background…" 进度卡走完、状态变 CONFIRMED，**左窗口不刷新自动变化**："…and every open page updates live, sent only after the transaction commits." |
+| 4:50–5:40 | 管理员窗口：Reports waiting for review、Transcribe the whole sheet、Warnings to decide | "If the photo doesn't match, it comes here. The admin sees the expected on-site code next to the photo. People without the app are transcribed from the paper sheet, and a missed check-in becomes a pending warning that only an admin can confirm." |
+
+时间紧时只保住 3:40–4:50（上报 + 实时更新），这是最关键的一段。
+
+### 7. 测试（5:40–6:15）
+- **91 个**自动测试，全部跑在真实 PostgreSQL 上；其中有 50 个线程抢同一场的测试。
+- "Ninety-one automated tests run against a real PostgreSQL: the fifty-thread race, rollback of half-done doubles, restart recovery of background jobs, and a full photo queue answering 503."
+
+### 8. 限制和下一步（6:15–6:50）
+- 现在：识别还没有用一批真实手写照片系统地评估过准确率；permit 是不是本人，原型没法验证；单台服务器，SSE 连接存在内存里。
+- 下一步：用真实照片做评测集、接 NYC Parks 的 permit 记录、多实例时用 Redis 推送、加更多球场。
+- "Honest limits: recognition works on real photos, but I haven't measured its accuracy on a large set of real handwriting yet. The prototype can't verify that a permit belongs to the person activating it. And it's one server, with live connections kept in memory. Next: an evaluation set of real photos, NYC Parks permit records, and more courts."
+
+### 9. 谢谢（6:50–7:00）
+- "Thank you. Happy to take questions."
+
+---
+
+## 幻灯片改动（12-10 已全部完成，链接 <https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm>）
+
+1. **顺序**：改成 cover → problem → how → architecture → concurrency → states → quality → limits → thanks，`fairness` 移到最后当备用。老师要求"先幻灯片、后演示"。
+2. **cover**：`[Your name]` 换成名字；"Live demo at localhost:8080" 换成线上网址。
+3. **architecture**：现在只是三栏文字，要改成**带箭头的框图**，补上 Caddy/AWS（HTTPS）和 Claude Haiku 识别，并加一行技术清单。
+4. **quality**：78 → 91 个测试，12 → 16 个迁移。
+5. **limits**：整页按第 8 节重写。
+
+---
+
+## 展示前准备
+
+1. **定位问题，先决定**：教室在 Fort Greene 范围外，手机真实定位领不到现场码。两个办法：
+   - 用 "Use the venue location (demo only)"（只在浏览器还没授权定位时出现，提前在无痕窗口里确认能看到）；
+   - 或者提前建一个教室测试场地（6 MetroTech Center，半径 300 m）。
+2. 开三个窗口：左边场地页（不登录）、右边 test1 的 Report 页、无痕窗口登录管理员。
+3. 提前上传一张照片热身，确认线上识别正常。
+4. 备好终端里的并发测试结果（`./mvnw test -Dtest=ConcurrencyIntegrationTest`，含启动约 1 分钟，一定要提前跑）。
+5. 每一步截图放进备用页；断网就讲截图。
+6. 你排在后面，大约晚上 8 点讲，所以上报用 8p 那一格。
 
 ---
 
 ## 可能被问到的问题
 
-| 问题 | 回答要点（英文） |
+| 问题 | 回答要点 |
 |---|---|
-| 别人用我的 permit 号激活怎么办？ | "Permit numbers are on the public sheet, so in a real deployment this needs NYC Parks' permit records. For the prototype it is a documented limitation." |
-| 改浏览器定位就能在家上报？ | "Location can be faked in any web app. It is one layer: the on-site code, the photo, check-in during the session, and administrator review add up; none of them alone is proof." |
-| 照片是从相册选的怎么办？ | "A browser cannot prove a photo is live. That is why the on-site code exists: it is issued only inside the venue area, valid for ten minutes, for one report, and must appear in the photo." |
-| 两个人同时确认同一时段？ | "The database decides. A unique index on court slots means exactly one insert succeeds; the other report is kept as a conflict. The 50-thread test proves it." |
-| 服务器忙不过来会怎样？ | "The photo pool and its queue are bounded. When both are full, the upload is refused with 503 and Retry-After instead of queuing without limit. There is a test for that too." |
-| 为什么不用 JPA？ | "I wanted the transactions and locks to be explicit and visible, so every repository uses plain JDBC through JdbcClient." |
-| 服务器重启，后台任务会丢吗？ | "No. Jobs are rows in the database, written in the same transaction as the change. A job left running by a crashed process is picked up again after its lease expires." |
-
----
+| 别人拿我的 permit 号激活怎么办？ | "Permit numbers are on the public sheet, so a real deployment needs NYC Parks' records. For the prototype it's a documented limit." |
+| 改浏览器定位就能在家上报？ | "Location can be faked in any web app. It's one layer: the on-site code, the photo, check-in during the session, and admin review add up." |
+| 照片是从相册选的？ | "A browser can't prove a photo is live. That's why the on-site code exists: issued only inside the venue area, valid ten minutes, for one report, and it must appear in the photo." |
+| 两个人同时确认同一时段？ | "The database decides. A unique index means exactly one insert succeeds; the other report is kept as a conflict. The 50-thread test proves it." |
+| 服务器忙不过来？ | "The photo pool and its queue are bounded. When both are full, the upload gets 503 with Retry-After instead of queuing forever." |
+| 为什么不用 JPA？ | "I wanted transactions and locks to be explicit and visible, so every repository uses plain JDBC." |
+| 服务器重启，任务会丢吗？ | "No. Jobs are rows written in the same transaction as the change; a job left by a crashed process is picked up again after its lease expires." |
+| 识别用 AI，靠得住吗？ | "The model only transcribes. Java decides: permit, code, court and time must match exactly, names by similarity. Anything else goes to an admin." |
 
 ## 注意
 
-- 演示数据都是虚构的（test1–test50、合成照片）；Fort Greene 的历史"Usually busy"数据是演示模式自动生成的虚构记录。如果老师问，要说明这一点。
-- 不要现场点"Reject as suspected false report"或撤销真实预约，避免演示数据乱掉；要演示的话用 test 账号新建一条。
-- 时间不够时，优先保住 1:00–2:50（上报 + 实时更新 + 并发），这是"不是简单增删改查"的核心证据。
+- 演示数据都是虚构的（test1–test50、合成照片）；Usually busy 的历史数据是演示模式自动生成的，被问到要说明。
+- 不要现场点 "Reject as suspected false report" 或撤销别人的预约，避免数据乱掉。

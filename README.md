@@ -2,6 +2,22 @@
 
 Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md) maps every assignment requirement and proposal promise to its code, test, and status.
 
+**Live demo:** <https://77-113-144-116.sslip.io> (AWS Lightsail, HTTPS; demo profile with synthetic data and a test clock). Its accounts and passwords differ from the local demo below and are given out separately. Deployment: [docs/DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md).
+
+## Screenshots
+
+Court sheet: confirmed bookings appear for everyone, live.
+
+![Court sheet with confirmed singles and doubles bookings](docs/screenshots/1-court-sheet.png)
+
+Report page: a booked hour is marked and cannot be picked.
+
+![Report page with 16:00 marked as booked](docs/screenshots/2-report-booked-hour.png)
+
+Administrator page: accounts, 20 per page; a row opens the account.
+
+![Administrator account table](docs/screenshots/3-admin-accounts.png)
+
 ## Status
 
 First working version. The core flows run end to end with synthetic data, and the PostgreSQL concurrency and transaction tests pass. See [What is not done yet](#what-is-not-done-yet) before relying on any feature.
@@ -43,7 +59,9 @@ Demo data persists in `.courtwatch-demo/`. To reset the demo, stop the app and r
 rm -rf .courtwatch-demo
 ```
 
-### Demo accounts (synthetic test values)
+### Local demo accounts (synthetic test values)
+
+Created when the local demo starts with empty data. The live demo uses other passwords.
 
 | Role | Email | Password | Permit |
 |---|---|---|---|

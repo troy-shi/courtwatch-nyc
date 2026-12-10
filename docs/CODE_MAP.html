@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>CourtWatch NYC 代码地图</title>
+<style>
+  :root { --bg:#0e1420; --panel:#161e2e; --line:#2a3550; --ink:#e6ebf5; --dim:#93a0ba; --acc:#c8f04a; --blue:#6aa8ff; --pink:#ff8fb1; --orange:#ffb35c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+  header { padding:28px 40px 18px; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(14,20,32,.95); backdrop-filter:blur(6px); z-index:5; }
+  header h1 { margin:0 0 8px; font-size:22px; }
+  header nav a { color:var(--dim); margin-right:18px; text-decoration:none; font-size:14px; }
+  header nav a:hover { color:var(--acc); }
+  main { max-width:1180px; margin:0 auto; padding:10px 40px 80px; }
+  h2 { margin:44px 0 6px; font-size:19px; color:var(--acc); }
+  h2 + p.lead { margin-top:0; color:var(--dim); }
+  h3 { margin:0 0 4px; font-size:16px; }
+  code, .f { font-family: ui-monospace, Menlo, monospace; font-size:13px; }
+  a.f { color:var(--blue); text-decoration:none; }
+  a.f:hover { text-decoration:underline; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card p { margin:4px 0 10px; color:var(--dim); font-size:14px; }
+  .card ul { margin:0; padding-left:18px; }
+  .card li { margin:2px 0; font-size:13.5px; }
+  .card li span { color:var(--dim); }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:20px; margin-left:6px; vertical-align:2px; border:1px solid; }
+  .t-web { color:var(--blue); border-color:var(--blue); }
+  .t-bg { color:var(--orange); border-color:var(--orange); }
+  .t-core { color:var(--acc); border-color:var(--acc); }
+  .t-db { color:var(--pink); border-color:var(--pink); }
+  ol.flow { counter-reset:s; list-style:none; padding:0; margin:0; }
+  ol.flow > li { counter-increment:s; position:relative; padding:10px 14px 10px 50px; border-left:2px solid var(--line); margin-left:16px; }
+  ol.flow > li::before { content:counter(s); position:absolute; left:-15px; top:9px; width:28px; height:28px; border-radius:50%; background:var(--panel); border:2px solid var(--acc); color:var(--acc); text-align:center; line-height:24px; font-weight:600; font-size:13px; }
+  ol.flow > li.bg::before { border-color:var(--orange); color:var(--orange); }
+  ol.flow small { color:var(--dim); display:block; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  .svgwrap { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; overflow-x:auto; }
+  .note { border-left:3px solid var(--acc); padding:6px 14px; background:#141c2b; color:var(--dim); font-size:14px; margin:12px 0; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 14px; }
+  .tabs button { background:var(--panel); color:var(--dim); border:1px solid var(--line); border-radius:20px; padding:5px 14px; cursor:pointer; font-size:13.5px; }
+  .tabs button.on { color:var(--bg); background:var(--acc); border-color:var(--acc); }
+  .flowpane { display:none; } .flowpane.on { display:block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CourtWatch NYC 代码地图</h1>
+  <nav>
+    <a href="#arch">1 总体结构</a><a href="#modules">2 各模块在哪</a><a href="#flows">3 功能怎么串起来</a><a href="#pages">4 页面 ↔ 接口</a><a href="#db">5 数据库</a><a href="#tips">6 怎么读</a>
+  </nav>
+</header>
+<main>
+
+<p class="note">蓝色的文件名都能点，会在这个浏览器里直接打开源码（看完按返回）。Java 代码都在 <code>src/main/java/nyu/cs6103/courtwatch/</code>，下面只写包名之后的部分。</p>
+
+<!-- ============ 1 ============ -->
+<h2 id="arch">1 总体结构：一共五层</h2>
+<p class="lead">前端是纯 HTML + JS（没有 React），后端是 Spring Boot，数据库 PostgreSQL。慢的事情（读照片、发邮件、查签到）不在请求里做，而是写进数据库的任务表，由后台线程池去跑。</p>
+<div class="svgwrap">
+<svg viewBox="0 0 1100 470" width="100%" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#93a0ba"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffb35c"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c8f04a"/></marker>
+  </defs>
+  <!-- browser -->
+  <rect x="20" y="20" width="700" height="70" rx="10" fill="#1b2a44" stroke="#6aa8ff"/>
+  <text x="36" y="44" fill="#6aa8ff" font-weight="600">① 浏览器页面  static/*.html + js/app.js + js/grid.js</text>
+  <text x="36" y="68" fill="#e6ebf5">index · venue(场地表) · report(上报) · checkin(签到) · warnings · account · admin · login/register</text>
+  <!-- security -->
+  <rect x="20" y="115" width="700" height="38" rx="8" fill="#1a2133" stroke="#2a3550"/>
+  <text x="36" y="139" fill="#93a0ba">SecurityConfig（登录、CSRF、谁能访问哪个 /api）· RequestIdFilter · ApiExceptionHandler（统一错误格式）</text>
+  <!-- controllers -->
+  <rect x="20" y="175" width="700" height="62" rx="10" fill="#18233a" stroke="#6aa8ff"/>
+  <text x="36" y="199" fill="#6aa8ff" font-weight="600">② Controller：收 HTTP 请求，返回 JSON</text>
+  <text x="36" y="222" fill="#e6ebf5">ReportController · PublicScheduleController · CheckInController · WarningController · Auth/Account · Admin*</text>
+  <!-- services -->
+  <rect x="20" y="259" width="700" height="62" rx="10" fill="#1d2a1a" stroke="#c8f04a"/>
+  <text x="36" y="283" fill="#c8f04a" font-weight="600">③ Service：业务规则 + 事务（TransactionTemplate）</text>
+  <text x="36" y="306" fill="#e6ebf5">ReportService · ConfirmationService · CheckInService · WarningService · ScheduleService · ReviewService …</text>
+  <!-- repos -->
+  <rect x="20" y="343" width="700" height="50" rx="10" fill="#2a1a24" stroke="#ff8fb1"/>
+  <text x="36" y="367" fill="#ff8fb1" font-weight="600">④ Repository：手写 SQL（JdbcClient，不用 JPA）</text>
+  <text x="36" y="385" fill="#e6ebf5" font-size="12">ReportRepository · ConfirmationRepository · JobRepository · WarningRepository …</text>
+  <!-- db -->
+  <rect x="200" y="412" width="340" height="44" rx="22" fill="#2a1a24" stroke="#ff8fb1"/>
+  <text x="370" y="439" fill="#ff8fb1" text-anchor="middle" font-weight="600">⑤ PostgreSQL（Flyway 迁移 V1–V16）</text>
+  <!-- arrows main -->
+  <line x1="370" y1="90" x2="370" y2="113" stroke="#93a0ba" marker-end="url(#a)"/>
+  <line x1="370" y1="153" x2="370" y2="173" stroke="#93a0ba" marker-end="url(#a)"/>
+  <line x1="370" y1="237" x2="370" y2="257" stroke="#93a0ba" marker-end="url(#a)"/>
+  <line x1="370" y1="321" x2="370" y2="341" stroke="#93a0ba" marker-end="url(#a)"/>
+  <line x1="370" y1="393" x2="370" y2="410" stroke="#93a0ba" marker-end="url(#a)"/>
+
+  <!-- background side -->
+  <rect x="770" y="20" width="310" height="300" rx="10" fill="#2a2214" stroke="#ffb35c"/>
+  <text x="786" y="44" fill="#ffb35c" font-weight="600">后台任务（多线程）</text>
+  <rect x="786" y="58" width="278" height="44" rx="6" fill="#1a1a14" stroke="#5a4a2a"/>
+  <text x="798" y="76" fill="#e6ebf5">JobDispatcher  每秒轮询</text>
+  <text x="798" y="94" fill="#93a0ba" font-size="12">FOR UPDATE SKIP LOCKED 领任务</text>
+  <rect x="786" y="114" width="278" height="44" rx="6" fill="#1a1a14" stroke="#5a4a2a"/>
+  <text x="798" y="132" fill="#e6ebf5">EvidenceExecutor  有界线程池</text>
+  <text x="798" y="150" fill="#93a0ba" font-size="12">满了就不领，避免内存里堆积</text>
+  <rect x="786" y="170" width="278" height="92" rx="6" fill="#1a1a14" stroke="#5a4a2a"/>
+  <text x="798" y="188" fill="#e6ebf5">JobHandler 实现（按任务类型分）</text>
+  <text x="798" y="208" fill="#93a0ba" font-size="12">PROCESS_REPORT → ReportProcessingHandler</text>
+  <text x="798" y="226" fill="#93a0ba" font-size="12">EVALUATE_ATTENDANCE → AttendanceEvaluation…</text>
+  <text x="798" y="244" fill="#93a0ba" font-size="12">NOTIFY_* → NotificationHandler（发邮件）</text>
+  <rect x="786" y="272" width="278" height="38" rx="6" fill="#1a1a14" stroke="#5a4a2a"/>
+  <text x="798" y="295" fill="#e6ebf5">AttendanceScheduler  每分钟扫一次</text>
+  <line x1="925" y1="102" x2="925" y2="112" stroke="#ffb35c" marker-end="url(#ao)"/>
+  <line x1="925" y1="158" x2="925" y2="168" stroke="#ffb35c" marker-end="url(#ao)"/>
+  <!-- enqueue arrow from services to job table -->
+  <path d="M720,290 C745,290 745,420 545,432" fill="none" stroke="#ffb35c" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+  <text x="600" y="414" fill="#ffb35c" font-size="12">同一事务里写 background_jobs</text>
+  <path d="M540,445 C900,470 940,380 925,322" fill="none" stroke="#ffb35c" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+  <!-- SSE -->
+  <rect x="770" y="350" width="310" height="60" rx="10" fill="#1d2a1a" stroke="#c8f04a"/>
+  <text x="786" y="374" fill="#c8f04a" font-weight="600">SSE 实时推送</text>
+  <text x="786" y="396" fill="#e6ebf5" font-size="12">ScheduleEvents → SseRegistry.broadcast</text>
+  <path d="M770,370 C740,370 760,60 722,60" fill="none" stroke="#c8f04a" marker-end="url(#ag)"/>
+  <text x="732" y="225" fill="#c8f04a" font-size="12" transform="rotate(-90 740 225)">提交后推给所有场地表</text>
+</svg>
+</div>
+
+<!-- ============ 2 ============ -->
+<h2 id="modules">2 各模块在哪：按包（文件夹）分</h2>
+<p class="lead">一个包就是一块功能。每块一般是 Controller（接口）→ Service（规则）→ Repository（SQL）三件套。</p>
+<div class="grid">
+
+<div class="card"><h3>report 上报<span class="tag t-core">核心</span></h3>
+<p>球员拍签名那行 + 现场码 → 提交上报 → 后台识别 → 自动确认或交给管理员。</p>
+<ul>
+<li><a class="f" data-f="java/report/ReportController.java">ReportController</a> <span>/api/reports：领码、提交、我的上报、取消、改同伴</span></li>
+<li><a class="f" data-f="java/report/ReportService.java">ReportService</a> <span>领现场码 :101，提交 :126（锁码→存照片→入队）</span></li>
+<li><a class="f" data-f="java/report/ReportProcessingHandler.java">ReportProcessingHandler</a> <span>后台：读照片 → OCR → 比对 → 确认 :86</span></li>
+<li><a class="f" data-f="java/report/ReportRepository.java">ReportRepository</a> · <a class="f" data-f="java/report/Report.java">Report</a> <span>SQL / 数据记录</span></li>
+</ul></div>
+
+<div class="card"><h3>confirmation 确认场次<span class="tag t-core">核心</span></h3>
+<p>“被订的时段不能再订”就在这里：靠数据库唯一约束，两人抢同一格只有一个能插入成功。</p>
+<ul>
+<li><a class="f" data-f="java/confirmation/ConfirmationService.java">ConfirmationService</a> <span>confirm :77，撞约束 → CONFLICT；死锁自动重试</span></li>
+<li><a class="f" data-f="java/confirmation/ConfirmationRepository.java">ConfirmationRepository</a> <span>insertSession / insertSlot / insertParticipant</span></li>
+<li><a class="f" data-f="java/confirmation/SessionChangeService.java">SessionChangeService</a> <span>取消、管理员撤销</span></li>
+<li><a class="f" data-f="java/confirmation/SessionRepository.java">SessionRepository</a></li>
+</ul></div>
+
+<div class="card"><h3>ocr 手写识别<span class="tag t-core">核心</span></h3>
+<p>一个接口两个实现：线上用 Claude 读整张签到表，测试用假的。</p>
+<ul>
+<li><a class="f" data-f="java/ocr/OcrEngine.java">OcrEngine</a> <span>接口</span></li>
+<li><a class="f" data-f="java/ocr/ClaudeOcrEngine.java">ClaudeOcrEngine</a> <span>调 Claude Haiku，结构化输出</span></li>
+<li><a class="f" data-f="java/ocr/DemoOcrEngine.java">DemoOcrEngine</a> <span>测试/本地演示用</span></li>
+<li><a class="f" data-f="java/ocr/OcrResultRepository.java">OcrResultRepository</a> <span>存识别结果，管理员页面显示</span></li>
+</ul></div>
+
+<div class="card"><h3>evidence 照片<span class="tag t-core">核心</span></h3>
+<p>照片落盘、限制大小、按 EXIF 转正、生成缩略图。</p>
+<ul>
+<li><a class="f" data-f="java/evidence/EvidenceStorage.java">EvidenceStorage</a> <span>存到磁盘</span></li>
+<li><a class="f" data-f="java/evidence/EvidenceProcessor.java">EvidenceProcessor</a> <span>readBounded：解码 + 转正</span></li>
+<li><a class="f" data-f="java/evidence/EvidenceRepository.java">EvidenceRepository</a></li>
+</ul></div>
+
+<div class="card"><h3>job 后台任务队列<span class="tag t-bg">多线程</span></h3>
+<p>任务存在数据库表里（重启不丢），调度器领出来交给线程池。</p>
+<ul>
+<li><a class="f" data-f="java/job/BackgroundJob.java">BackgroundJob</a> <span>所有任务类型常量</span></li>
+<li><a class="f" data-f="java/job/JobRepository.java">JobRepository</a> <span>enqueue / claim（SKIP LOCKED）/ 重试</span></li>
+<li><a class="f" data-f="java/job/JobDispatcher.java">JobDispatcher</a> <span>@Scheduled 轮询 :57，按类型找 handler :149</span></li>
+<li><a class="f" data-f="java/job/EvidenceExecutor.java">EvidenceExecutor</a> <span>固定线程数 + 有界队列</span></li>
+<li><a class="f" data-f="java/job/JobHandler.java">JobHandler</a> <span>handler 接口</span></li>
+</ul></div>
+
+<div class="card"><h3>attendance 签到<span class="tag t-bg">定时</span></h3>
+<p>开场后在场地范围内签到；结束后检查谁没签，记警告。</p>
+<ul>
+<li><a class="f" data-f="java/attendance/CheckInController.java">CheckInController</a> <span>/api/sessions/mine、/api/check-ins、日历 .ics</span></li>
+<li><a class="f" data-f="java/attendance/CheckInService.java">CheckInService</a> <span>验证身份、时间窗、距离</span></li>
+<li><a class="f" data-f="java/attendance/AttendanceScheduler.java">AttendanceScheduler</a> <span>每分钟：入队提醒邮件和“查签到”任务</span></li>
+<li><a class="f" data-f="java/attendance/AttendanceEvaluationHandler.java">AttendanceEvaluationHandler</a> <span>没签到 → 写 MISSED_CHECK_IN 警告</span></li>
+<li><a class="f" data-f="java/attendance/AttendanceRepository.java">AttendanceRepository</a></li>
+</ul></div>
+
+<div class="card"><h3>warning 警告与申诉</h3>
+<p>球员看自己的警告、写说明、申诉；管理员裁决。3 条确认警告暂停上报 7 天。</p>
+<ul>
+<li><a class="f" data-f="java/warning/WarningController.java">WarningController</a></li>
+<li><a class="f" data-f="java/warning/WarningService.java">WarningService</a></li>
+<li><a class="f" data-f="java/warning/WarningRepository.java">WarningRepository</a></li>
+</ul></div>
+
+<div class="card"><h3>schedule 场地和签到表<span class="tag t-web">公开</span></h3>
+<p>场地信息、当天发布的表、格子状态（空 / 已订 / 待核对），不登录也能看。</p>
+<ul>
+<li><a class="f" data-f="java/schedule/PublicScheduleController.java">PublicScheduleController</a> <span>/api/public/…，含 SSE stream :85</span></li>
+<li><a class="f" data-f="java/schedule/GridService.java">GridService</a> <span>拼出整张格子表</span></li>
+<li><a class="f" data-f="java/schedule/SlotDetailsController.java">SlotDetailsController</a> <span>点一格看详情</span></li>
+<li><a class="f" data-f="java/schedule/ScheduleService.java">ScheduleService</a> · <a class="f" data-f="java/schedule/ScheduleRepository.java">ScheduleRepository</a></li>
+<li><a class="f" data-f="java/schedule/Venue.java">Venue</a> · <a class="f" data-f="java/schedule/VenueRepository.java">VenueRepository</a> <span>营业时间、圆心、半径</span></li>
+</ul></div>
+
+<div class="card"><h3>sse 实时推送<span class="tag t-web">网络</span></h3>
+<p>事务提交后才推，页面收到后重新拉一次格子数据。</p>
+<ul>
+<li><a class="f" data-f="java/sse/ScheduleEvents.java">ScheduleEvents</a> <span>publishAfterCommit</span></li>
+<li><a class="f" data-f="java/sse/SseRegistry.java">SseRegistry</a> <span>按日期存连接、广播、心跳</span></li>
+</ul></div>
+
+<div class="card"><h3>account 账号 / 登录</h3>
+<p>用 permit 开账号、登录、改资料头像、密码加 pepper。</p>
+<ul>
+<li><a class="f" data-f="java/account/AuthController.java">AuthController</a> <span>验证码、注册、me、csrf</span></li>
+<li><a class="f" data-f="java/account/AccountController.java">AccountController</a> <span>/api/account 资料、头像、改名、改邮箱、改密码</span></li>
+<li><a class="f" data-f="java/account/RegistrationService.java">RegistrationService</a> · <a class="f" data-f="java/account/AccountService.java">AccountService</a></li>
+<li><a class="f" data-f="java/account/PepperedPasswordEncoder.java">PepperedPasswordEncoder</a> <span>BCrypt(HMAC(pepper, 密码))</span></li>
+<li><a class="f" data-f="java/account/LoginThrottle.java">LoginThrottle</a> <span>登录失败限速</span></li>
+<li><a class="f" data-f="java/account/CurrentAccounts.java">CurrentAccounts</a> · <a class="f" data-f="java/account/AvatarController.java">AvatarController</a> · <a class="f" data-f="java/account/AccountRepository.java">AccountRepository</a></li>
+</ul></div>
+
+<div class="card"><h3>verification · notification 邮件</h3>
+<p>注册验证码；各种通知邮件（确认、取消、签到提醒、警告结果）。</p>
+<ul>
+<li><a class="f" data-f="java/verification/EmailVerificationService.java">EmailVerificationService</a> · <a class="f" data-f="java/verification/VerificationMailer.java">VerificationMailer</a></li>
+<li><a class="f" data-f="java/notification/NotificationHandler.java">NotificationHandler</a> <span>处理所有 NOTIFY_* 任务</span></li>
+<li><a class="f" data-f="java/notification/Mailer.java">Mailer</a> · <a class="f" data-f="java/notification/MailConfig.java">MailConfig</a> <span>没配邮件就打印到终端</span></li>
+</ul></div>
+
+<div class="card"><h3>admin 管理员</h3>
+<p>发布当天的表、审核上报、撤销场次、管理账号和场地、测试时钟。</p>
+<ul>
+<li><a class="f" data-f="java/admin/AdminReportController.java">AdminReportController</a> → <a class="f" data-f="java/admin/ReviewService.java">ReviewService</a> <span>批准 / 拒绝</span></li>
+<li><a class="f" data-f="java/admin/AdminScheduleController.java">AdminScheduleController</a> → <a class="f" data-f="java/admin/TranscriptionService.java">TranscriptionService</a> <span>发布表；把纸上已有的行抄进系统</span></li>
+<li><a class="f" data-f="java/admin/AdminSessionController.java">AdminSessionController</a> · <a class="f" data-f="java/admin/AdminVenueController.java">AdminVenueController</a></li>
+<li><a class="f" data-f="java/admin/AdminAccountController.java">AdminAccountController</a> → <a class="f" data-f="java/admin/AccountAdminService.java">AccountAdminService</a></li>
+<li><a class="f" data-f="java/admin/DemoController.java">DemoController</a> <span>调测试时钟</span> · <a class="f" data-f="java/admin/DemoDataSeeder.java">DemoDataSeeder</a> <span>生成 test1–test50</span></li>
+</ul></div>
+
+<div class="card"><h3>config · web · audit 基础设施</h3>
+<p>启动配置、安全、时钟、错误处理、审计日志。</p>
+<ul>
+<li><a class="f" data-f="java/CourtWatchNycApplication.java">CourtWatchNycApplication</a> <span>main 入口</span></li>
+<li><a class="f" data-f="java/config/SecurityConfig.java">SecurityConfig</a> <span>哪些路径要登录 / 要管理员</span></li>
+<li><a class="f" data-f="java/config/CourtWatchProperties.java">CourtWatchProperties</a> <span>读 application.yml 的 courtwatch.*</span></li>
+<li><a class="f" data-f="java/config/ClockConfig.java">ClockConfig</a> · <a class="f" data-f="java/config/AdjustableClock.java">AdjustableClock</a> <span>可调的业务时钟</span></li>
+<li><a class="f" data-f="java/config/BootstrapAdminConfig.java">BootstrapAdminConfig</a> <span>启动时建管理员</span></li>
+<li><a class="f" data-f="java/web/ApiExceptionHandler.java">ApiExceptionHandler</a> · <a class="f" data-f="java/web/ApiException.java">ApiException</a> · <a class="f" data-f="java/web/ConflictException.java">ConflictException</a> · <a class="f" data-f="java/web/RetryLaterException.java">RetryLaterException</a></li>
+<li><a class="f" data-f="java/web/RequestIdFilter.java">RequestIdFilter</a> · <a class="f" data-f="java/web/ShareController.java">ShareController</a> <span>分享链接 + 二维码</span></li>
+<li><a class="f" data-f="java/audit/AuditRepository.java">AuditRepository</a> <span>谁在什么时候做了什么</span></li>
+</ul></div>
+
+<div class="card"><h3>前端 static/<span class="tag t-web">页面</span></h3>
+<p>每个页面一个 HTML，里面的 &lt;script&gt; 直接调接口。</p>
+<ul>
+<li><a class="f" data-f="res/static/js/app.js">js/app.js</a> <span>公共：api() 封装、CSRF、导航栏、登录状态</span></li>
+<li><a class="f" data-f="res/static/js/grid.js">js/grid.js</a> <span>场地格子表 + EventSource 订阅 SSE</span></li>
+<li><a class="f" data-f="res/static/report.html">report.html</a> · <a class="f" data-f="res/static/venue.html">venue.html</a> · <a class="f" data-f="res/static/checkin.html">checkin.html</a> · <a class="f" data-f="res/static/admin.html">admin.html</a></li>
+<li><a class="f" data-f="res/static/index.html">index.html</a> · <a class="f" data-f="res/static/warnings.html">warnings.html</a> · <a class="f" data-f="res/static/account.html">account.html</a> · <a class="f" data-f="res/static/kiosk.html">kiosk.html</a></li>
+<li><a class="f" data-f="res/static/css/app.css">css/app.css</a> <span>Night Court 样式</span></li>
+</ul></div>
+
+<div class="card"><h3>配置和数据库迁移<span class="tag t-db">数据</span></h3>
+<p>表结构只靠 Flyway 迁移文件建，按版本号顺序执行。</p>
+<ul>
+<li><a class="f" data-f="res/application.yml">application.yml</a> · <a class="f" data-f="res/application-demo.yml">application-demo.yml</a></li>
+<li><a class="f" data-f="res/db/migration/V1__initial_schema.sql">V1__initial_schema.sql</a> <span>主体表和约束，先读这个</span></li>
+<li><a class="f" data-f="res/db/migration/V2__report_pipeline.sql">V2__report_pipeline.sql</a> <span>上报流水线</span></li>
+<li><a class="f" data-f="res/db/migration/V9__site_codes.sql">V9__site_codes.sql</a> <span>现场码</span></li>
+</ul></div>
+
+</div>
+
+<!-- ============ 3 ============ -->
+<h2 id="flows">3 功能怎么串起来</h2>
+<p class="lead">点按钮切换不同功能的完整链路。绿色圆圈 = 在请求里同步做；橙色 = 后台线程里做。</p>
+<div class="tabs" id="tabs">
+  <button data-t="f1" class="on">上报 → 确认（主线）</button>
+  <button data-t="f2">实时场地表</button>
+  <button data-t="f3">签到 → 警告</button>
+  <button data-t="f4">管理员审核</button>
+  <button data-t="f5">注册 / 登录</button>
+</div>
+
+<div class="flowpane on" id="f1"><ol class="flow">
+<li>球员在 <a class="f" data-f="res/static/report.html">report.html</a> 选场地、场号、时间，点“领码”。浏览器把定位一起发过去。
+<small>POST /api/reports/site-code → <a class="f" data-f="java/report/ReportController.java">ReportController</a> :93 → <a class="f" data-f="java/report/ReportService.java">ReportService.issueSiteCode</a> :101：检查距离 ≤ 半径、每小时次数，生成 10 分钟有效的一次性码</small></li>
+<li>球员把码写在签名旁边，拍照，提交。
+<small>POST /api/reports（multipart）→ ReportController :59 → <a class="f" data-f="java/report/ReportService.java">ReportService.submit</a> :126</small></li>
+<li>同一个数据库事务里：锁住现场码（用过/过期/不匹配就拒绝）→ 写 reports 行（状态 PENDING_PROCESSING）→ 存照片 → 标记码已用 → <b>入队 PROCESS_REPORT 任务</b>。
+<small>入队见 ReportService :174；提交成功后 <a class="f" data-f="java/sse/ScheduleEvents.java">ScheduleEvents</a> 推一条 "report"，场地表那格显示 Checking photo</small></li>
+<li>请求立刻返回，页面显示进度卡，之后轮询 /api/reports/mine 看状态。</li>
+<li class="bg"><a class="f" data-f="java/job/JobDispatcher.java">JobDispatcher</a> 领到任务（SKIP LOCKED，多个线程不会领到同一条），丢进 <a class="f" data-f="java/job/EvidenceExecutor.java">EvidenceExecutor</a> 线程池。
+<small>按任务类型找到 <a class="f" data-f="java/report/ReportProcessingHandler.java">ReportProcessingHandler</a></small></li>
+<li class="bg">Handler：<a class="f" data-f="java/evidence/EvidenceProcessor.java">EvidenceProcessor</a> 读照片并转正 → <a class="f" data-f="java/ocr/ClaudeOcrEngine.java">ClaudeOcrEngine</a> 抄出整张表 → 用现场码挑出这一行 → <code>mismatches</code> 比对 permit、码、场地、时间、名字相似度。
+<small>结果存 ocr_results。有不一致或置信度低 → 状态改成待人工审核，停在这里等管理员</small></li>
+<li class="bg">全部对上 → <a class="f" data-f="java/confirmation/ConfirmationService.java">ConfirmationService.confirm</a> :77：一个事务里插 confirmed_sessions、confirmed_slots（双打两行）、参与者。
+<small>别人已经占了这格 → 数据库唯一键报 DuplicateKeyException → 整个事务回滚，这条上报标为 CONFLICT</small></li>
+<li class="bg">确认成功：推 SSE "confirmed"（所有人的场地表实时变色），入队 NOTIFY_SESSION_CONFIRMED → <a class="f" data-f="java/notification/NotificationHandler.java">NotificationHandler</a> 发邮件。</li>
+</ol></div>
+
+<div class="flowpane" id="f2"><ol class="flow">
+<li><a class="f" data-f="res/static/venue.html">venue.html</a> 打开时，<a class="f" data-f="res/static/js/grid.js">grid.js</a> 拉一次格子数据。
+<small>GET /api/public/venues/{slug}/schedules/{date} → <a class="f" data-f="java/schedule/PublicScheduleController.java">PublicScheduleController</a> → <a class="f" data-f="java/schedule/GridService.java">GridService</a></small></li>
+<li>同时 <code>new EventSource('/api/public/schedules/{date}/stream')</code> 建立长连接。
+<small>PublicScheduleController :85 → <a class="f" data-f="java/sse/SseRegistry.java">SseRegistry.subscribe</a>，按日期分组保存连接</small></li>
+<li>任何地方改了当天数据（上报、确认、冲突、取消、撤销、管理员抄表）都会调 <code>events.publishAfterCommit(date, reason)</code>。
+<small><a class="f" data-f="java/sse/ScheduleEvents.java">ScheduleEvents</a>：注册事务回调，<b>提交成功后</b>才广播，回滚了就不推</small></li>
+<li>SseRegistry.broadcast 给这一天的所有连接发事件；grid.js 收到后重新拉一次格子，页面更新。
+<small>另有定时心跳，防止代理断开空闲连接</small></li>
+</ol></div>
+
+<div class="flowpane" id="f3"><ol class="flow">
+<li class="bg"><a class="f" data-f="java/attendance/AttendanceScheduler.java">AttendanceScheduler</a> 每分钟扫一次：快开场的场次入队 NOTIFY_CHECK_IN_SOON / OPEN（提醒邮件）。
+<small>每个任务带唯一 key（如 check-in-soon:42），重复入队会被忽略</small></li>
+<li>球员到场，在 <a class="f" data-f="res/static/checkin.html">checkin.html</a> 看到自己的场次，点签到（带定位）。
+<small>GET /api/sessions/mine；POST /api/check-ins → <a class="f" data-f="java/attendance/CheckInController.java">CheckInController</a> → <a class="f" data-f="java/attendance/CheckInService.java">CheckInService.checkIn</a> :44：是不是参与者、场次是否有效、需不需要签到、时间窗、距离</small></li>
+<li class="bg">场次结束后，Scheduler 入队 EVALUATE_ATTENDANCE。</li>
+<li class="bg"><a class="f" data-f="java/attendance/AttendanceEvaluationHandler.java">AttendanceEvaluationHandler</a>：没签到的人写一条 MISSED_CHECK_IN 待处理警告。</li>
+<li>球员在 <a class="f" data-f="res/static/warnings.html">warnings.html</a> 写说明 / 申诉；管理员在 admin.html 裁决。
+<small><a class="f" data-f="java/warning/WarningController.java">WarningController</a> → <a class="f" data-f="java/warning/WarningService.java">WarningService</a>；裁决后入队 NOTIFY_WARNING_DECISION 发邮件。确认满 3 条 → 7 天不能上报（ReportService 提交时检查）</small></li>
+</ol></div>
+
+<div class="flowpane" id="f4"><ol class="flow">
+<li>管理员每天在 <a class="f" data-f="res/static/admin.html">admin.html</a> 发布当天的表（不发布 = 封场）。
+<small>POST /api/admin/schedules → <a class="f" data-f="java/admin/AdminScheduleController.java">AdminScheduleController</a> → ScheduleService</small></li>
+<li>纸上已经有人写了的行，可以“抄表”录进系统。
+<small>POST /api/admin/schedules/{venueId}/{date}/transcriptions → <a class="f" data-f="java/admin/TranscriptionService.java">TranscriptionService</a>，提交后推 SSE</small></li>
+<li>待审核列表：看照片、识别结果、距离、哪里不一致。
+<small>GET /api/admin/reports?status=… → <a class="f" data-f="java/admin/AdminReportController.java">AdminReportController</a> → <a class="f" data-f="java/admin/ReviewService.java">ReviewService.list</a>；照片走 /{id}/evidence</small></li>
+<li>批准 → 走同一个 <a class="f" data-f="java/confirmation/ConfirmationService.java">ConfirmationService.confirm</a>（所以人工批准也逃不过唯一约束）；拒绝 → 可标“疑似虚假上报”，会记警告。</li>
+<li>其他：撤销场次（<a class="f" data-f="java/admin/AdminSessionController.java">AdminSessionController</a> → SessionChangeService）、停用账号、审计日志、编辑场地、调测试时钟（<a class="f" data-f="java/admin/DemoController.java">DemoController</a> → <a class="f" data-f="java/config/AdjustableClock.java">AdjustableClock</a>）。</li>
+</ol></div>
+
+<div class="flowpane" id="f5"><ol class="flow">
+<li><a class="f" data-f="res/static/register.html">register.html</a>：填邮箱拿验证码。
+<small>POST /api/auth/verification-code → <a class="f" data-f="java/verification/EmailVerificationService.java">EmailVerificationService</a> → <a class="f" data-f="java/verification/VerificationMailer.java">VerificationMailer</a>（没配邮件就打印在服务器终端）</small></li>
+<li>填 permit、姓名、密码、验证码注册。一个 permit 只能开一个账号。
+<small>POST /api/auth/register → <a class="f" data-f="java/account/AuthController.java">AuthController</a> :76 → <a class="f" data-f="java/account/RegistrationService.java">RegistrationService</a>；密码用 <a class="f" data-f="java/account/PepperedPasswordEncoder.java">PepperedPasswordEncoder</a> 加密；入队 NOTIFY_WELCOME</small></li>
+<li><a class="f" data-f="res/static/login.html">login.html</a>：permit 号或邮箱 + 密码。
+<small>POST /api/auth/login 由 Spring Security 自己处理（<a class="f" data-f="java/config/SecurityConfig.java">SecurityConfig</a>），失败次数由 <a class="f" data-f="java/account/LoginThrottle.java">LoginThrottle</a> 限制</small></li>
+<li>之后每个页面加载时，<a class="f" data-f="res/static/js/app.js">app.js</a> 先调 /api/auth/csrf 拿 token、/api/auth/me 看登录状态，所有 POST/PUT 自动带上 CSRF 头。</li>
+</ol></div>
+
+<!-- ============ 4 ============ -->
+<h2 id="pages">4 页面 ↔ 接口 ↔ 后端类</h2>
+<p class="lead">想知道一个按钮背后是哪段 Java，查这张表。</p>
+<table>
+<tr><th>页面</th><th>调用的接口</th><th>后端入口</th></tr>
+<tr><td><a class="f" data-f="res/static/index.html">index.html</a> 首页</td><td>GET /api/public/venues、/api/public/share</td><td>PublicScheduleController、ShareController</td></tr>
+<tr><td><a class="f" data-f="res/static/venue.html">venue.html</a> 场地表</td><td>GET /api/public/venues/{slug}、…/schedules/{date}、…/slots/{court}/{time}、SSE …/stream；管理员可直接 POST /api/admin/schedules 发布</td><td>PublicScheduleController、SlotDetailsController、GridService、SseRegistry</td></tr>
+<tr><td><a class="f" data-f="res/static/report.html">report.html</a> 上报</td><td>POST /api/reports/site-code、POST /api/reports、GET /api/reports/mine、POST …/{id}/cancel、GET/PUT …/{id}/participants、GET /api/sessions/mine、GET …/busy/{date}</td><td>ReportController → ReportService</td></tr>
+<tr><td><a class="f" data-f="res/static/checkin.html">checkin.html</a> 签到</td><td>GET /api/sessions/mine、POST /api/check-ins</td><td>CheckInController → CheckInService</td></tr>
+<tr><td><a class="f" data-f="res/static/warnings.html">warnings.html</a> 警告</td><td>GET /api/warnings/mine、POST …/{id}/explanations、POST …/{id}/appeal</td><td>WarningController → WarningService</td></tr>
+<tr><td><a class="f" data-f="res/static/account.html">account.html</a> 我的账号</td><td>/api/account/profile、avatar、name、email/code、email、password</td><td>AccountController → AccountService</td></tr>
+<tr><td><a class="f" data-f="res/static/register.html">register.html</a> / <a class="f" data-f="res/static/login.html">login.html</a></td><td>/api/auth/verification-code、/register、/login、/logout、/me、/csrf</td><td>AuthController、SecurityConfig</td></tr>
+<tr><td><a class="f" data-f="res/static/admin.html">admin.html</a> 管理员</td><td>/api/admin/venues、reports、sessions、accounts、audit、warnings、schedules、demo/clock</td><td>Admin*Controller、WarningController、DemoController</td></tr>
+<tr><td><a class="f" data-f="res/static/kiosk.html">kiosk.html</a> 场边大屏</td><td>/api/public/venues/{slug}、/api/public/config</td><td>PublicScheduleController（待定是否保留）</td></tr>
+</table>
+
+<!-- ============ 5 ============ -->
+<h2 id="db">5 数据库表（谁写、谁读）</h2>
+<table>
+<tr><th>表</th><th>存什么</th><th>主要由谁写</th></tr>
+<tr><td><code>accounts</code></td><td>球员和管理员</td><td>RegistrationService、AccountService、AccountAdminService</td></tr>
+<tr><td><code>venues</code> · <code>published_schedules</code></td><td>场地；每天发布的表</td><td>AdminVenueController、ScheduleService</td></tr>
+<tr><td><code>site_codes</code></td><td>现场码（一次性、10 分钟）</td><td>ReportService.issueSiteCode / submit</td></tr>
+<tr><td><code>reports</code> · <code>report_participants</code></td><td>上报（只追加，只改状态）和同伴</td><td>ReportService、ReportProcessingHandler、ReviewService</td></tr>
+<tr><td><code>evidence_files</code> · <code>ocr_results</code></td><td>照片记录；识别结果</td><td>ReportService、ReportProcessingHandler</td></tr>
+<tr><td><code>confirmed_sessions</code> · <code>confirmed_slots</code> · <code>session_participants</code></td><td>确认的场次；<b>confirmed_slots 唯一键防重复预订</b></td><td>ConfirmationService、TranscriptionService</td></tr>
+<tr><td><code>sheet_observations</code></td><td>管理员从纸上抄的行</td><td>TranscriptionService</td></tr>
+<tr><td><code>check_ins</code></td><td>签到记录</td><td>CheckInService</td></tr>
+<tr><td><code>warnings</code> · <code>warning_explanations</code></td><td>警告、说明、申诉</td><td>AttendanceEvaluationHandler、ReviewService、WarningService</td></tr>
+<tr><td><code>background_jobs</code></td><td>持久任务队列</td><td>各 Service 的 jobs.enqueue；JobDispatcher 领取</td></tr>
+<tr><td><code>notification_deliveries</code></td><td>已发邮件（防重复发）</td><td>NotificationHandler</td></tr>
+<tr><td><code>email_verifications</code></td><td>注册 / 改邮箱验证码</td><td>EmailVerificationService</td></tr>
+<tr><td><code>audit_events</code></td><td>审计日志</td><td>AuditRepository（很多地方调）</td></tr>
+</table>
+
+<!-- ============ 6 ============ -->
+<h2 id="tips">6 建议的阅读顺序</h2>
+<ol class="flow">
+<li>先看 <a class="f" data-f="res/db/migration/V1__initial_schema.sql">V1__initial_schema.sql</a>，知道有哪些表、哪些约束（特别是 confirmed_slots 的唯一键）。</li>
+<li>看主线：<a class="f" data-f="java/report/ReportService.java">ReportService</a> → <a class="f" data-f="java/job/JobDispatcher.java">JobDispatcher</a> → <a class="f" data-f="java/report/ReportProcessingHandler.java">ReportProcessingHandler</a> → <a class="f" data-f="java/confirmation/ConfirmationService.java">ConfirmationService</a>。这四个文件就是展示时讲的“并发 + 事务 + 多线程”。</li>
+<li>再看 <a class="f" data-f="java/sse/ScheduleEvents.java">ScheduleEvents</a> 和 <a class="f" data-f="res/static/js/grid.js">grid.js</a>，理解实时推送。</li>
+<li>最后看 <a class="f" data-f="java/config/SecurityConfig.java">SecurityConfig</a>，知道每个接口谁能访问。其余包都是同样的 Controller → Service → Repository 套路。</li>
+<li>想看某个规则有没有被测：测试在 <code>src/test/java/…</code>，比如 <a class="f" data-f="test/ConcurrencyIntegrationTest.java">ConcurrencyIntegrationTest</a>（两人抢同一格）、<a class="f" data-f="test/JobRecoveryTest.java">JobRecoveryTest</a>（任务失败重试）。</li>
+</ol>
+
+</main>
+<script>
+  const root = '../src/';
+  const prefix = { java: 'main/java/nyu/cs6103/courtwatch/', res: 'main/resources/', test: 'test/java/nyu/cs6103/courtwatch/' };
+  document.querySelectorAll('a.f[data-f]').forEach(a => {
+    const [kind, ...rest] = a.dataset.f.split('/');
+    a.href = encodeURI(root + prefix[kind] + rest.join('/'));
+    a.title = prefix[kind] + rest.join('/');
+  });
+  document.getElementById('tabs').addEventListener('click', e => {
+    const t = e.target.dataset.t; if (!t) return;
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    document.querySelectorAll('.flowpane').forEach(p => p.classList.toggle('on', p.id === t));
+  });
+</script>
+</body>
+</html>

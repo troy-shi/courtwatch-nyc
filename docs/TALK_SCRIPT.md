@@ -41,8 +41,8 @@
 
 **8. Live demo · 现场演示**（约 90 秒）[切到手机和投影]
 - [课前：管理员把测试时钟调到当天 20:50]
-- EN: I book court 1 at 21:00 with a photo of today's sheet — confirmed, and the court page updates by itself. Now Fort Greene, one kilometer away — refused, I'm not there. A photo of tomorrow's sheet — refused, not today's. I move the test clock to 21:02 and check in — checked in.
-- 中文：用今天的签到表约 1 号场 21:00，确认成功，投影上的场地表自己变了。换成 1 公里外的 Fort Greene，被拒。拍明天的表，被退回。时钟调到 21:02，签到成功。
+- EN: I book court 1 at 21:00 with a photo of today's sheet — confirmed, and the court page updates by itself. Now Fort Greene, with Fort Greene's own sheet — the right sheet, but I'm one kilometer away, so it's refused. A photo of yesterday's sheet — refused, it has no code for today. I move the test clock to 21:02 and check in — checked in.
+- 中文：用今天的签到表约 1 号场 21:00，确认成功，投影上的场地表自己变了。换成 1 公里外的 Fort Greene，拍 Fort Greene 自己的表：表是对的，但人不在那里，被拒。拍昨天（12-09）的表，没有今天的码，被退回。时钟调到 21:02，签到成功。
 - [结束后点 Back to real time]
 
 **9. Tests · 测试**（约 15 秒）
@@ -70,7 +70,7 @@
 
 ## 演示前检查 · Before the demo
 
-1. 打印 12-10 的 6 MetroTech 签到表（第 3 步再加 12-11 的）。
+1. 带上 12-10 的 6 MetroTech 表（第 1 步）、12-10 的 Fort Greene 表（第 2 步）、12-09 的旧表（第 3 步）。
 2. 手机登录 test1 / 1；电脑用管理员 ADMIN1 / 1 登录，打开 6 MetroTech 场地表投影。
 3. 管理员把测试时钟调到当天 20:50；演示完点 Back to real time。
 4. 手机允许定位，别点 "Use the venue location (demo only)"。
