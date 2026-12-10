@@ -147,16 +147,26 @@ public class AccountRepository {
 
     public static final String DELETED_NAME = "Deleted player";
 
-    /** Replaces any earlier link of the account, so only the newest link works. */
-    public void storePasswordLink(long accountId, String tokenHash, OffsetDateTime expiresAt) {
-        jdbc.sql("""
+    /**
+     * Stores a new link and replaces any earlier one, so only the newest link works. With a cooldown edge, an
+     * earlier link is replaced only if it expires before that moment; the check and the write are one statement,
+     * so two requests at the same moment cannot both pass.
+     *
+     * @return false when the cooldown kept the earlier link
+     */
+    public boolean storePasswordLink(long accountId, String tokenHash, OffsetDateTime expiresAt,
+            OffsetDateTime cooldownEdge) {
+        JdbcClient.StatementSpec statement = jdbc.sql("""
                 INSERT INTO password_links (account_id, token_hash, expires_at) VALUES (:id, :hash, :expires)
                 ON CONFLICT (account_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
-                """)
+                """ + (cooldownEdge == null ? "" : "WHERE password_links.expires_at <= :edge\n") + "RETURNING account_id")
                 .param("id", accountId)
                 .param("hash", tokenHash)
-                .param("expires", expiresAt)
-                .update();
+                .param("expires", expiresAt);
+        if (cooldownEdge != null) {
+            statement = statement.param("edge", cooldownEdge);
+        }
+        return statement.query(Long.class).optional().isPresent();
     }
 
     public record PasswordLink(long accountId, OffsetDateTime expiresAt) {

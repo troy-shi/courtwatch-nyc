@@ -1,7 +1,5 @@
 package nyu.cs6103.courtwatch.config;
 
-import java.io.IOException;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -12,19 +10,11 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
-import org.springframework.web.filter.OncePerRequestFilter;
-
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
-import nyu.cs6103.courtwatch.account.LoginThrottle;
 import nyu.cs6103.courtwatch.account.PepperedPasswordEncoder;
 
 @Configuration
@@ -55,14 +45,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginThrottle throttle) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .addFilterBefore(loginThrottleFilter(throttle), UsernamePasswordAuthenticationFilter.class)
                 // Cookie-based CSRF token for the JavaScript pages; they echo it in X-XSRF-TOKEN.
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/error").permitAll()
-                        .requestMatchers("/api/public/**", "/api/auth/password-link", "/api/auth/csrf", "/api/auth/me",
+                        .requestMatchers("/api/public/**", "/api/auth/password-link", "/api/auth/forgot-password", "/api/auth/csrf", "/api/auth/me",
                                 "/actuator/health").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
@@ -72,13 +61,11 @@ public class SecurityConfig {
                         .usernameParameter("email")
                         .passwordParameter("password")
                         .successHandler((request, response, authentication) -> {
-                            throttle.recordSuccess(request.getParameter("email"), request.getRemoteAddr());
                             response.setStatus(HttpStatus.OK.value());
                             response.setContentType("application/json");
                             response.getWriter().write("{\"authenticated\":true}");
                         })
                         .failureHandler((request, response, exception) -> {
-                            throttle.recordFailure(request.getParameter("email"), request.getRemoteAddr());
                             response.setStatus(HttpStatus.UNAUTHORIZED.value());
                             response.setContentType("application/json");
                             response.getWriter().write(
@@ -102,30 +89,5 @@ public class SecurityConfig {
                                 "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()")));
 
         return http.build();
-    }
-
-    /** Answers 429 before checking the password when this email and address have failed too often. */
-    private static OncePerRequestFilter loginThrottleFilter(LoginThrottle throttle) {
-        return new OncePerRequestFilter() {
-            @Override
-            protected boolean shouldNotFilter(HttpServletRequest request) {
-                return !("POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/api/auth/login"));
-            }
-
-            @Override
-            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-                    throws ServletException, IOException {
-                long wait = throttle.secondsBlocked(request.getParameter("email"), request.getRemoteAddr());
-                if (wait > 0) {
-                    response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                    response.setHeader("Retry-After", Long.toString(wait));
-                    response.setContentType("application/json");
-                    response.getWriter().write("{\"error\":\"TOO_MANY_ATTEMPTS\",\"message\":"
-                            + "\"Too many failed sign-ins. Try again in " + Math.max(1, wait / 60) + " minutes.\"}");
-                    return;
-                }
-                chain.doFilter(request, response);
-            }
-        };
     }
 }

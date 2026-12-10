@@ -44,6 +44,10 @@ public class AuthController {
             @NotBlank @Size(min = 8, max = 72) String password) {
     }
 
+    /** The permit number or the email of the account whose password was forgotten. */
+    public record ForgotRequest(@NotBlank @Size(max = 254) String login) {
+    }
+
     public record Me(boolean authenticated, Long id, String fullName, String permitNumber, String email, String role,
             String displayName, String avatarName) {
     }
@@ -57,6 +61,13 @@ public class AuthController {
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         signIn(accountService.setPasswordWithLink(request.token(), request.password()), httpRequest, httpResponse);
         return Map.of("status", "UPDATED");
+    }
+
+    /** The answer is the same whether or not the account exists, so nobody can find out who has one. */
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@Valid @RequestBody ForgotRequest request) {
+        accountService.forgotPassword(request.login(), accountService.siteUrl());
+        return Map.of("status", "SENT_IF_FOUND");
     }
 
     /** Same result as a form login: a fresh session id (no session fixation) holding the security context. */

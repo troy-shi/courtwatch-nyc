@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalTime;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -29,7 +31,10 @@ import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
-/** Administrators add, edit, disable, and delete accounts; an emailed link sets a new player's password. */
+/**
+ * Administrators add, edit, disable, and delete accounts; an emailed link sets a new player's password, and a
+ * player who forgot theirs asks for such a link.
+ */
 @AutoConfigureMockMvc
 class AccountAdminTest extends PostgresIntegrationTest {
 
@@ -41,6 +46,8 @@ class AccountAdminTest extends PostgresIntegrationTest {
     private AccountAdminService accountAdmin;
     @Autowired
     private ConfirmationService confirmations;
+    @Autowired
+    private PasswordEncoder passwords;
 
     private MockHttpServletRequestBuilder as(Account admin, MockHttpServletRequestBuilder request) {
         return request.with(csrf()).with(user(admin.email()).roles("ADMIN")).contentType(MediaType.APPLICATION_JSON);
@@ -60,6 +67,11 @@ class AccountAdminTest extends PostgresIntegrationTest {
     private ResultActions useLink(String token, String password) throws Exception {
         return mvc.perform(post("/api/auth/password-link").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\",\"password\":\"" + password + "\"}"));
+    }
+
+    private ResultActions forgot(String login) throws Exception {
+        return mvc.perform(post("/api/auth/forgot-password").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"login\":\"" + login + "\"}"));
     }
 
     private String linkTokenSentTo(String email) {
@@ -216,5 +228,47 @@ class AccountAdminTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(5));
         mvc.perform(as(admin, get("/api/admin/accounts?q=page-2")))
                 .andExpect(jsonPath("$.total").value(6));
+    }
+
+    @Test
+    void aForgottenPasswordIsResetFromAnEmailedLinkAtMostOnceAMinute() throws Exception {
+        Account dana = player("Dana Example", "NYC-9100");
+        Account disabled = player("Gone Away", "NYC-9101");
+        accounts.setStatus(disabled.id(), Account.Status.DISABLED);
+
+        // The same answer for an unknown login, a disabled account, and a real one: nobody learns who has an account.
+        forgot("nobody@courtwatch.test").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
+        forgot("NYC-9101").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
+        assertThat(mailer.messages()).isEmpty();
+
+        forgot("nyc-9100").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
+        assertThat(mailer.messages()).singleElement().satisfies(message -> {
+            assertThat(message.to()).isEqualTo(dana.email());
+            assertThat(message.subject()).contains("Reset");
+        });
+        String first = linkTokenSentTo(dana.email());
+
+        // A second request within the minute sends nothing and keeps the first link working.
+        forgot(dana.email()).andExpect(status().isOk());
+        assertThat(mailer.messages()).hasSize(1);
+        setTime(LocalTime.of(8, 1, 1));
+        forgot(dana.email()).andExpect(status().isOk());
+        assertThat(mailer.messages()).hasSize(2);
+        String second = linkTokenSentTo(dana.email());
+
+        useLink(first, "chosen-by-me").andExpect(status().isBadRequest());
+        useLink(second, "chosen-by-me").andExpect(status().isOk());
+        signIn("NYC-9100", "chosen-by-me").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM audit_events WHERE event_type = 'PASSWORD_RESET_REQUESTED'")).isEqualTo(2);
+    }
+
+    @Test
+    void repeatedWrongPasswordsNeverLockTheAccount() throws Exception {
+        accounts.insert("Dana Example", "NYC-9200", "nyc-9200@courtwatch.test", passwords.encode("right-password"),
+                Account.Role.PLAYER);
+        for (int i = 0; i < 8; i++) {
+            signIn("NYC-9200", "wrong-password").andExpect(status().isUnauthorized());
+        }
+        signIn("NYC-9200", "right-password").andExpect(status().isOk());
     }
 }

@@ -1,10 +1,8 @@
 package nyu.cs6103.courtwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,7 +23,7 @@ import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.warning.WarningService;
 
-/** Slot details, calendar export, notifications, request ids, and sign-in throttling. */
+/** Slot details, calendar export, notifications, and request ids. */
 @AutoConfigureMockMvc
 class SchedulingFeaturesTest extends PostgresIntegrationTest {
 
@@ -137,23 +135,5 @@ class SchedulingFeaturesTest extends PostgresIntegrationTest {
         String replaced = mvc.perform(get("/api/public/config").header("X-Request-Id", "bad id\nINFO forged"))
                 .andReturn().getResponse().getHeader("X-Request-Id");
         assertThat(replaced).matches("[0-9a-f-]{36}");
-    }
-
-    @Test
-    void repeatedWrongPasswordsAreThrottled() throws Exception {
-        accounts.insert("Throttle Test", "TEST-9001", "throttle@courtwatch.test", passwords.encode("long-enough-1"),
-                Account.Role.PLAYER);
-        for (int i = 0; i < 5; i++) {
-            mvc.perform(post("/api/auth/login").with(csrf()).param("email", "throttle@courtwatch.test")
-                    .param("password", "wrong-password")).andExpect(status().isUnauthorized());
-        }
-        // Even the right password waits until the window has passed.
-        mvc.perform(post("/api/auth/login").with(csrf()).param("email", "throttle@courtwatch.test")
-                .param("password", "long-enough-1"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(header().exists("Retry-After"));
-        setTime(LocalTime.of(8, 16));
-        mvc.perform(post("/api/auth/login").with(csrf()).param("email", "throttle@courtwatch.test")
-                .param("password", "long-enough-1")).andExpect(status().isOk());
     }
 }

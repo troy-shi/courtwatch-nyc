@@ -55,7 +55,7 @@ rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 | Venues | `venues` table (courts, hours, area, cover, introduction); each published sheet belongs to one venue; admin add/edit; public list with per-hour summary; venue page and kiosk per venue | `schedule/Venue`, `VenueRepository`, `PublicScheduleController`, `admin/AdminVenueController`, `V7` |
 | On-site code | `POST /api/reports/site-code` issues a 3-character one-time code inside the venue area (10 min, one report, same court and time, 6 per hour); submit requires `siteCodeId`; processing compares the code read from the photo; review shows the expected code. Synthetic photos carry `code=` | `report/ReportService.issueSiteCode`, `ReportProcessingHandler.mismatches`, `V9` |
 | Profile | Display name (unique, public), avatar (re-encoded 256 px PNG, public), bio; sheet names only for signed-in users | `account/AccountService`, `AccountController`, `AvatarController`, `schedule/SlotDetailsController`, `V8` |
-| Account | Change name, password (needs current one), email (needs a code; then sign in again); sign-in throttle (5 failures per login name and address in 15 minutes) | `account/AccountService`, `AccountController`, `LoginThrottle` |
+| Account | Change name, password (needs current one), email (needs a code; then sign in again); forgot password on the sign-in page emails a set-password link (same answer for any login, one email a minute per account); no sign-in lock (removed 2026-12-10) | `account/AccountService`, `AccountController`, `AuthController` |
 | Reports | Multipart upload, geofence, magic-byte check, metadata stripping, demo OCR, auto-confirm or review; withdraw open reports; change players while open | `report/*`, `evidence/*`, `ocr/*` |
 | Sessions | Confirm (doubles atomic), cancel by reporter before start (a reason is required and emailed to the players; never a warning), revoke by administrator (dismisses open warnings); ended sessions free slots and players through partial indexes | `confirmation/ConfirmationService`, `SessionChangeService`, `SessionRepository`, `V5` |
 | Admin | Publish sheet, review, approve disputed reports instead, transcribe booked, blank, or clear rows, revoke sessions, disable accounts, change log | `admin/*`, `admin.html` |
@@ -71,7 +71,7 @@ Tests (88): `ConcurrencyIntegrationTest`, `BackpressureTest`, `LastSessionTest`,
 ## Gotchas
 
 - `ConfirmationService` must not inject `JobDispatcher` (dependency cycle through `ReportProcessingHandler`); it only enqueues, and the 1-second poll picks the job up.
-- Tests share one Spring context. `PostgresIntegrationTest` truncates tables, deletes test venues, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests). `LoginThrottle` is in memory and is not reset, so throttle tests use their own email.
+- Tests share one Spring context. `PostgresIntegrationTest` truncates tables, deletes test venues, and resets `RecordingMailer` (the `@Primary` `VerificationMailer` and `Mailer` in tests).
 - The grid shows `CONFLICT` only for a confirmed booking contradicted by a later blank observation; disputed reports without a booking show as `UNKNOWN` with a count.
 - Static files are served from `target/classes`; restart the demo (or copy the file there) to see HTML or JS edits.
 - New Flyway migrations need `CourtWatchNycApplicationTests` updated (it counts applied migrations, now 12).

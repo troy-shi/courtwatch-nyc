@@ -71,7 +71,8 @@ public class AccountAdminService {
                     now());
             return created;
         });
-        Boolean delivered = password == null ? accountService.sendPasswordLink(id, siteUrl) : null;
+        Boolean delivered = password == null
+                ? accountService.sendPasswordLink(id, siteUrl, AccountService.LinkPurpose.NEW_ACCOUNT) : null;
         return new Created(accounts.findById(id).orElseThrow(), delivered);
     }
 
@@ -97,7 +98,7 @@ public class AccountAdminService {
     public Boolean resetPassword(long accountId, String password, long adminId, String siteUrl) {
         editable(accountId, adminId);
         if (password == null) {
-            boolean delivered = accountService.sendPasswordLink(accountId, siteUrl);
+            boolean delivered = accountService.sendPasswordLink(accountId, siteUrl, AccountService.LinkPurpose.RESET);
             audit.record(adminId, "PASSWORD_LINK_SENT", "ACCOUNT", accountId, null, now());
             return delivered;
         }

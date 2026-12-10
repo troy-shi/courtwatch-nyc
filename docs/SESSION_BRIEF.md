@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 94 个测试
+./mvnw test                   # 95 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 

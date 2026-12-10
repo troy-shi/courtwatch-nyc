@@ -6,7 +6,6 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -26,9 +24,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
+import nyu.cs6103.courtwatch.account.AccountService;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
-import nyu.cs6103.courtwatch.config.CourtWatchProperties;
 
 /** Accounts: search page by page, add, edit, reset a password, disable or enable, delete; and the change log. */
 @RestController
@@ -39,15 +37,15 @@ public class AdminAccountController {
     private final AccountAdminService accountAdmin;
     private final AuditRepository audit;
     private final CurrentAccounts currentAccounts;
-    private final CourtWatchProperties properties;
+    private final AccountService accountService;
 
     public AdminAccountController(AccountRepository accounts, AccountAdminService accountAdmin, AuditRepository audit,
-            CurrentAccounts currentAccounts, CourtWatchProperties properties) {
+            CurrentAccounts currentAccounts, AccountService accountService) {
         this.accounts = accounts;
         this.accountAdmin = accountAdmin;
         this.audit = audit;
         this.currentAccounts = currentAccounts;
-        this.properties = properties;
+        this.accountService = accountService;
     }
 
     /** Adding without a password emails the player a link to set one; editing ignores the password. */
@@ -73,7 +71,7 @@ public class AdminAccountController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(@Valid @RequestBody AccountRequest request, Authentication authentication) {
         AccountAdminService.Created created = accountAdmin.create(request.fullName(), request.permitNumber(),
-                request.email(), request.password(), adminId(authentication), siteUrl());
+                request.email(), request.password(), adminId(authentication), accountService.siteUrl());
         return result(created.account(), created.emailDelivered());
     }
 
@@ -87,7 +85,8 @@ public class AdminAccountController {
     @PostMapping("/accounts/{id}/password")
     public Map<String, Object> resetPassword(@PathVariable long id, @Valid @RequestBody PasswordRequest request,
             Authentication authentication) {
-        Boolean delivered = accountAdmin.resetPassword(id, request.password(), adminId(authentication), siteUrl());
+        Boolean delivered = accountAdmin.resetPassword(id, request.password(), adminId(authentication),
+                accountService.siteUrl());
         return result(accounts.findById(id).orElseThrow(), delivered);
     }
 
@@ -126,11 +125,5 @@ public class AdminAccountController {
             body.put("emailDelivered", emailDelivered);
         }
         return body;
-    }
-
-    /** The address in emailed links: the configured public address, else the one this request came to. */
-    private String siteUrl() {
-        return StringUtils.hasText(properties.publicUrl()) ? properties.publicUrl().replaceAll("/+$", "")
-                : ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
     }
 }
