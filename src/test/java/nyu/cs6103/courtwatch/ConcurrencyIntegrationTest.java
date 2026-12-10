@@ -70,6 +70,24 @@ class ConcurrencyIntegrationTest extends PostgresIntegrationTest {
                 .as("lost or undecided reports").isZero();
     }
 
+    @Test
+    void fiftyReportsForOneSlotThroughTheWorkerPoolLeaveExactlyOneBooking() throws Exception {
+        publishDay(admin());
+        List<Long> ids = runTogether(players().stream().<Callable<Long>>map(player -> () ->
+                submitMatchingSingles(player, guest("Guest " + player.id(), "GUEST-" + player.id()), 3, "10:00")
+                        .reportId()).toList());
+
+        // The background workers read every photo and confirm in parallel, as on the server.
+        drainJobs();
+
+        assertThat(ids).hasSize(CLIENTS);
+        assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFIRMED'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM reports WHERE status = 'CONFLICT'")).isEqualTo(CLIENTS - 1);
+        assertThat(count("SELECT COUNT(*) FROM confirmed_slots WHERE court_number = 3 AND slot_time = '10:00'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM confirmed_sessions")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM background_jobs WHERE job_type = 'PROCESS_REPORT' AND status <> 'COMPLETED'")).isZero();
+    }
+
     private List<Account> players() {
         List<Account> players = new ArrayList<>();
         for (int i = 1; i <= CLIENTS; i++) {

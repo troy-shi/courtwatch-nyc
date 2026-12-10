@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -241,6 +242,21 @@ class AttendanceIntegrationTest extends PostgresIntegrationTest {
         long warningId = jdbc.sql("SELECT id FROM warnings WHERE session_id = :id").param("id", sessionId)
                 .query(Long.class).single();
         warnings.decide(warningId, admin.id(), WarningService.Decision.CONFIRM);
+    }
+
+    @Test
+    void tenSimultaneousCheckInsByOnePlayerRecordExactlyOne() throws Exception {
+        publishDay(admin());
+        Account avery = player("Avery Test", "TEST-1001");
+        long sessionId = confirmedSession(avery, player("Blair Sample", "TEST-1002"), "10:00");
+        setTime(LocalTime.of(10, 5));
+
+        List<CheckInService.CheckInResult> results = runTogether(10,
+                () -> checkIns.checkIn(avery.id(), sessionId, INSIDE_LAT, INSIDE_LON));
+
+        assertThat(results).allMatch(CheckInService.CheckInResult::accepted);
+        assertThat(results).filteredOn(result -> !result.alreadyCheckedIn()).hasSize(1);
+        assertThat(count("SELECT COUNT(*) FROM check_ins WHERE accepted")).isEqualTo(1);
     }
 
     private long confirmedSession(Account reporter, Account partner, String time) {
