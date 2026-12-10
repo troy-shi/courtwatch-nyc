@@ -54,6 +54,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`（不在项目里）。部署：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`（先自己跑过测试）。指南 `docs/DEPLOY_LIGHTSAIL.md`。
 - 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`COURTWATCH_SHEET_SECRET`（签当天二维码）。12-10 删掉了不再用的 `ANTHROPIC_API_KEY` 和 `COURTWATCH_OCR_*`。密钥永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
+- 12-10 上午用户要求把线上 12-10 的预约全部删掉（8 条，含 Claude 用 SQL 加的 3 条）；删之前备份在服务器 `~/backups/courtwatch-2026-12-10-before-clear.dump`，照片挪到 `~/backups/photos-2026-12-10/`。之后部署了 23aca47（签到表核对 + 提交前确认，V18），线上迁移到 V18。
 - 停止计费要删除实例和固定 IP（停机也收费）。
 - 打印材料在 `docs/print/`：`sign sheet/`（不进 git，签到表上印的是能用的当天码）是按天的签到表，12-10、12-11 × 6 MetroTech / Fort Greene / Home Test 是新版（没有 CODE 栏，底部 1.35 英寸当天二维码，纠错 M），12-09 和 `fortgreenepark2026-12-10.pdf` 是旧版别用。外面是演示流程单 `courtwatch-demo-flow.pdf` 和测试指南 `courtwatch-test-guide.pdf`（12-10 改成新流程，全程 test1 / 1，搭档 test2）；空白模板 `courtwatch-sign-up-sheet.pdf` 还是旧版。生成脚本不在项目里（scratchpad `sheetgen/`）：`SheetQr.java`（用项目的 `DailySheetCode` 和线上 `COURTWATCH_SHEET_SECRET` 生成某天二维码，密钥经 ssh 读进环境变量，不显示）、`make_sheet.py`（`QRSVG`、`VENUE`、`DAYTEXT`、`ALLDAY`）、`make_guide.py`、`make_flow.py`，Chrome headless 打印。
 - 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–21:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
