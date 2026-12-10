@@ -92,9 +92,14 @@ public class DailySheetCode {
         return null;
     }
 
-    /** The text of the QR code in a photo, if one can be read. */
+    /** The text of the QR code in a photo, if one can be read: first on a smaller copy (fast), then at full size. */
     public static Optional<String> read(BufferedImage photo) {
-        BufferedImage image = scaledDown(photo);
+        BufferedImage smaller = scaledDown(photo);
+        Optional<String> text = decode(smaller);
+        return text.isPresent() || smaller == photo ? text : decode(photo);
+    }
+
+    private static Optional<String> decode(BufferedImage image) {
         int width = image.getWidth();
         int height = image.getHeight();
         int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);

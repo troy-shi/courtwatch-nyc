@@ -37,3 +37,6 @@ docs/design-variants/img/
 .DS_Store
 ~$*
 .~*
+
+# Dated sign-up sheets carry that day's signed QR code: print them, do not publish them.
+docs/print/sign sheet/

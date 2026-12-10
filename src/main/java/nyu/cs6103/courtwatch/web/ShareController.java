@@ -23,6 +23,7 @@ import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 
 import jakarta.servlet.http.HttpServletRequest;
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
@@ -75,7 +76,9 @@ public class ShareController {
     private static ResponseEntity<String> svg(String text) {
         BitMatrix matrix;
         try {
-            matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, Map.of(EncodeHintType.MARGIN, 2));
+            // Level M survives a creased or slightly blurred printout better than the default L.
+            matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0,
+                    Map.of(EncodeHintType.MARGIN, 2, EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M));
         } catch (WriterException exception) {
             throw ApiException.badRequest("That link is too long for a QR code.");
         }
