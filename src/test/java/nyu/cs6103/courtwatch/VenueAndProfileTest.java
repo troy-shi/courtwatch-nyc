@@ -73,13 +73,11 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
         Account avery = player("Avery Test", "TEST-1001");
         // Court 3 does not exist there, and Fort Greene's location is outside its area.
         assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venueId, 3, LocalTime.of(9, 0),
-                Report.PlayType.SINGLES, 1, 40.7, -73.9, List.of(participant(avery), guest("G", "GUEST-1")), null),
+                Report.PlayType.SINGLES, 1, 40.7, -73.9, List.of(participant(avery), guest("G", "GUEST-1"))),
                 photo(SyntheticPhotos.plainPng("x")))).isInstanceOf(ApiException.class).hasMessageContaining("between 1 and 2");
         ReportService.SubmitResult outside = reportService.submit(avery, new ReportService.SubmitCommand(venueId, 2,
                 LocalTime.of(9, 0), Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON,
-                List.of(participant(avery), guest("G", "GUEST-1")),
-                reportService.issueSiteCode(avery, venueId, 2, LocalTime.of(9, 0), 40.7, -73.9).id()),
-                photo(SyntheticPhotos.plainPng("x")));
+                List.of(participant(avery), guest("G", "GUEST-1"))), photo(SyntheticPhotos.plainPng("x")));
         assertThat(outside.status()).isEqualTo(Report.Status.REJECTED);
         assertThat(outside.reason()).contains("Test Park");
     }
@@ -90,10 +88,8 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
         Account avery = player("Avery Test", "TEST-1001");
         List<Report.Participant> six = List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"),
                 guest("G4", "GUEST-4"), guest("G5", "GUEST-5"), guest("G6", "GUEST-6"));
-        ReportService.SiteCode code = siteCode(avery, 3, "10:00");
         long reportId = reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 3, LocalTime.of(10, 0),
-                Report.PlayType.DOUBLES, 1, INSIDE_LAT, INSIDE_LON, six, code.id()),
-                photo(SyntheticPhotos.entry("Avery Test", "TEST-1001", 3, "10:00", 0.95, code.code()))).reportId();
+                Report.PlayType.DOUBLES, 1, INSIDE_LAT, INSIDE_LON, six), photo(sheetPhoto(DAY))).reportId();
         drainJobs();
         assertThat(reportStatus(reportId)).isEqualTo("CONFIRMED");
         assertThat(count("SELECT COUNT(*) FROM confirmed_slots")).isEqualTo(1);
@@ -101,11 +97,11 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
 
         assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 4,
                 LocalTime.of(12, 0), Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
-                List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3")), null),
+                List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"))),
                 photo(SyntheticPhotos.plainPng("x")))).hasMessageContaining("4 to 8");
         assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 4,
                 LocalTime.of(12, 0), Report.PlayType.SINGLES, 2, INSIDE_LAT, INSIDE_LON,
-                List.of(participant(avery), guest("G2", "GUEST-2")), null), photo(SyntheticPhotos.plainPng("x"))))
+                List.of(participant(avery), guest("G2", "GUEST-2"))), photo(SyntheticPhotos.plainPng("x"))))
                 .hasMessageContaining("one hour");
     }
 

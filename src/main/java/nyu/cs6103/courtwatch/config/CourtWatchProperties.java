@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "courtwatch")
 public record CourtWatchProperties(
         String passwordPepper,
+        String sheetSecret,
         String uploadDir,
         String timeZone,
         boolean adjustableClock,

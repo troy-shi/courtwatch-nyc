@@ -68,7 +68,6 @@ public class ReportController {
             @RequestParam(required = false) Double longitude,
             @RequestParam("participantName") List<String> names,
             @RequestParam("participantPermit") List<String> permits,
-            @RequestParam(required = false) Long siteCodeId,
             @RequestPart("photo") MultipartFile photo,
             Authentication authentication) {
         if (names.size() != permits.size()) {
@@ -81,7 +80,7 @@ public class ReportController {
         Report.PlayType type = parsePlayType(playType);
         ReportService.SubmitCommand command = new ReportService.SubmitCommand(venues.requireSlug(venue).id(), court,
                 parseTime(startTime), type, durationHours != null ? durationHours : type.maxHours(), latitude,
-                longitude, participants, siteCodeId);
+                longitude, participants);
         return reportService.submit(currentAccounts.require(authentication), command, photo);
     }
 

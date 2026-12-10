@@ -25,7 +25,6 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
-import nyu.cs6103.courtwatch.support.SyntheticPhotos;
 
 @AutoConfigureMockMvc
 class WebApiTest extends PostgresIntegrationTest {
@@ -169,22 +168,10 @@ class WebApiTest extends PostgresIntegrationTest {
     void playerUploadsReportThroughMultipartEndpoint() throws Exception {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
-        // Step 1 at the courts: an on-site code, only from inside the venue area.
-        mvc.perform(post("/api/reports/site-code").with(csrf()).with(user(avery.email())).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"venue\":\"fort-greene-park\",\"court\":4,\"startTime\":\"10:00\",\"latitude\":"
-                        + OUTSIDE_LAT + ",\"longitude\":" + OUTSIDE_LON + "}"))
-                .andExpect(status().isBadRequest());
-        String issued = mvc.perform(post("/api/reports/site-code").with(csrf()).with(user(avery.email()))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"venue\":\"fort-greene-park\",\"court\":4,\"startTime\":\"10:00\",\"latitude\":"
-                        + INSIDE_LAT + ",\"longitude\":" + INSIDE_LON + "}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String code = com.jayway.jsonpath.JsonPath.read(issued, "$.code");
-        Number codeId = com.jayway.jsonpath.JsonPath.read(issued, "$.id");
-        MockMultipartFile photo = new MockMultipartFile("photo", "entry.png", "image/png",
-                SyntheticPhotos.entry("Avery Test", "TEST-1001", 4, "10:00", 0.95, code));
+        // A photo of today's sheet, sent from inside the venue area.
+        MockMultipartFile photo = new MockMultipartFile("photo", "entry.png", "image/png", sheetPhoto(DAY));
 
-        mvc.perform(multipart("/api/reports").file(photo).param("siteCodeId", String.valueOf(codeId.longValue()))
+        mvc.perform(multipart("/api/reports").file(photo)
                 .param("venue", "fort-greene-park").param("court", "4").param("startTime", "10:00").param("playType", "singles")
                 .param("latitude", String.valueOf(INSIDE_LAT)).param("longitude", String.valueOf(INSIDE_LON))
                 .param("participantName", "Avery Test", "Guest Player")

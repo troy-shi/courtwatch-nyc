@@ -40,33 +40,37 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
 
         assertThat(reportStatus(id)).isEqualTo("CONFIRMED");
         assertThat(count("SELECT COUNT(*) FROM evidence_files WHERE processing_status = 'READY'")).isEqualTo(1);
-        assertThat(count("SELECT COUNT(*) FROM ocr_results")).isEqualTo(1);
         // Both players have accounts, so attendance is tracked for this session.
         assertThat(count("SELECT COUNT(*) FROM confirmed_sessions WHERE attendance_tracked")).isEqualTo(1);
     }
 
     @Test
-    void entryForAnotherCourtGoesToReviewInsteadOfConfirming() {
+    void photoWithoutTodaysSheetCodeIsTurnedDownWithTheReason() {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
+        Account blair = player("Blair Sample", "TEST-1002");
+        Account casey = player("Casey Demo", "TEST-1003");
 
-        // The photographed row says court 4, but the player selected court 2.
-        long id = submitSingles(avery, guest("Guest", "GUEST-1"), 2, "09:00",
-                SyntheticPhotos.entry("Avery Test", "TEST-1001", 4, "09:00", 0.95)).reportId();
+        long noCode = submitSingles(avery, guest("Guest", "GUEST-1"), 1, "09:00", SyntheticPhotos.unreadable()).reportId();
+        long yesterday = submitSingles(blair, guest("Guest", "GUEST-2"), 2, "09:00", sheetPhoto(DAY.minusDays(1))).reportId();
+        long forged = submitSingles(casey, guest("Guest", "GUEST-3"), 3, "09:00",
+                SyntheticPhotos.sheet("https://courtwatch.test/report.html?v=fort-greene-park&d=" + DAY + "&t=guessed")).reportId();
         drainJobs();
 
-        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
-        assertThat(jdbc.sql("SELECT rejection_reason FROM reports WHERE id = :id").param("id", id)
-                .query(String.class).single()).contains("court");
+        assertThat(List.of(noCode, yesterday, forged)).allSatisfy(id -> assertThat(reportStatus(id)).isEqualTo("REJECTED"));
+        assertThat(reason(noCode)).contains("No QR code");
+        assertThat(reason(yesterday)).contains("sheet for " + DAY.minusDays(1));
+        assertThat(reason(forged)).contains("not from a CourtWatch sheet");
+        assertThat(count("SELECT COUNT(*) FROM confirmed_sessions")).isZero();
     }
 
     @Test
-    void unreadablePhotoGoesToReviewAndAdministratorCanApprove() {
+    void photoThatCannotBeProcessedGoesToReviewAndAdministratorCanApprove() {
         Account admin = admin();
         publishDay(admin);
         Account avery = player("Avery Test", "TEST-1001");
 
-        long id = submitSingles(avery, guest("Guest", "GUEST-1"), 1, "11:00", SyntheticPhotos.unreadable()).reportId();
+        long id = submitSingles(avery, guest("Guest", "GUEST-1"), 1, "11:00", SyntheticPhotos.broken()).reportId();
         drainJobs();
         assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
 
@@ -87,8 +91,8 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         // Doubles from 9:00 needs 9:00 and 10:00; 10:00 is taken, so 9:00 must not stay claimed.
         long doubles = reportService.submit(blair, new ReportService.SubmitCommand(venue().id(), 5, LocalTime.of(9, 0),
                 Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
-                List.of(participant(blair), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4")),
-                siteCode(blair, 5, "09:00").id()), photo(SyntheticPhotos.unreadable())).reportId();
+                List.of(participant(blair), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
+                photo(SyntheticPhotos.unreadable())).reportId();
         ConfirmationService.Result result = confirmations.confirm(doubles, null);
 
         assertThat(result.outcome()).isEqualTo(ConfirmationService.Outcome.CONFLICT);
@@ -122,10 +126,10 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
 
         ReportService.SubmitResult result = reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1,
                 LocalTime.of(9, 0), Report.PlayType.SINGLES, 1, OUTSIDE_LAT, OUTSIDE_LON,
-                List.of(participant(avery), guest("Guest", "GUEST-1")), siteCode(avery, 1, "09:00").id()),
-                photo(SyntheticPhotos.entry("Avery Test", "TEST-1001", 1, "09:00", 0.95)));
+                List.of(participant(avery), guest("Guest", "GUEST-1"))), photo(sheetPhoto(DAY)));
 
         assertThat(result.status()).isEqualTo(Report.Status.REJECTED);
+        assertThat(result.reason()).isEqualTo("You need to be at Fort Greene Park to send a report.");
         assertThat(count("SELECT COUNT(*) FROM reports")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM background_jobs")).isZero();
     }
@@ -138,18 +142,18 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
 
         // The reporter is not one of the listed players.
         assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1, LocalTime.of(9, 0),
-                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(blair), guest("G", "GUEST-9")), null),
+                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(blair), guest("G", "GUEST-9"))),
                 photo(SyntheticPhotos.unreadable()))).isInstanceOf(ApiException.class)
                 .hasMessageContaining("playing in");
         // A session that already ended.
         setTime(LocalTime.of(12, 30));
         assertThatThrownBy(() -> submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 1, "11:00"))
                 .isInstanceOf(ApiException.class).hasMessageContaining("ended");
-        // Doubles cannot run past closing time.
-        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1, LocalTime.of(19, 0),
+        // Doubles cannot run past closing time (22:00).
+        assertThatThrownBy(() -> reportService.submit(avery, new ReportService.SubmitCommand(venue().id(), 1, LocalTime.of(21, 0),
                 Report.PlayType.DOUBLES, 2, INSIDE_LAT, INSIDE_LON,
-                List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4")), null),
-                photo(SyntheticPhotos.unreadable()))).isInstanceOf(ApiException.class);
+                List.of(participant(avery), guest("G2", "GUEST-2"), guest("G3", "GUEST-3"), guest("G4", "GUEST-4"))),
+                photo(SyntheticPhotos.unreadable()))).isInstanceOf(ApiException.class).hasMessageContaining("end by 22:00");
     }
 
     @Test
@@ -170,5 +174,9 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         assertThat(results.get(1).outcome()).isEqualTo("CONFIRMED");
         assertThat(results.get(2).outcome()).isEqualTo("OBSERVED_BLANK");
         assertThat(count("SELECT COUNT(*) FROM sheet_observations")).isEqualTo(1);
+    }
+
+    private String reason(long reportId) {
+        return jdbc.sql("SELECT rejection_reason FROM reports WHERE id = :id").param("id", reportId).query(String.class).single();
     }
 }

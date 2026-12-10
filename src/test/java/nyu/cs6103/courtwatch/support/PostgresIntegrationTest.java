@@ -34,6 +34,7 @@ import nyu.cs6103.courtwatch.config.AdjustableClock;
 import nyu.cs6103.courtwatch.job.JobDispatcher;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportService;
+import nyu.cs6103.courtwatch.schedule.DailySheetCode;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
 import nyu.cs6103.courtwatch.schedule.Venue;
@@ -89,6 +90,8 @@ public abstract class PostgresIntegrationTest {
     protected RecordingMailer mailer;
     @Autowired
     protected VenueRepository venues;
+    @Autowired
+    protected DailySheetCode sheetCodes;
 
     /** The venue every test uses, created by migration V7. */
     protected Venue venue() {
@@ -152,24 +155,22 @@ public abstract class PostgresIntegrationTest {
         return reportService.issueSiteCode(reporter, venue().id(), court, LocalTime.parse(time), INSIDE_LAT, INSIDE_LON);
     }
 
-    protected ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
-            String time, byte[] photo) {
-        return submitSingles(reporter, partner, court, time, photo, siteCode(reporter, court, time));
+    /** A synthetic photo of the test venue's paper sheet for a day, showing that day's QR code. */
+    protected byte[] sheetPhoto(LocalDate date) {
+        return SyntheticPhotos.sheet(sheetCodes.link("https://courtwatch.test", venue().slug(), date));
     }
 
-    private ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
-            String time, byte[] photo, ReportService.SiteCode code) {
+    protected ReportService.SubmitResult submitSingles(Account reporter, Report.Participant partner, int court,
+            String time, byte[] photo) {
         return reportService.submit(reporter, new ReportService.SubmitCommand(venue().id(), court, LocalTime.parse(time),
-                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner), code.id()),
+                Report.PlayType.SINGLES, 1, INSIDE_LAT, INSIDE_LON, List.of(participant(reporter), partner)),
                 photo(photo));
     }
 
-    /** A synthetic photo showing exactly the reporter's entry and the on-site code issued for it. */
+    /** Sent from the courts with a photo of today's sheet: confirmed once the job runs. */
     protected ReportService.SubmitResult submitMatchingSingles(Account reporter, Report.Participant partner, int court,
             String time) {
-        ReportService.SiteCode code = siteCode(reporter, court, time);
-        return submitSingles(reporter, partner, court, time,
-                SyntheticPhotos.entry(reporter.fullName(), reporter.permitNumber(), court, time, 0.95, code.code()), code);
+        return submitSingles(reporter, partner, court, time, sheetPhoto(DAY));
     }
 
     protected void drainJobs() {

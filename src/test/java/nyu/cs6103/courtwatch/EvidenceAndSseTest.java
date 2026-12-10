@@ -59,8 +59,7 @@ class EvidenceAndSseTest extends PostgresIntegrationTest {
 
         assertThatThrownBy(() -> reportService.submit(avery, new nyu.cs6103.courtwatch.report.ReportService.SubmitCommand(
                 venue().id(), 1, java.time.LocalTime.of(9, 0), nyu.cs6103.courtwatch.report.Report.PlayType.SINGLES, 1,
-                INSIDE_LAT, INSIDE_LON, List.of(participant(avery), guest("Guest", "GUEST-1")),
-                siteCode(avery, 1, "09:00").id()), fake))
+                INSIDE_LAT, INSIDE_LON, List.of(participant(avery), guest("Guest", "GUEST-1"))), fake))
                 .isInstanceOf(ApiException.class).hasMessageContaining("JPEG or PNG");
         assertThat(count("SELECT COUNT(*) FROM reports")).isZero();
     }

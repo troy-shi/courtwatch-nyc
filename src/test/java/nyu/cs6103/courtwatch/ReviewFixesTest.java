@@ -73,7 +73,7 @@ class ReviewFixesTest extends PostgresIntegrationTest {
         publishDay(admin);
         Account avery = player("Avery Test", "TEST-1001");
         Account blair = player("Blair Sample", "TEST-1002");
-        long reportId = submitSingles(avery, participant(blair), 1, "09:00", SyntheticPhotos.plainPng("photo")).reportId();
+        long reportId = submitSingles(avery, participant(blair), 1, "09:00", SyntheticPhotos.broken()).reportId();
         drainJobs();
         assertThat(reportStatus(reportId)).isEqualTo("PENDING_REVIEW");
 
@@ -140,7 +140,7 @@ class ReviewFixesTest extends PostgresIntegrationTest {
         publishDay(admin());
         Account avery = player("Avery Test", "TEST-1001");
         long reportId = submitSingles(avery, guest("Guest One", "GUEST-1"), 1, "09:00",
-                SyntheticPhotos.plainPng("photo")).reportId();
+                SyntheticPhotos.broken()).reportId();
         drainJobs();
 
         reportService.editParticipants(avery, reportId, List.of(participant(avery), guest("Guest Two", "GUEST-2")));

@@ -43,8 +43,7 @@ import nyu.cs6103.courtwatch.web.RetryLaterException;
 public class ReportService {
 
     public record SubmitCommand(long venueId, int court, LocalTime startTime, Report.PlayType playType,
-            int durationHours, Double latitude, Double longitude, List<Report.Participant> participants,
-            Long siteCodeId) {
+            int durationHours, Double latitude, Double longitude, List<Report.Participant> participants) {
     }
 
     /** The code a player writes next to their entry before taking the photo. */
@@ -131,9 +130,6 @@ public class ReportService {
         Venue venue = venues.require(command.venueId());
         Schedule schedule = schedules.requirePublished(venue, today);
         List<Report.Participant> participants = validate(reporter, venue, command, receivedAt.toLocalTime());
-        if (command.siteCodeId() == null) {
-            throw ApiException.badRequest("Get an on-site code first and write it next to your entry.");
-        }
 
         if (!executor.hasCapacity()) {
             throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
@@ -143,23 +139,10 @@ public class ReportService {
         try {
             return transactions.execute(status -> {
                 storage.deleteOnRollback(staged);
-                ReportRepository.SiteCode siteCode = reports.lockSiteCode(command.siteCodeId())
-                        .filter(found -> found.accountId() == reporter.id())
-                        .orElseThrow(() -> ApiException.badRequest("Get an on-site code first."));
-                if (siteCode.reportId() != null) {
-                    throw ApiException.badRequest("This code was already used. Get a new one for this report.");
-                }
-                if (!receivedAt.isBefore(siteCode.expiresAt())) {
-                    throw ApiException.badRequest("This code has expired. Get a new one and write it next to your entry.");
-                }
-                if (siteCode.scheduleId() != schedule.id() || siteCode.court() != command.court()
-                        || !siteCode.startTime().equals(command.startTime())) {
-                    throw ApiException.badRequest("This code was issued for another court or time. Get a new one.");
-                }
                 double distance = venue.distanceMeters(command.latitude(), command.longitude());
                 boolean inside = distance <= venue.radiusMeters();
                 Report.Status initial = inside ? Report.Status.PENDING_PROCESSING : Report.Status.REJECTED;
-                String reason = inside ? null : "The submitted location is outside the " + venue.name() + " area.";
+                String reason = inside ? null : "You need to be at " + venue.name() + " to send a report.";
 
                 long reportId = reports.insert(new ReportRepository.NewReport(schedule.id(), reporter.id(),
                         command.court(), command.startTime(), command.playType(), command.durationHours(), command.latitude(),
@@ -168,7 +151,6 @@ public class ReportService {
                 for (Report.Participant participant : participants) {
                     reports.insertParticipant(reportId, participant);
                 }
-                reports.useSiteCode(siteCode.id(), reportId);
                 evidence.insert(reportId, staged, receivedAt);
                 if (inside) {
                     jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId);

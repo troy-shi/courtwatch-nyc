@@ -48,6 +48,8 @@ management:
 
 courtwatch:
   password-pepper: ${COURTWATCH_PASSWORD_PEPPER:development-only-change-me}
+  # Signs the QR code printed on each day's paper sheet (DailySheetCode).
+  sheet-secret: ${COURTWATCH_SHEET_SECRET:development-only-change-me}
   upload-dir: ${COURTWATCH_UPLOAD_DIR:./uploads}
   time-zone: America/New_York
   adjustable-clock: false

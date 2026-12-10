@@ -4,6 +4,8 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,6 +26,8 @@ import com.google.zxing.qrcode.QRCodeWriter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
+import nyu.cs6103.courtwatch.schedule.DailySheetCode;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 
 /** Links and QR codes that open a page of this site on a phone. Only this site's own pages are encoded. */
 @RestController
@@ -31,9 +36,15 @@ public class ShareController {
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "0:0:0:0:0:0:0:1", "[::1]");
 
     private final CourtWatchProperties properties;
+    private final DailySheetCode sheetCodes;
+    private final VenueRepository venues;
+    private final Clock clock;
 
-    public ShareController(CourtWatchProperties properties) {
+    public ShareController(CourtWatchProperties properties, DailySheetCode sheetCodes, VenueRepository venues, Clock clock) {
         this.properties = properties;
+        this.sheetCodes = sheetCodes;
+        this.venues = venues;
+        this.clock = clock;
     }
 
     @GetMapping("/api/public/share")
@@ -43,10 +54,28 @@ public class ShareController {
 
     @GetMapping(path = "/api/public/qr.svg", produces = "image/svg+xml")
     public ResponseEntity<String> qr(@RequestParam(defaultValue = "/") String path, HttpServletRequest request) {
+        return svg(url(path, request));
+    }
+
+    /** The QR code to print on a venue's paper sheet for one day (administrators print sheets ahead of time). */
+    @GetMapping(path = "/api/admin/venues/{slug}/sheet-qr.svg", produces = "image/svg+xml")
+    public ResponseEntity<String> sheetQr(@PathVariable String slug, @RequestParam LocalDate date, HttpServletRequest request) {
+        return svg(sheetCodes.link(url("/", request), venues.requireSlug(slug).slug(), date));
+    }
+
+    /** Demo only: today's sheet code, so a synthetic test photo can show it like a photo of the real sheet. */
+    @GetMapping(path = "/api/reports/demo-sheet-qr.svg", produces = "image/svg+xml")
+    public ResponseEntity<String> demoSheetQr(@RequestParam String venue, HttpServletRequest request) {
+        if (!properties.demoMode()) {
+            throw ApiException.notFound("Not found.");
+        }
+        return svg(sheetCodes.link(url("/", request), venues.requireSlug(venue).slug(), LocalDate.now(clock)));
+    }
+
+    private static ResponseEntity<String> svg(String text) {
         BitMatrix matrix;
         try {
-            matrix = new QRCodeWriter().encode(url(path, request), BarcodeFormat.QR_CODE, 0, 0,
-                    Map.of(EncodeHintType.MARGIN, 2));
+            matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, Map.of(EncodeHintType.MARGIN, 2));
         } catch (WriterException exception) {
             throw ApiException.badRequest("That link is too long for a QR code.");
         }

@@ -14,7 +14,7 @@
 
 ## 项目和作业
 
-纽约公园网球场凭 permit 打球，现场纸质表占场。网站把纸质表搬到网上：球员拍下自己签字那行上报 → 识别核对后确认 → 所有人实时看到；开场后要现场签到，没签到记待处理警告，管理员裁决。
+纽约公园网球场凭 permit 打球，现场纸质表占场。网站把纸质表搬到网上：球员在场地范围内拍下当天签到表（带当天二维码）上报 → 服务器解码二维码后确认 → 所有人实时看到；开场后要现场签到，没签到记待处理警告，管理员裁决。
 
 作业（`../Course materials/FinalProjectDescription.docx`）：至少 3 个"高级概念"（技术，不是功能）；老师说"联网 + 多线程服务器 + 数据库"只是基础，要做更多，比如多用户并发和事务原子性；被订的时段不能再订；5 分钟展示；说明外部库。项目对应：并发与事务（数据库约束 + 显式 JDBC 事务）、多线程（有界线程池、持久任务队列、定时任务）、网络 + SSE 实时推送、安全（Spring Security、BCrypt + pepper、CSRF）。
 
@@ -27,7 +27,7 @@
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
 - 两个场地都开放 07:00–22:00，最后一场 21:00（9p）开始，签到表 7a–9p（V16，12-09 用户要求；之前 V13 是 21:00）。
 - 只有**开场前确认**的场次才要签到；开场后才确认的场次不查签到（页面写 "No check-in needed"）。演示签到要先用测试时钟调到开场前（流程单 `docs/print/courtwatch-demo-flow.pdf`：20:50 报 21:00 场，再调到 21:02 签到）。
-- 上报必须带现场码：只在场地范围内领，10 分钟有效，一次性，只对选定场次有效，写在签名旁一起拍。
+- **上报方式（12-10 改，用户决定不用 AI）**：提交时手机定位必须在场地半径内；照片里必须有**当天、这个场地**签到表上印的二维码（`schedule/DailySheetCode`：内容是 `report.html?v=场地&d=日期&t=签名`，签名 = HMAC(`COURTWATCH_SHEET_SECRET`)，ZXing 直接解码）。对上就自动确认；没二维码、别的日期、别的场地、伪造的码都直接 REJECTED 并写原因；只有照片坏了才转人工审核。手写内容不再识别。签到表可以提前打印很多天（每天一张）。管理员取某天二维码：`/api/admin/venues/{slug}/sheet-qr.svg?date=`；demo 合成照片用 `/api/reports/demo-sheet-qr.svg`。
 - 场地范围：到场地圆心的 haversine 距离 ≤ 半径。半径统一 150 m（Android 地理围栏指南建议至少 100–150 m；V14 把 Fort Greene 从 250 改成 150，12-09）。不做"拍二维码回家补签"：纸上二维码是固定的，照片能转发。
 - 拒绝定位就不能上报和签到。定位可被伪造，靠管理员抽查。
 - 开场前取消不记警告（要写理由）；没取消又没签到才记警告；确认的警告满 3 条暂停上报 7 天；每条确认的警告可申诉一次。
@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 91 个测试
+./mvnw test                   # 90 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -66,8 +66,9 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
 - SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调）；任务队列用真实时间。
 - 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
-- 识别：`ocr/ClaudeOcrEngine`（`engine=claude`，Haiku 5.5，结构化输出，不思考，约 3 秒）抄出整张表每一行，用现场码挑出这一行；现场码只用来挑行，不发给模型。`ReportProcessingHandler.mismatches`：permit、现场码、场地、时间必须一字不差，名字相似度 ≥ 0.75（多人名字取最像的）。demo 模式下合成照片仍在本地读。`DemoOcrEngine` 只用于测试。测试用 `siteCode(...)`/`submitMatchingSingles`。
-- 照片先按 JPEG 的 EXIF 方向（3/6/8）转正再处理和识别（`EvidenceProcessor.readBounded`，12-09 修：iPhone 竖拍的照片之前是横着送去识别的）。
+- 处理流程：`ReportProcessingHandler` 去元数据、缩略图、`DailySheetCode.read` 找二维码、`problem(...)` 判断。测试用 `sheetPhoto(day)`/`submitMatchingSingles`/`SyntheticPhotos.broken()`（转审核）。12-10 用前一晚 4 张真实手机整页照片试过，ZXing 都读出了底部二维码（约 0.1 秒）。
+- **已停用、等用户决定删不删**：`ocr/ClaudeOcrEngine`、`DemoOcrEngine`、`OcrResultRepository`、`ocr_results` 表、anthropic-java 依赖和 `ANTHROPIC_API_KEY`；现场码（`/api/reports/site-code`、`issueSiteCode`、`site_codes` 表、`SiteCodeTest`、管理员审核页的"应有的码"）。
+- 照片先按 JPEG 的 EXIF 方向（3/6/8）转正再处理（`EvidenceProcessor.readBounded`，12-09 修：iPhone 竖拍的照片之前是横着送去识别的）。
 - 上报页发送后显示进度卡（已收到 → 读取中 → 结果）；场地表有待核对的上报时显示 "Checking photo"。
 - 密码：BCrypt(HMAC-SHA256(pepper, 密码))，任意长度都行；旧格式的哈希也认。
 - CSP 只允许同站资源；静态文件从 `target/classes` 读，改 HTML/JS 后要重启。
