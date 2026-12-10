@@ -55,7 +55,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
 - 停止计费要删除实例和固定 IP（停机也收费）。
-- 打印材料在 `docs/print/`：`sign sheet/` 里是 12-09、12-10 两个场地的签到表（用户自己起的文件名，7a–9p，多了 CODE 栏），外面是空白签到表、演示流程单 `courtwatch-demo-flow.pdf`、测试指南 `courtwatch-test-guide.pdf`（第 1 节账号分配，第 7 节位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）、`make_guide.py`、`make_flow.py`，用 Chrome headless 打印。
+- 打印材料在 `docs/print/`：`sign sheet/`（不进 git，签到表上印的是能用的当天码）是按天的签到表，12-10、12-11 × 6 MetroTech / Fort Greene / Home Test 是新版（没有 CODE 栏，底部 1.35 英寸当天二维码，纠错 M），12-09 和 `fortgreenepark2026-12-10.pdf` 是旧版别用。外面是演示流程单 `courtwatch-demo-flow.pdf` 和测试指南 `courtwatch-test-guide.pdf`（12-10 改成新流程，全程 test1 / 1，搭档 test2）；空白模板 `courtwatch-sign-up-sheet.pdf` 还是旧版。生成脚本不在项目里（scratchpad `sheetgen/`）：`SheetQr.java`（用项目的 `DailySheetCode` 和线上 `COURTWATCH_SHEET_SECRET` 生成某天二维码，密钥经 ssh 读进环境变量，不显示）、`make_sheet.py`（`QRSVG`、`VENUE`、`DAYTEXT`、`ALLDAY`）、`make_guide.py`、`make_flow.py`，Chrome headless 打印。
 - 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–21:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
 
 ## 技术要点
