@@ -21,14 +21,21 @@ build/
 *.key
 *.p12
 
-# Runtime data
-uploads/
-evidence/
-logs/
+# Runtime data (anchored to the project root: src/.../evidence/ is a code package)
+/uploads/
+/.courtwatch-demo/
+/evidence/
+/logs/
 *.log
 *.db
+
+# Personal-use photos with no known license: they stay on this computer and are never published.
+src/main/resources/static/img/hero.jpg
 
 # System and editor files
 .DS_Store
 ~$*
 .~*
+
+# Dated sign-up sheets carry that day's signed QR code: print them, do not publish them.
+docs/print/sign sheet/

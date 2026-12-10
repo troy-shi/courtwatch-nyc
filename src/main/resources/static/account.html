@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My account · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="narrow">
+<header></header>
+<main>
+  <section class="panel">
+    <h1>My account</h1>
+    <p id="summary" class="muted"></p>
+    <div id="message" class="message" role="status"></div>
+  </section>
+
+  <form class="panel" id="profileForm">
+    <h2>Public profile</h2>
+    <p class="muted">Anyone can see your display name and picture next to your bookings. Your name on the sheet is shown only
+      to signed-in users, and your permit number only to administrators.</p>
+    <div class="people"><div style="display:flex;gap:12px;align-items:center" id="avatarPreview"></div></div>
+    <label for="avatar">Profile picture (JPEG or PNG)</label>
+    <input id="avatar" type="file" accept="image/jpeg,image/png">
+    <div class="actions">
+      <button type="button" class="secondary" id="uploadAvatar">Upload picture</button>
+      <button type="button" class="secondary" id="removeAvatar">Remove picture</button>
+    </div>
+    <label for="displayName">Display name</label>
+    <input id="displayName" required minlength="3" maxlength="40" autocomplete="nickname">
+    <label for="bio">About you (optional)</label>
+    <textarea id="bio" maxlength="300" rows="3" placeholder="Level 3.5, usually mornings at Fort Greene"></textarea>
+    <button type="submit">Save profile</button>
+  </form>
+
+  <form class="panel" id="nameForm">
+    <h2>Name</h2>
+    <p class="muted">Use the name you write on the paper sheet. New reports are matched against it.</p>
+    <label for="fullName">Name as written on the sheet</label>
+    <input id="fullName" required maxlength="100">
+    <button type="submit">Save name</button>
+  </form>
+
+  <form class="panel" id="emailForm">
+    <h2>Email</h2>
+    <p class="muted">We send a code to the new address. After the change, sign in again with the new email or your permit number.</p>
+    <label for="newEmail">New email</label>
+    <input id="newEmail" data-field="email" type="email" required maxlength="254" autocomplete="email">
+    <button type="button" class="secondary" id="sendCode">Email me a code</button>
+    <p class="muted" id="codeNote" role="status"></p>
+    <label for="code">6-digit code from the email</label>
+    <input id="code" data-field="verificationCode" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
+    <button type="submit">Change email</button>
+  </form>
+
+  <form class="panel" id="passwordForm">
+    <h2>Password</h2>
+    <input id="pwUser" name="username" autocomplete="username" hidden>
+    <label for="currentPassword">Current password</label>
+    <input id="currentPassword" type="password" required autocomplete="current-password">
+    <label for="newPassword">New password (at least 8 characters)</label>
+    <input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+    <button type="submit">Change password</button>
+  </form>
+</main>
+<script src="js/app.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const message = $('message');
+  const ok = (text) => CW.show(message, text);
+  const fail = (e) => {
+    CW.showErrors(document.querySelector('main'), message, e);
+    message.scrollIntoView({ block: 'nearest' });
+  };
+
+  async function load() {
+    const user = await CW.requireSignIn();
+    $('summary').textContent = user.fullName + ' · permit ' + user.permitNumber + ' · ' + user.email;
+    $('fullName').value = user.fullName;
+    $('pwUser').value = user.email;
+    const profile = await CW.api('/api/account/profile');
+    $('displayName').value = profile.displayName || '';
+    $('bio').value = profile.bio || '';
+    $('avatarPreview').innerHTML = CW.avatar(profile.displayName || user.fullName, profile.avatarName, 64)
+      + '<span><strong>' + CW.escape(profile.displayName || 'No display name yet') + '</strong><br><span class="muted">'
+      + CW.escape(profile.bio || '') + '</span></span>';
+    $('removeAvatar').disabled = !profile.avatarName;
+  }
+
+  // The header caches /api/auth/me; reload so the new name or picture shows everywhere.
+  const refresh = () => location.reload();
+
+  $('profileForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await CW.api('/api/account/profile', { method: 'PUT', json: { displayName: $('displayName').value, bio: $('bio').value } });
+      refresh();
+    } catch (e) { fail(e); }
+  });
+
+  $('uploadAvatar').addEventListener('click', async () => {
+    const file = $('avatar').files[0];
+    if (!file) return fail(new Error('Choose a picture first.'));
+    const form = new FormData();
+    form.append('avatar', file);
+    try {
+      await CW.api('/api/account/avatar', { method: 'POST', form });
+      refresh();
+    } catch (e) { fail(e); }
+  });
+
+  $('removeAvatar').addEventListener('click', async () => {
+    try {
+      await CW.api('/api/account/avatar', { method: 'DELETE' });
+      refresh();
+    } catch (e) { fail(e); }
+  });
+
+  $('nameForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await CW.api('/api/account/name', { method: 'POST', json: { fullName: $('fullName').value } });
+      ok('Name saved.');
+      await CW.renderHeader('account.html');
+      await load();
+    } catch (e) { fail(e); }
+  });
+
+  $('sendCode').addEventListener('click', async () => {
+    if (!$('newEmail').reportValidity()) return;
+    try {
+      const sent = await CW.api('/api/account/email/code', { method: 'POST', json: { email: $('newEmail').value } });
+      $('codeNote').textContent = sent.delivery === 'SERVER_LOG'
+        ? 'Demo server without email: the code is printed in the server log.'
+        : 'Code sent to ' + sent.email + '. It is valid for ' + sent.validMinutes + ' minutes.';
+    } catch (e) { fail(e); }
+  });
+
+  $('emailForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await CW.api('/api/account/email', { method: 'POST',
+        json: { email: $('newEmail').value, verificationCode: $('code').value.trim() } });
+      ok('Email changed. Please sign in again with the new address.');
+      setTimeout(() => { location.href = 'login.html'; }, 2500);
+    } catch (e) { fail(e); }
+  });
+
+  $('passwordForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await CW.api('/api/account/password', { method: 'POST',
+        json: { currentPassword: $('currentPassword').value, newPassword: $('newPassword').value } });
+      $('passwordForm').reset();
+      ok('Password changed.');
+    } catch (e) { fail(e); }
+  });
+
+  (async () => {
+    await CW.renderHeader('account.html');
+    await load();
+  })().catch(fail);
+</script>
+</body>
+</html>

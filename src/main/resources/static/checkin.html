@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check in · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="narrow">
+<header></header>
+<main>
+  <section class="panel">
+    <h1>Today's sessions</h1>
+    <p class="muted">Check in with your location after your session starts and before it ends.</p>
+    <ul class="list" id="sessions"></ul>
+    <div id="message" class="message" role="status"></div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+  const list = document.getElementById('sessions');
+  const message = document.getElementById('message');
+  let venues = {};
+  let sessions = [];
+  let nowMinutes; // CW.serverClock
+
+  const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+
+  /** Check-in opens at the start time and closes at the end, on the server clock, so the button is only offered then. */
+  function checkInPart(s) {
+    if (s.checkedIn) return '<span class="badge">Checked in</span>';
+    if (!s.attendanceTracked) return '<span class="muted">No check-in needed: this session was confirmed after it started, or not every player has an account.</span>';
+    const start = minutes(s.startTime);
+    const end = start + s.durationHours * 60;
+    const now = nowMinutes();
+    if (now < start) return '<span class="muted">Check-in opens at ' + s.startTime + '.</span>';
+    if (now >= end) return '<span class="muted">This session has ended.</span>';
+    return '<button data-id="' + s.sessionId + '" data-venue="' + CW.escape(s.venue) + '">Check in here</button>'
+      + ' <span class="muted">until ' + hhmm(end) + '</span>';
+  }
+
+  function render() {
+    list.innerHTML = sessions.length ? sessions.map((s) => '<li><strong>' + CW.escape(s.venueName) + ' · Court ' + s.court + ' · ' + s.startTime
+      + '</strong> ' + s.playType.toLowerCase() + ' (' + s.durationHours + 'h) '
+      + '<a href="/api/sessions/' + s.sessionId + '/calendar.ics">Add to calendar</a><br>' + checkInPart(s)
+      + '</li>').join('') : '<li class="muted">You have no confirmed session today. Signed the paper sheet? <a href="report.html">Report your booking</a> first; '
+        + 'check-in opens here once it is confirmed and the start time has passed.</li>';
+  }
+
+  async function load() {
+    sessions = await CW.api('/api/sessions/mine');
+    render();
+  }
+
+  list.addEventListener('click', async (event) => {
+    const id = event.target.dataset && event.target.dataset.id;
+    if (!id) return;
+    event.target.disabled = true;
+    try {
+      const position = await CW.askLocation({ venue: venues[event.target.dataset.venue], purpose: 'check in' });
+      const result = await CW.api('/api/check-ins', { method: 'POST',
+        json: { sessionId: Number(id), latitude: position.latitude, longitude: position.longitude } });
+      CW.show(message, result.accepted ? (result.alreadyCheckedIn ? 'You were already checked in.' : 'Checked in.')
+        + (position.demo ? ' (Demo venue location.)' : '') : result.reason, result.accepted);
+      await load();
+    } catch (e) {
+      CW.show(message, e.message, false);
+      event.target.disabled = false;
+    }
+  });
+
+  (async () => {
+    await CW.renderHeader('checkin.html');
+    await CW.requireSignIn();
+    nowMinutes = CW.serverClock((await CW.config()).now);
+    for (const card of await CW.api('/api/public/venues')) venues[card.venue.slug] = card.venue;
+    await load();
+    // The window opens and closes while the page is open; a pressed button keeps its state until the answer arrives.
+    setInterval(() => { if (!list.querySelector('button:disabled')) render(); }, 30000);
+  })().catch((e) => CW.show(message, e.message, false));
+</script>
+</body>
+</html>

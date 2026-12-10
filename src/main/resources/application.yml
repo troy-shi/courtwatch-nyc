@@ -1,0 +1,88 @@
+spring:
+  application:
+    name: CourtWatch NYC
+  config:
+    # Local, Git-ignored settings (KEY=VALUE lines). Real environment variables still win.
+    import: optional:file:./.env[.properties]
+  datasource:
+    url: ${COURTWATCH_DB_URL:jdbc:postgresql://localhost:5432/courtwatch}
+    username: ${COURTWATCH_DB_USER:courtwatch}
+    password: ${COURTWATCH_DB_PASSWORD:change-me}
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
+  web:
+    resources:
+      cache:
+        # Browsers keep pages, styles, and scripts but ask the server first (304 Not Modified) before reusing them,
+        # so a phone on slow Wi-Fi loads faster and still never shows an old version.
+        cachecontrol:
+          no-cache: true
+
+server:
+  # Pages, scripts, and JSON are compressed; the live-update stream is not on the list, so it is never buffered.
+  compression:
+    enabled: true
+  error:
+    include-message: never
+    include-stacktrace: never
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: strict
+
+logging:
+  pattern:
+    # Request id (or job-<id>) on every log line; see RequestIdFilter.
+    level: "%5p [%X{requestId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+courtwatch:
+  password-pepper: ${COURTWATCH_PASSWORD_PEPPER:development-only-change-me}
+  # Signs the QR code printed on each day's paper sheet (DailySheetCode).
+  sheet-secret: ${COURTWATCH_SHEET_SECRET:development-only-change-me}
+  upload-dir: ${COURTWATCH_UPLOAD_DIR:./uploads}
+  time-zone: America/New_York
+  adjustable-clock: false
+  demo-mode: false
+  # Address phones should open (QR codes). Empty: this server's address, with localhost replaced by its
+  # local network address so a phone on the same Wi-Fi can reach it.
+  public-url: ${COURTWATCH_PUBLIC_URL:}
+  evidence-executor:
+    workers: 2
+    queue-capacity: 32
+  jobs:
+    auto-poll: true
+    poll-millis: 1000
+    max-attempts: 3
+    lease-seconds: 300
+    retry-delay-seconds: 10
+  mail:
+    # Leave the host empty to disable email. The demo profile then prints codes to the server log.
+    host: ${COURTWATCH_MAIL_HOST:}
+    port: ${COURTWATCH_MAIL_PORT:465}
+    ssl: ${COURTWATCH_MAIL_SSL:true}
+    username: ${COURTWATCH_MAIL_USERNAME:}
+    password: ${COURTWATCH_MAIL_PASSWORD:}
+    from: ${COURTWATCH_MAIL_FROM:}
+    # Testing only: send every email to this one inbox (the real recipient is named in the text).
+    redirect-to: ${COURTWATCH_MAIL_REDIRECT_TO:}
+  verification:
+    code-ttl-minutes: 10
+    resend-cooldown-seconds: 60
+    max-sends-per-hour: 5
+    max-attempts: 5
+  bootstrap-admin:
+    email: ${COURTWATCH_ADMIN_EMAIL:}
+    password: ${COURTWATCH_ADMIN_PASSWORD:}
+    name: ${COURTWATCH_ADMIN_NAME:Demo Administrator}
+    permit-number: ${COURTWATCH_ADMIN_PERMIT:ADMIN-DEMO-001}

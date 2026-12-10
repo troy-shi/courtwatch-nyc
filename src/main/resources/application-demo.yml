@@ -1,0 +1,4 @@
+# Labeled demo profile: synthetic accounts, an adjustable test clock, and a configurable venue area.
+courtwatch:
+  adjustable-clock: true
+  demo-mode: true

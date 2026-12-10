@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Courts · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="home">
+<div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Welcome to CourtWatch NYC" hidden>
+  <div class="photo"></div>
+  <div class="shade"></div>
+  <div class="stage" id="introStage">
+    <svg class="scene" viewBox="0 0 1280 720" aria-hidden="true">
+      <!-- A real tennis court (78 × 36 ft, singles 27 ft, service lines 21 ft from the net) seen from behind the near baseline. -->
+      <polygon class="surface" points="700,700 1220,700 1061.6,520 858.4,520"/>
+      <path class="line d1" pathLength="100" d="M700 700 H1220 L1061.6 520 H858.4 Z"/>
+      <path class="line d2" pathLength="100" d="M765 700 L883.8 520"/>
+      <path class="line d2" pathLength="100" d="M1155 700 L1036.2 520"/>
+      <path class="line d3" pathLength="100" d="M816.6 621.8 H1103.4"/>
+      <path class="line d3" pathLength="100" d="M871.4 538.9 H1048.6"/>
+      <path class="line d4" pathLength="100" d="M960 621.8 V538.9"/>
+      <path class="line d4" pathLength="100" d="M960 700 V693"/>
+      <path class="line d4" pathLength="100" d="M960 520 V523"/>
+      <g class="net">
+        <polygon points="789.6,570.5 1130.4,570.5 1130.4,542.1 960,546.2 789.6,542.1"/>
+        <path d="M789.6 570.5 V542.1 L960 546.2 L1130.4 542.1 V570.5"/>
+      </g>
+      <!-- The player stands in the near court, feet at (1011.6, 668.3). -->
+      <g class="player" transform="translate(978.8 586.4) scale(0.546)">
+        <g class="runner">
+          <ellipse cx="60" cy="151" rx="40" ry="9" fill="rgba(0,0,0,.45)"/>
+          <circle cx="60" cy="22" r="13" fill="#fff"/>
+          <path d="M60 38 L58 92" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+          <path d="M58 92 L40 150 M58 92 L80 150" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+          <g class="arm">
+            <path d="M60 50 L88 44" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+            <path d="M88 44 L108 16" stroke="#c8f25a" stroke-width="5" stroke-linecap="round"/>
+            <ellipse cx="110" cy="10" rx="9" ry="12" fill="none" stroke="#c8f25a" stroke-width="4"/>
+          </g>
+        </g>
+      </g>
+    </svg>
+    <div class="ball" aria-hidden="true"></div>
+    <div class="brand">CourtWatch NYC</div>
+    <div class="key">
+      <h1>Find a court.</h1>
+      <p>Permit courts · live from the paper sheet</p>
+      <button type="button" class="sub" id="introGo"><svg viewBox="0 0 24 24" fill="none" stroke="#0d1210" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><ellipse cx="9" cy="9" rx="6" ry="7.5" transform="rotate(-30 9 9)"/><path d="M13 16 L20 22"/></svg>Choose a court</button>
+      <div class="feat">
+        <div>Live court grid, from the paper sheet</div>
+        <div>Report with a photo of the day's sheet</div>
+        <div>Check in when the game starts</div>
+        <div>Warnings and admin review</div>
+        <div>Add bookings to your calendar</div>
+      </div>
+    </div>
+    <div class="foot">Sign the sheet. Write the code. Send a photo.</div>
+  </div>
+</div>
+<script>
+  // Start screen: plays once per browser tab on screens wide enough for it (phones go straight to the courts).
+  // Add ?intro to the address to play it again.
+  (() => {
+    const intro = document.getElementById('intro');
+    let seen = false;
+    try { seen = sessionStorage.getItem('cw-intro') === 'seen'; } catch { /* Storage blocked: show it. */ }
+    if (new URLSearchParams(location.search).has('intro')) seen = false;
+    if (seen || innerWidth < 700 || innerHeight < 420) { intro.remove(); return; }
+    const stage = document.getElementById('introStage');
+    const fit = () => {
+      const s = Math.min(innerWidth / 1280, innerHeight / 720);
+      stage.style.transform = 'scale(' + s + ')';
+      stage.style.left = (innerWidth - 1280 * s) / 2 + 'px';
+      stage.style.top = (innerHeight - 720 * s) / 2 + 'px';
+    };
+    const close = () => {
+      try { sessionStorage.setItem('cw-intro', 'seen'); } catch { /* Shown again next time. */ }
+      removeEventListener('resize', fit);
+      removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('intro-open');
+      intro.classList.add('leaving');
+      setTimeout(() => intro.remove(), 500);
+      document.getElementById('search').focus({ preventScroll: true });
+    };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    intro.hidden = false;
+    document.documentElement.classList.add('intro-open');
+    fit();
+    addEventListener('resize', fit);
+    addEventListener('keydown', onKey);
+    document.getElementById('introGo').addEventListener('click', close);
+    document.getElementById('introGo').focus({ preventScroll: true });
+  })();
+</script>
+<header></header>
+<main>
+  <p class="back intro-back"><a href="?intro"><span aria-hidden="true">← </span><span>Back to welcome</span></a></p>
+  <section class="hero-home">
+    <h1>Find a court.</h1>
+    <p class="lead">NYC permit courts and what their paper sheets say. Bookings are confirmed from players' photos of the sheet.</p>
+    <form class="search-row" id="searchForm" role="search">
+      <input id="search" type="search" placeholder="Search by park or address" aria-label="Search courts" autocomplete="off"
+        enterkeyhint="search">
+      <button type="submit">Search</button>
+    </form>
+    <p class="search-note" id="searchNote" role="status" hidden></p>
+    <button type="button" class="secondary near" id="near">Use my location</button>
+    <p class="muted day-note">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
+    <p class="muted" id="sortNote" role="status"></p>
+  </section>
+  <div class="legend key-legend" aria-label="What the bars mean">
+    <span style="--swatch: var(--confirmed)">Booked</span>
+    <span style="--swatch: var(--free-mark)">Seen free by an administrator</span>
+    <span style="--swatch: var(--unknown-mark)">No report yet (not necessarily free)</span>
+  </div>
+  <!-- A grey placeholder card keeps the layout still while the courts load. -->
+  <div class="venues" id="venues" aria-busy="true"><article class="venue-card skeleton" aria-hidden="true"><div class="cover"></div>
+    <div class="body"><i></i><i></i><i></i></div></article><span class="sr-only">Loading…</span></div>
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How it works</h2>
+    <ol class="steps">
+      <li><strong>Get your account</strong>
+        <span>An administrator adds you with your NYC Parks permit number, the name you write on the sheet, and your email.
+          You sign in with the permit number or the email.</span></li>
+      <li><strong>Sign the paper sheet</strong>
+        <span>At the courts, write your name and permit number on the sheet, as you always do.</span></li>
+      <li><strong>Report it with a photo</strong>
+        <span>Inside the court area, send a photo of the sheet that shows today's QR code at the bottom.
+          If it is today's sheet for these courts, the booking is confirmed at once.</span>
+        <a href="report.html">Report a booking</a></li>
+      <li><strong>Check in when you play</strong>
+        <span>After the start time, check in from the courts. A missed check-in creates a warning that an administrator reviews.</span>
+        <a href="checkin.html">Check in</a></li>
+    </ol>
+  </section>
+  <section class="panel share" id="share">
+    <img alt="QR code that opens CourtWatch NYC" id="qr">
+    <div>
+      <h2>Open on your phone</h2>
+      <p class="muted">Scan the code with your phone's camera. On a local demo, the phone must be on the same Wi-Fi.</p>
+      <code id="shareUrl"></code>
+    </div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+  const els = Object.fromEntries(['search', 'searchForm', 'searchNote', 'near', 'sortNote', 'venues', 'qr', 'shareUrl']
+    .map((id) => [id, document.getElementById(id)]));
+  let cards = [];
+  let here = null;
+
+  // One bar per hour: booked, seen free and not yet reported courts, in that order.
+  function bar(h, courts) {
+    const unknown = Math.max(0, courts - h.booked - h.seenFree);
+    const part = (cls, n) => (n > 0 ? '<i class="' + cls + '" style="flex:' + n + '"></i>' : '');
+    return '<span class="bar" aria-hidden="true">' + part('b', h.booked) + part('f', h.seenFree) + part('u', unknown) + '</span>';
+  }
+
+  // Current hour on the server clock (so the demo test clock counts), advanced by the time the page has been open.
+  let serverMinutes;
+  const serverHour = () => Math.floor(serverMinutes() / 60);
+
+  function hourChips(card) {
+    if (!card.published) return '<p class="muted">No sheet published for today yet.</p>';
+    const upcoming = card.hours.filter((h) => Number(h.time.slice(0, 2)) >= serverHour());
+    if (!upcoming.length) return '<p class="muted">No more hours today.</p>';
+    const courts = card.venue.courtCount;
+    return '<div class="chips">' + upcoming.map((h) => {
+      const full = h.booked >= courts;
+      // With no report at all, "0/6 booked" would read as "all free"; say what is actually known.
+      const text = full ? 'All booked' : !h.booked && !h.seenFree ? 'No reports' : h.booked + '/' + courts + ' booked';
+      const label = h.time + ': ' + h.booked + ' of ' + courts + ' courts booked' + (h.seenFree ? ', ' + h.seenFree + ' seen free' : '');
+      return '<a class="chip' + (full ? ' full' : '') + '" aria-label="' + label + '" href="venue.html?v='
+        + encodeURIComponent(card.venue.slug) + '#t' + h.time + '">' + h.time
+        + bar(h, courts) + '<small>' + text + '</small></a>';
+    }).join('') + '</div>';
+  }
+
+  /** Lower case, accents and everything but letters and digits removed: "6 MetroTech" and "6metrotech" compare equal. */
+  const squash = (text) => text.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  /** Edits (insert, delete, change, or swap two neighbouring letters) between two words. */
+  function edits(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 3;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  /**
+   * 'exact' when every word typed appears in the venue's name or address, ignoring case, spaces and punctuation;
+   * 'close' when the others are a typo away (one, or two in long words) from a word there, from neighbouring words
+   * written together, or from the start of one; otherwise null.
+   */
+  function matchVenue(venue, query) {
+    const words = query.split(/\s+/).map(squash).filter(Boolean);
+    if (!words.length) return 'exact';
+    const text = venue.name + ' ' + venue.address;
+    const all = squash(text);
+    if (words.every((w) => all.includes(w)) || all.includes(words.join(''))) return 'exact';
+    const parts = text.split(/[\s,]+/).map(squash).filter(Boolean);
+    const pieces = parts.flatMap((p, i) => [p, p + (parts[i + 1] || ''), p + (parts[i + 1] || '') + (parts[i + 2] || '')]);
+    const near = (w) => {
+      const allowed = w.length >= 8 ? 2 : 1;
+      return w.length >= 4 && pieces.some((p) => edits(w, p) <= allowed || edits(w, p.slice(0, w.length)) <= allowed);
+    };
+    return words.every((w) => all.includes(w) || near(w)) ? 'close' : null;
+  }
+
+  /** Filters as the visitor types; Search (or the phone keyboard's search key) also says what was found and shows it. */
+  function render(announce = false) {
+    const query = els.search.value.trim();
+    const matched = cards.map((c) => ({ ...c, match: matchVenue(c.venue, query) })).filter((c) => c.match);
+    const exact = matched.filter((c) => c.match === 'exact');
+    // Nothing close either: say so and still offer every court, as booking sites do, instead of an empty page.
+    let list = exact.length ? exact : matched.length ? matched : cards;
+    els.searchNote.hidden = !query;
+    if (query) {
+      const shown = '"' + query + '"';
+      els.searchNote.innerHTML = '<span>' + CW.escape(!matched.length ? 'No courts match ' + shown + '. Other courts'
+          + (here ? ', nearest first:' : ':')
+        : exact.length ? list.length + (list.length === 1 ? ' court matches ' : ' courts match ') + shown + '.'
+          : 'No exact match for ' + shown + '. Courts with a similar name:')
+        + '</span> <button type="button" class="link" id="showAll">' + (matched.length ? 'Show all courts' : 'Clear search') + '</button>';
+    }
+    // The answer first, then the courts under it.
+    if (announce) els.searchNote.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (here) {
+      list = list.map((c) => ({ ...c, distance: CW.miles(here, c.venue) })).sort((a, b) => a.distance - b.distance);
+    }
+    els.venues.innerHTML = list.length ? list.map((c) => {
+      const v = c.venue;
+      const link = 'venue.html?v=' + encodeURIComponent(v.slug);
+      const pills = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes), 'Permit required']
+        .concat(c.distance !== undefined ? [c.distance.toFixed(1) + ' mi away'] : []);
+      return '<article class="venue-card">'
+        + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
+        + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
+        + '<div class="muted">' + CW.escape(v.address) + '</div>'
+        + '<div class="pills">' + pills.map((p) => '<span class="pill">' + CW.escape(p) + '</span>').join('') + '</div>'
+        + hourChips(c)
+        + '<a class="button card-cta" href="' + link + '">Open the court sheet</a></div></article>';
+    }).join('') : '<p class="panel muted">No courts to show. Try another word, or show all courts.</p>';
+    els.venues.removeAttribute('aria-busy');
+  }
+
+  async function load() {
+    cards = await CW.api('/api/public/venues');
+    render();
+  }
+
+  // The browser computes distances; the visitor's location is never sent to the server.
+  els.near.addEventListener('click', async () => {
+    try {
+      here = await CW.askLocation({ purpose: 'sort courts by distance' });
+      els.sortNote.textContent = 'Sorted by distance from you.';
+      render();
+    } catch (e) {
+      els.sortNote.textContent = e.message;
+    }
+  });
+  els.search.addEventListener('input', () => render());
+  els.searchForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    els.search.blur(); // closes the phone keyboard, so the results are in view
+    render(true);
+  });
+  els.searchNote.addEventListener('click', (event) => {
+    if (event.target.id !== 'showAll') return;
+    els.search.value = '';
+    render();
+    els.search.focus();
+  });
+
+  (async () => {
+    await CW.renderHeader('index.html');
+    const cfg = await CW.config();
+    CW.reloadOnNewDay(cfg.today);
+    serverMinutes = CW.serverClock(cfg.now);
+    els.qr.src = '/api/public/qr.svg?path=' + encodeURIComponent('/index.html');
+    els.shareUrl.textContent = (await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url;
+    await load();
+  })().catch((e) => { els.venues.textContent = e.message; });
+</script>
+</body>
+</html>
