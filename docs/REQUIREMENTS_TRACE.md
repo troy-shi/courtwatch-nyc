@@ -12,7 +12,7 @@ Paths are under `src/main/java/nyu/cs6103/courtwatch/` unless they start with `s
 | More than three-tier CRUD: multi-user concurrency and transactional atomicity | Done | Unique and partial unique indexes (`src/main/resources/db/migration/V1`, `V2`, `V5`, `V7`); doubles insert both hours in one transaction; jobs claimed with `FOR UPDATE SKIP LOCKED` | `ConcurrencyIntegrationTest` (50 simultaneous submissions and confirmations), `ConfirmationRulesTest` (no partial doubles), `ModificationTest` (10 simultaneous cancellations), `EmailVerificationTest` (20 simultaneous activations), `JobRecoveryTest` |
 | A slot reserved by someone else is unavailable | Done | The report page greys out booked hours for the chosen court; `ScheduleService.requireFree` refuses a report for a held hour at once; for two reports sent at the same moment the `confirmed_slots` unique key lets only one win and keeps the other as `CONFLICT`, never overwriting | `ConfirmationRulesTest`, `ConcurrencyIntegrationTest` |
 | Outside libraries are disclosed | Done | README, "Third-party libraries" | — |
-| Five-minute presentation | Not done | Slides and a fallback recording are still to be made; the demo path is in the README | — |
+| Five-minute presentation | Partial | Slides (12, the last a backup) and a bilingual talk script in `docs/TALK_SCRIPT.md`, built around these requirements; a fallback recording is not made yet | Demo path in `docs/TALK_SCRIPT.md` |
 
 ## Proposal: schedule and reports
 
