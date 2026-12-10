@@ -42,6 +42,13 @@ public class AccountRepository {
                 .optional();
     }
 
+    /** The oldest active administrator, whatever its email was changed to. */
+    public Optional<Long> findFirstAdminId() {
+        return jdbc.sql("SELECT id FROM accounts WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id LIMIT 1")
+                .query(Long.class)
+                .optional();
+    }
+
     public Optional<Long> findActiveIdByPermit(String permitNumber) {
         return jdbc.sql("""
                 SELECT id FROM accounts

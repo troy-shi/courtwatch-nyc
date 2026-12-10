@@ -80,7 +80,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (accounts.findByEmail(ADMIN_EMAIL).isEmpty()) {
+        // Found by role: the demo administrator's email and permit may be changed by hand on a running site.
+        if (accounts.findFirstAdminId().isEmpty()) {
             registration.createAdministrator("Demo Administrator", "ADMIN-DEMO-001", ADMIN_EMAIL, ADMIN_PASSWORD);
         }
         for (DemoPlayer player : PLAYERS) {
@@ -91,7 +92,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
         seedPastSheets();
         publishToday();
-        log.info("Demo data ready: administrator {} and {} synthetic players", ADMIN_EMAIL, PLAYERS.size());
+        log.info("Demo data ready: an administrator and {} synthetic players", PLAYERS.size());
     }
 
     /**
@@ -154,6 +155,6 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private long adminId() {
-        return accounts.findByEmail(ADMIN_EMAIL).orElseThrow().id();
+        return accounts.findFirstAdminId().orElseThrow();
     }
 }
