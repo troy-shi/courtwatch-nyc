@@ -25,7 +25,8 @@
 - 登录用 permit 号或邮箱 + 密码。名字和头像公开；纸上姓名登录后可见；permit 号只有管理员可见。
 - 只显示当天的签到表；管理员每天发布表，不发布就是封场。可以上报当天任何没结束的时段。
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。
-- Fort Greene 开放 07:00–21:00，最后一场 20:00（8p）开始，和纸质表、proposal 一致（V13，12-09 改）。
+- 两个场地都开放 07:00–22:00，最后一场 21:00（9p）开始，签到表 7a–9p（V16，12-09 用户要求；之前 V13 是 21:00）。
+- 只有**开场前确认**的场次才要签到；开场后才确认的场次不查签到（页面写 "No check-in needed"）。演示签到要先用测试时钟调到开场前（流程单 `docs/print/courtwatch-demo-flow.pdf`：20:50 报 21:00 场，再调到 21:02 签到）。
 - 上报必须带现场码：只在场地范围内领，10 分钟有效，一次性，只对选定场次有效，写在签名旁一起拍。
 - 场地范围：到场地圆心的 haversine 距离 ≤ 半径。半径统一 150 m（Android 地理围栏指南建议至少 100–150 m；V14 把 Fort Greene 从 250 改成 150，12-09）。不做"拍二维码回家补签"：纸上二维码是固定的，照片能转发。
 - 拒绝定位就不能上报和签到。定位可被伪造，靠管理员抽查。
@@ -54,12 +55,12 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
 - 停止计费要删除实例和固定 IP（停机也收费）。
-- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、12-10 的 6 MetroTech 签到表（`…-6-metrotech-2026-12-10.pdf`）、测试指南 `courtwatch-test-guide.pdf`（第 7 节是教室 vs. 球场的位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）和 `make_guide.py`，用 Chrome headless 打印。
+- 打印材料在 `docs/print/`：`sign sheet/` 里是 12-09、12-10 两个场地的签到表（用户自己起的文件名，7a–9p，多了 CODE 栏），外面是空白签到表、演示流程单 `courtwatch-demo-flow.pdf`、测试指南 `courtwatch-test-guide.pdf`（第 1 节账号分配，第 7 节位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）、`make_guide.py`、`make_flow.py`，用 Chrome headless 打印。
 - 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–21:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V15；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V16；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
