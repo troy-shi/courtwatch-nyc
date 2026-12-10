@@ -88,7 +88,7 @@ const CW = (() => {
     'Booked': '已预约', 'Seen free by an administrator': '管理员看到是空的', 'No report yet (not necessarily free)': '还没人上报（不一定空）',
     'What the bars mean': '颜色条的含义', 'Loading…': '加载中…', 'No sheet published for today yet.': '今天的签到表还没有发布。',
     'No more hours today.': '今天已经没有剩余时段。', 'All booked': '已约满', 'No reports': '没人上报', 'Permit required': '需要许可证',
-    'Open the court sheet': '查看场地表', 'Search': '搜索', 'Show all courts': '显示全部场地',
+    'Open the court sheet': '查看场地表', 'Search': '搜索', 'Show all courts': '显示全部场地', 'Clear search': '清除搜索',
     'No courts to show. Try another word, or show all courts.': '没有可显示的场地。换个词试试，或者显示全部场地。', 'Sorted by distance from you.': '已按离你的距离排序。',
     'How it works': '使用步骤', 'Activate your permit': '激活你的许可证',
     'Use your own NYC Parks permit number, the name you write on the sheet, and your email.': '填写你自己的纽约公园许可证号、你在签到表上写的名字和邮箱。',
@@ -197,7 +197,7 @@ const CW = (() => {
     [/^(\d\d:\d\d) \(ended\)$/, '$1（已结束）'],
     [/^(\d\d:\d\d) \(booked\)$/, '$1（已被约）'],
     [/^(\d+) courts? match(?:es)? "(.+)"\.$/, '找到 $1 个和"$2"匹配的场地。'],
-    [/^No courts match "(.+)"\. Try a park name or a street\.$/, '没有和"$1"匹配的场地。试试公园名或街道名。'],
+    [/^No courts match "(.+)"\. Other courts(, nearest first)?:$/, (m, q, near) => '没有和"' + q + '"匹配的场地。其他场地' + (near ? '（由近到远）' : '') + '：'],
     [/^No exact match for "(.+)"\. Courts with a similar name:$/, '没有和"$1"完全匹配的。下面是名字相近的场地：'], [/^(\d\d:\d\d) \(free\)$/, '$1（空着）'],
     [/^(\d+) (sheet checks?|reports? waiting for review|disputed reports?|warnings? (or|and) appeals? to decide)$/, (m, n, what) => n + ' 条'
       + (what.startsWith('sheet') ? '签到表核对' : what.startsWith('report') ? '待审核的上报' : what.startsWith('disputed') ? '有争议的上报' : '警告和申诉待决定')],

@@ -221,14 +221,16 @@
     const query = els.search.value.trim();
     const matched = cards.map((c) => ({ ...c, match: matchVenue(c.venue, query) })).filter((c) => c.match);
     const exact = matched.filter((c) => c.match === 'exact');
-    let list = exact.length ? exact : matched;
+    // Nothing close either: say so and still offer every court, as booking sites do, instead of an empty page.
+    let list = exact.length ? exact : matched.length ? matched : cards;
     els.searchNote.hidden = !query;
     if (query) {
       const shown = '"' + query + '"';
-      els.searchNote.innerHTML = '<span>' + CW.escape(!list.length ? 'No courts match ' + shown + '. Try a park name or a street.'
+      els.searchNote.innerHTML = '<span>' + CW.escape(!matched.length ? 'No courts match ' + shown + '. Other courts'
+          + (here ? ', nearest first:' : ':')
         : exact.length ? list.length + (list.length === 1 ? ' court matches ' : ' courts match ') + shown + '.'
           : 'No exact match for ' + shown + '. Courts with a similar name:')
-        + '</span> <button type="button" class="link" id="showAll">Show all courts</button>';
+        + '</span> <button type="button" class="link" id="showAll">' + (matched.length ? 'Show all courts' : 'Clear search') + '</button>';
     }
     // The answer first, then the courts under it.
     if (announce) els.searchNote.scrollIntoView({ behavior: 'smooth', block: 'start' });
