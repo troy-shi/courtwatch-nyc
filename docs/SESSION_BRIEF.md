@@ -84,6 +84,8 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 待办和待定
 
+**12-10 用户决定**：今天的展示是 prototype，只要讲清楚老师要求的几样（联网、多线程服务器、数据库、并发和事务）。之后要做的都集中在 **issue #1 最上面的「展示后再做（12-11 起）」**一节；发信（Gmail 应用专用密码）就是其中一条。新想到的待做也加在那里。（12-10 Claude 误把 "What comes next" 一页和 95/19 的数字加到了旧的 Slides artifact 上；正式用的 Google Slides 没改。）
+
 ### 展示准备（现在最要紧）
 - **幻灯片**（12-10 晚上展示）：12-10 用户决定改用 **Google Slides**「CourtWatch NYC」<https://docs.google.com/presentation/d/10_sILcrJKV8B3IKAvfW7uPoBP_oGykcT4sOxTGqf5GM/edit>，以后的修改都改这一份。它是从 Slides artifact <https://claude.ai/artifact/B4VGhoEWk6myPYUyNGy9Dm> 生成的 .pptx 上传转换来的（生成脚本在 scratchpad `gslides/build.js`，不在项目里）。要在原文件上改，需要在聊天里打开 Google Slides 连接器；只有 Drive 连接器时只能新建文件。13 页：封面、问题、灵感（用户自己拍的 Fort Greene 满场签到表照片，名字和 permit 号已打码；原图不进项目）、怎么用、四条要求总表、架构、并发（50 → 1）、不能重复约、演示、测试、局限、谢谢、备用。演示第 2 步拍 Fort Greene 12-10 的表（表对但人不在），第 3 步拍 12-09 的旧表（旧版没有当天签名码，提示是 No QR code / not from a CourtWatch sheet）。第 9 页还写着 86 个测试、17 个迁移（实际 94、19），用户还没让改；封面和局限页的 "NYC permit" 说法等 issue #1 那条 permit 决定。
 - **讲稿**：`docs/TALK_SCRIPT.md`（中英对照，逐页讲法、问答、演示前检查）。用户问过"要不要讲全部功能"：建议只围绕四条作业要求 + 一段演示，搜索、管理员提醒、签到表核对等不进正文，被问到再讲（问答里已有"填错时间怎么办"）。
