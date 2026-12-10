@@ -12,29 +12,29 @@ import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.web.ApiException;
 
-/** Fort Greene Park closes at 21:00 like its paper sheet (7a to 8p): the 20:00 session is the last one. */
+/** Fort Greene Park closes at 22:00 like its paper sheet (7a to 9p): the 21:00 session is the last one. */
 class LastSessionTest extends PostgresIntegrationTest {
 
     @Test
     void theLastSessionOfTheDayCanBeReportedAndConfirmed() {
         publishDay(admin());
-        setTime(LocalTime.of(20, 10));
+        setTime(LocalTime.of(21, 10));
         Account player = player("Night Player", "TEST-2001");
 
-        ReportService.SubmitResult result = submitMatchingSingles(player, guest("Guest", "GUEST-2001"), 1, "20:00");
+        ReportService.SubmitResult result = submitMatchingSingles(player, guest("Guest", "GUEST-2001"), 1, "21:00");
         drainJobs();
 
         assertThat(reportStatus(result.reportId())).isEqualTo("CONFIRMED");
-        assertThat(venue().closingLabel()).isEqualTo("21:00");
+        assertThat(venue().closingLabel()).isEqualTo("22:00");
     }
 
     @Test
     void noSessionStartsAfterTheLastRowOfTheSheet() {
         publishDay(admin());
-        setTime(LocalTime.of(20, 30));
+        setTime(LocalTime.of(21, 30));
         Account player = player("Late Player", "TEST-2101");
 
-        assertThatThrownBy(() -> submitMatchingSingles(player, guest("Guest", "GUEST-2101"), 1, "21:00"))
+        assertThatThrownBy(() -> submitMatchingSingles(player, guest("Guest", "GUEST-2101"), 1, "22:00"))
                 .isInstanceOf(ApiException.class);
     }
 }

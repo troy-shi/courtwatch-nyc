@@ -44,7 +44,7 @@ public class ClaudeOcrEngine implements OcrEngine {
 
     private static final String PROMPT = """
             This is a photo of a tennis court sign-up sheet. It is a table: the big label on the left (7a, 8a ... 12p,
-            1p ... 8p) is the start time of the six rows next to it; each row has a printed court number 1-6, the
+            1p ... 9p) is the start time of the six rows next to it; each row has a printed court number 1-6, the
             names of the players (several names joined by + or /), a permit number, and a 3-character on-site code
             in the CODE column. Transcribe every row that has handwriting.
 

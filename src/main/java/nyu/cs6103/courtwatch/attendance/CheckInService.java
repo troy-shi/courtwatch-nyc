@@ -52,7 +52,7 @@ public class CheckInService {
             throw new ConflictException("This session was cancelled or revoked.");
         }
         if (!session.attendanceTracked()) {
-            throw new ConflictException("Attendance is not tracked because not every player has an account.");
+            throw new ConflictException("This session needs no check-in: it was confirmed after it started, or not every player has an account.");
         }
 
         Venue venue = venues.require(session.venueId());

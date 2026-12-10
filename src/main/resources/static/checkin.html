@@ -31,7 +31,7 @@
   /** Check-in opens at the start time and closes at the end, on the server clock, so the button is only offered then. */
   function checkInPart(s) {
     if (s.checkedIn) return '<span class="badge">Checked in</span>';
-    if (!s.attendanceTracked) return '<span class="muted">Attendance not tracked: not every player has an account.</span>';
+    if (!s.attendanceTracked) return '<span class="muted">No check-in needed: this session was confirmed after it started, or not every player has an account.</span>';
     const start = minutes(s.startTime);
     const end = start + s.durationHours * 60;
     const now = nowMinutes();
