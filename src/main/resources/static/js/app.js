@@ -118,7 +118,7 @@ const CW = (() => {
     'Singles (2 players, 1 hour)': '单打（2 人，1 小时）', 'Doubles or group (4–8 players)': '双打或多人（4–8 人）',
     'Your name': '你的名字', 'Permit number': '许可证号', 'Add a player': '添加球员', 'Remove the last player': '删除最后一位球员',
     'Get on-site code': '领取现场码', 'Send report': '发送上报', 'My reports': '我的上报',
-    'Live photo of your sheet entry, with the code next to your name': '现场拍下你那一行签到记录，现场码写在名字旁边',
+    'Photo of your sheet entry, with the code next to your name: take one now or choose one you just took': '你那一行签到记录的照片，现场码写在名字旁边：可以现在拍，也可以从相册选刚拍的',
     'Get a code while you stand at the courts. It works once, for this court and time, for 10 minutes.': '站在球场范围内时领取。只能用一次，只对这个场号和时间有效，10 分钟内有效。',
     'Use a synthetic test photo instead': '改用合成测试照片',
     'You have no confirmed session today. Signed the paper sheet?': '你今天没有已确认的场次。已经在纸质表上签名了？',
