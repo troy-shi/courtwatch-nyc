@@ -43,17 +43,21 @@ public class ClaudeOcrEngine implements OcrEngine {
     private static final Pattern TIME = Pattern.compile("(\\d{1,2}):(\\d{2})");
 
     private static final String PROMPT = """
-            This is a photo of a tennis court sign-up sheet. It is a table: the big label on the left (7a, 8a ... 12p,
-            1p ... 9p) is the start time of the six rows next to it; each row has a printed court number 1-6, the
-            names of the players (several names joined by + or /), a permit number, and a 3-character on-site code
+            This is a photo of a tennis court sign-up sheet. It is a table: the big label on the left (for example
+            7a, 8a ... 12p, 1p ... 9p; a 24-hour sheet runs 12a ... 11p) is the start time of the six rows next to
+            it; each row has a printed court number 1-6, the names of the players (several names joined by + or /), a permit number, and a 3-character on-site code
             in the CODE column. Transcribe every row that has handwriting.
 
             - Digits must be exact. Never guess a digit: if any digit of the permit number or a character of the
               code is unclear, still give your best reading but set confidence below 0.5.
             - Names may be loosely written; give the closest spelling you can read, all names on the row as written.
-            - Time: the start time of the row's block in 24-hour HH:MM (7a = 07:00, 12p = 12:00, 1p = 13:00).
+            - Time: the start time of the row's block in 24-hour HH:MM. "a" is morning, "p" is afternoon and
+              evening: 12a = 00:00 (midnight), 1a = 01:00 ... 11a = 11:00, 12p = 12:00 (noon), 1p = 13:00 ...
+              9p = 21:00, 10p = 22:00, 11p = 23:00.
               Court: the printed court number of the row, digits only.
             - The on-site code uses only these characters: ACDEFGHJKLMNPQRTUVWXY34679.
+            - A value that is crossed out does not count: if it was crossed out and rewritten next to it, give the
+              rewritten value.
             - Use an empty string for a field you cannot see at all.
             """;
 
