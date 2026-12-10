@@ -2,9 +2,13 @@ package nyu.cs6103.courtwatch.evidence;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
@@ -89,11 +93,83 @@ public class EvidenceProcessor {
                 if (pixels > MAX_PIXELS) {
                     throw new IOException("Image is too large (" + reader.getWidth(0) + "x" + reader.getHeight(0) + ")");
                 }
-                return reader.read(0);
+                return upright(reader.read(0), exifOrientation(file));
             } finally {
                 reader.dispose();
             }
         }
+    }
+
+    /**
+     * Phones store a portrait photo as landscape pixels plus an EXIF orientation tag. The tag is dropped when
+     * the photo is re-encoded, so the pixels are turned first; otherwise the sheet is read lying on its side.
+     */
+    static BufferedImage upright(BufferedImage image, int orientation) {
+        int w = image.getWidth();
+        int h = image.getHeight();
+        AffineTransform turn = switch (orientation) {
+            case 3 -> new AffineTransform(-1, 0, 0, -1, w, h);
+            case 6 -> new AffineTransform(0, 1, -1, 0, h, 0);
+            case 8 -> new AffineTransform(0, -1, 1, 0, 0, w);
+            default -> null;
+        };
+        if (turn == null) {
+            return image;
+        }
+        boolean sideways = orientation != 3;
+        BufferedImage target = new BufferedImage(sideways ? h : w, sideways ? w : h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = target.createGraphics();
+        try {
+            graphics.drawImage(image, turn, null);
+        } finally {
+            graphics.dispose();
+        }
+        return target;
+    }
+
+    /** The EXIF orientation (1-8) of a JPEG, or 1 when the file has none. Only the APP1 header is read. */
+    static int exifOrientation(Path file) throws IOException {
+        byte[] head;
+        try (var in = Files.newInputStream(file)) {
+            head = in.readNBytes(128 * 1024);
+        }
+        ByteBuffer bytes = ByteBuffer.wrap(head);
+        if (head.length < 4 || bytes.getShort(0) != (short) 0xFFD8) {
+            return 1;
+        }
+        int at = 2;
+        while (at + 4 <= head.length && (head[at] & 0xFF) == 0xFF) {
+            int marker = head[at + 1] & 0xFF;
+            int length = bytes.getShort(at + 2) & 0xFFFF;
+            if (marker == 0xE1 && at + 10 <= head.length && "Exif".equals(new String(head, at + 4, 4, StandardCharsets.US_ASCII))) {
+                return orientationTag(bytes, at + 10, Math.min(head.length, at + 2 + length));
+            }
+            if (marker == 0xDA) {
+                break;
+            }
+            at += 2 + length;
+        }
+        return 1;
+    }
+
+    private static int orientationTag(ByteBuffer bytes, int tiff, int end) {
+        if (tiff + 8 > end) {
+            return 1;
+        }
+        bytes.order(bytes.get(tiff) == 'I' ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+        int ifd = tiff + bytes.getInt(tiff + 4);
+        if (ifd < tiff || ifd + 2 > end) {
+            return 1;
+        }
+        int entries = bytes.getShort(ifd) & 0xFFFF;
+        for (int i = 0; i < entries && ifd + 2 + 12 * (i + 1) <= end; i++) {
+            int entry = ifd + 2 + 12 * i;
+            if ((bytes.getShort(entry) & 0xFFFF) == 0x0112) {
+                int value = bytes.getShort(entry + 8) & 0xFFFF;
+                return value >= 1 && value <= 8 ? value : 1;
+            }
+        }
+        return 1;
     }
 
     private static BufferedImage copy(BufferedImage source, int width, int height) {
