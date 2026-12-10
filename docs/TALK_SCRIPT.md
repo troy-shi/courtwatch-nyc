@@ -47,7 +47,7 @@
 
 **9. Tests · 测试**（约 15 秒）
 - EN: Eighty-six automated tests run against a real PostgreSQL, including the fifty-thread race and ten check-ins at once.
-- 中文：86 个自动测试连真实数据库，包括 50 线程抢场和同时签到 10 次。
+- 中文：90 个自动测试连真实数据库，包括 50 线程抢场和同时签到 10 次。
 
 **10. Honest limits · 局限**（约 15 秒）
 - EN: A faked phone location could still pass, though it would also need a photo of that day's real sheet. It can't prove a permit belongs to the person. It runs on one server.
@@ -63,6 +63,7 @@
 |---|---|
 | Why no machine learning to read the handwriting? 为什么不用机器学习读手写？ | EN: It isn't needed. Location plus the day's signed QR code already proves the photo was taken at the courts today, and Java makes every decision. 中文：不需要。定位加当天签名二维码已经能证明照片是今天在球场拍的，所有判断都由 Java 做。 |
 | What if someone fakes their location? 伪造定位怎么办？ | EN: A known limit. They would still need a photo of that day's real sheet, and an administrator can revoke a booking. 中文：已知局限。他还得有当天真签到表的照片，管理员也可以撤销预约。 |
+| What if someone enters the wrong time? 有人在网站上填错时间怎么办？ | EN: The page asks once more before sending. If the sheet and the app still disagree, any player at the courts can send a photo of today's sheet, and an administrator fixes the app; the wrong booking is revoked and its owner gets a warning. 中文：提交前页面会再确认一次。如果纸上和网站还是对不上，任何在球场的人都可以拍当天签到表发给管理员，管理员修正网站，填错的预约会被撤销，填错的人会收到一条警告。 |
 | What if two people book at the same moment? 两人同时约？ | EN: The database unique key lets only one win; the other is kept as a conflict. 中文：数据库唯一键只让一个成功，另一个记为冲突。 |
 | Why plain JDBC, not JPA? 为什么用纯 JDBC？ | EN: To control transactions and locks explicitly. 中文：为了自己控制事务和锁。 |
 | Which outside libraries? 用了哪些外部库？ | EN: Spring Boot, the PostgreSQL driver, Flyway, and ZXing for QR codes; all listed in the README. 中文：Spring Boot、PostgreSQL 驱动、Flyway、二维码库 ZXing，README 里都列了。 |

@@ -83,6 +83,28 @@ public class ReportController {
         return reportService.submit(currentAccounts.require(authentication), command, photo);
     }
 
+    /** kind: SHEET_SHOWS_BOOKED (the app shows the hour free) or SHEET_SHOWS_EMPTY (the app shows it booked). */
+    @PostMapping(path = "/sheet-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReportService.SubmitResult sheetCheck(
+            @RequestParam String venue,
+            @RequestParam int court,
+            @RequestParam String startTime,
+            @RequestParam String kind,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude,
+            @RequestPart("photo") MultipartFile photo,
+            Authentication authentication) {
+        Report.Source source;
+        try {
+            source = Report.Source.valueOf(kind.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            source = null; // the service explains the choice
+        }
+        return reportService.reportSheetCheck(currentAccounts.require(authentication), new ReportService.SheetCheckCommand(
+                venues.requireSlug(venue).id(), court, parseTime(startTime), source, latitude, longitude), photo);
+    }
+
     @GetMapping("/mine")
     public List<ReportRepository.ReportSummary> mine(Authentication authentication) {
         return reports.listByReporter(currentAccounts.require(authentication).id());

@@ -75,6 +75,10 @@ public class ScheduleService {
         }
     }
 
+    public boolean isBooked(Schedule schedule, int court, LocalTime hour) {
+        return schedules.anyBooked(schedule.id(), court, List.of(hour));
+    }
+
     public Schedule requirePublished(Venue venue, LocalDate date) {
         return schedules.findByDate(venue.id(), date).orElseThrow(() -> new ConflictException(
                 "The " + venue.name() + " sheet for " + date + " has not been published yet."));

@@ -107,9 +107,12 @@ public class ReportProcessingHandler implements JobHandler {
                 : sheetCodes.problem(qrCode.get(), venues.require(schedule.venueId()), schedule.date());
         if (problem != null) {
             decide(report, Report.Status.REJECTED, "REPORT_REJECTED", problem);
-            return;
+        } else if (report.source().isSheetCheck()) {
+            // The photo is today's sheet from this venue; only a person can compare its lines with the app.
+            sendToReview(report, "Today's sheet: compare the photo with the app.");
+        } else {
+            confirmations.confirm(reportId, null);
         }
-        confirmations.confirm(reportId, null);
     }
 
     /** After the last failed attempt the report goes to an administrator instead of staying in processing. */

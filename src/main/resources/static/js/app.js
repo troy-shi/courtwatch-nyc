@@ -152,7 +152,22 @@ const CW = (() => {
     'Photo checked': '照片已核对', 'An administrator will check it': '管理员会核对', 'Not confirmed': '未确认',
     'You get an email when it is decided.': '处理结果会发邮件通知你。', 'Checking photo': '核对照片中', 'Checking photo (a report is being checked)': '核对照片中（有人的上报正在核对）',
     'Still checking. The result will appear under My reports.': '还在核对，结果会显示在"我的上报"里。',
+    'My booking': '我的预约', "The sheet doesn't match the app": '签到表和网站对不上',
+    'On the paper sheet, this hour is': '这个时段在纸质签到表上是',
+    'Signed (the app shows it free)': '有人签了（网站显示空着）', 'Empty (the app shows it booked)': '空着（网站显示已约）',
+    "The paper sheet and the app disagree? Choose the court and hour, say what the sheet shows, and send a photo of today's sheet from the courts. An administrator compares it with the app and fixes the app.":
+      '纸质签到表和网站对不上？选好场号和时段，说明签到表上是什么情况，在球场拍一张当天签到表的照片发过来。管理员会对照照片修正网站。',
+    'Send to an administrator': '发给管理员', 'Sent to an administrator': '已发给管理员', 'Choose a court hour first.': '请先选一个时段。',
+    'Is this the line you signed?': '这是你签的那一行吗？', 'Send this to an administrator?': '把这条发给管理员？',
+    'Choose the same court and time you wrote on the paper sheet. A booking that does not match the sheet can be revoked.':
+      '要选你在纸质签到表上写的同一个场号和时间。和签到表对不上的预约可能会被撤销。',
+    'Yes, send it': '是的，发送', 'Send it': '发送', 'Go back': '返回修改', "Today's sheet found": '找到了当天的签到表',
+    'Thanks: an administrator will check it': '谢谢，管理员会核对',
+    'They compare your photo with the app and fix the app. The result appears under My reports.': '管理员会对照你的照片修正网站，结果会显示在"我的上报"里。',
+    "Today's sheet: compare the photo with the app.": '是当天的签到表：请对照照片和网站。',
   };
+  const SHEET_KIND_ZH = { 'signed on the paper sheet, free in the app': '纸上有人签了，网站显示空着',
+    'empty on the paper sheet, booked in the app': '纸上空着，网站显示已约' };
   const WEEKDAY_ZH = { Mon: '周一', Tues: '周二', Wednes: '周三', Thurs: '周四', Fri: '周五', Satur: '周六', Sun: '周日' };
   const ZH_PATTERNS = [
     [/^(\d+) of (\d+) booked$/, '已约 $1/$2'], [/^(\d+)\/(\d+) booked$/, '已约 $1/$2'],
@@ -173,7 +188,13 @@ const CW = (() => {
     [/^Another player's report for Court (\d+) at (\d\d:\d\d) is being checked\.$/, '另一位球员对 $1 号场 $2 的上报正在核对中。'],
     [/^Court (\d+) at (\d\d:\d\d) was last seen blank on the sheet\.$/, '$1 号场 $2 上次看到签到表上是空的。'],
     [/^(\d\d:\d\d) \(ended\)$/, '$1（已结束）'],
-    [/^(\d\d:\d\d) \(booked\)$/, '$1（已被约）'],
+    [/^(\d\d:\d\d) \(booked\)$/, '$1（已被约）'], [/^(\d\d:\d\d) \(free\)$/, '$1（空着）'],
+    [/^Court (\d+) at (\d\d:\d\d) shows as free in the app(; the next booked hour is selected)?\.$/, (m, c, t, next) => c + ' 号场 ' + t + ' 在网站上是空的' + (next ? '，已改选下一个已约的时段。' : '。')],
+    [/^No hour on court (\d+) shows as booked in the app\.$/, '$1 号场今天在网站上没有已约的时段。'],
+    [/^Court (\d+) at (\d\d:\d\d) already shows as (booked|free) in the app\.$/, (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上已经显示' + (s === 'booked' ? '已约' : '空着') + '。'],
+    [/^Sheet check: (.+)$/, (m, kind) => '签到表核对：' + (SHEET_KIND_ZH[kind] || kind)],
+    [/^Court (\d+), (\d\d:\d\d)–(\d\d:\d\d), (.+?)(: (signed on the paper sheet, free in the app|empty on the paper sheet, booked in the app))?\.$/,
+      (m, c, from, to, place, x, kind) => place + ' ' + c + ' 号场 ' + from + '–' + to + (kind ? '：' + SHEET_KIND_ZH[kind] : '') + '。'],
     [/^Confirmed warnings: (\d+)$/, '已确认的警告：$1'],
     [/^Checking the QR code… (\d+) s$/, '正在核对二维码… $1 秒'],
     [/^Photo received \(report (\d+)\)(, sent with the demo venue location)?$/, (m, id, demo) => '照片已收到（上报 ' + id + '）' + (demo ? '，使用演示场地位置' : '')],

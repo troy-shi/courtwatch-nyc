@@ -188,24 +188,31 @@
     if (link) link.dataset.count = count || '';
   }
 
+  const SHEET_CHECKS = {
+    SHEET_SHOWS_BOOKED: { text: 'signed on the paper sheet, free in the app', approve: 'Mark booked' },
+    SHEET_SHOWS_EMPTY: { text: 'empty on the paper sheet, booked in the app', approve: 'Free the hour (revoke the booking)' },
+  };
+
   async function renderReports(status, listId, approveLabel, emptyText) {
     const items = await CW.api('/api/admin/reports?status=' + status);
     showCount(listId, items.length);
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
+      // A sheet check is approved by making the app match the photo of the sheet.
+      const check = SHEET_CHECKS[r.source];
       return '<li><strong>#' + r.id + ' ' + CW.escape(r.venueName) + ' · ' + r.date + ' · Court ' + r.court + ' · ' + r.startTime
-        + '</strong> ' + r.playType.toLowerCase() + ', ' + r.durationHours + ' h'
+        + '</strong> ' + (check ? 'Sheet check: ' + check.text : r.playType.toLowerCase() + ', ' + r.durationHours + ' h')
         + ' by ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
         + '<br><span class="muted">' + CW.escape(r.reason || '') + '</span>'
-        + '<br><span class="muted">Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ')
-        + (item.distanceMeters != null ? ' · ' + item.distanceMeters + ' m from venue center' : '') + '</span>'
+        + '<br><span class="muted">' + (check ? '' : 'Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', '))
+        + (item.distanceMeters != null ? (check ? '' : ' · ') + item.distanceMeters + ' m from venue center' : '') + '</span>'
         + (item.replacedParticipants.length ? '<br><span class="muted">Changed by the player; earlier players: '
           + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</span>' : '')
         // Handwriting is hard to read in a thumbnail: it links to the full processed photo.
         + (item.evidenceReady ? '<a href="/api/admin/reports/' + r.id + '/evidence" target="_blank" rel="noopener" title="Open the full photo">'
           + '<img class="thumb" alt="Processed photo of the sheet entry (opens the full photo)" src="/api/admin/reports/' + r.id
           + '/evidence?thumbnail=true"></a>' : '')
-        + '<div class="actions"><button data-approve="' + r.id + '">' + approveLabel + '</button>'
+        + '<div class="actions"><button data-approve="' + r.id + '">' + (check ? check.approve : approveLabel) + '</button>'
         + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
         + '<button class="danger" data-flag="' + r.id + '">Reject as suspected false report</button></div></li>';
     }).join('') : '<li class="muted">' + emptyText + '</li>';
@@ -275,6 +282,7 @@
       } else if (d.approve) {
         const result = await CW.api('/api/admin/reports/' + d.approve + '/approve', { method: 'POST' });
         ok('Report ' + d.approve + ': ' + result.outcome + (result.reason ? ' — ' + result.reason : ''));
+        await loadSessions();
       } else if (d.reject || d.flag) {
         const id = d.reject || d.flag;
         if (d.flag && !await CW.confirmAction('Reject report ' + id + ' as a suspected false report?',

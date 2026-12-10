@@ -19,9 +19,19 @@ public record Report(
         Source source,
         OffsetDateTime receivedAt) {
 
-    public enum Status { PENDING_PROCESSING, PENDING_REVIEW, CONFIRMED, CONFLICT, REJECTED, CANCELLED, REVOKED }
+    public enum Status { PENDING_PROCESSING, PENDING_REVIEW, CONFIRMED, CONFLICT, REJECTED, CANCELLED, REVOKED, RESOLVED }
 
-    public enum Source { PLAYER, ADMIN_TRANSCRIPTION }
+    /**
+     * A booking (by a player or from an administrator's transcription), or a sheet check: a player says the sheet
+     * shows a court hour booked that the app shows free, or empty where the app shows a booking.
+     */
+    public enum Source {
+        PLAYER, ADMIN_TRANSCRIPTION, SHEET_SHOWS_BOOKED, SHEET_SHOWS_EMPTY;
+
+        public boolean isSheetCheck() {
+            return this == SHEET_SHOWS_BOOKED || this == SHEET_SHOWS_EMPTY;
+        }
+    }
 
     /**
      * Singles: two players for one hour. Doubles (or a group taking turns): four to eight players

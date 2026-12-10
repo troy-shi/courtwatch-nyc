@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 86 个测试
+./mvnw test                   # 90 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -60,7 +60,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V16；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V18；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
@@ -68,6 +68,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
 - 处理流程：`ReportProcessingHandler` 去元数据、缩略图、`DailySheetCode.read` 找二维码、`problem(...)` 判断。测试用 `sheetPhoto(day)`/`submitMatchingSingles`/`SyntheticPhotos.broken()`（转审核）。12-10 用前一晚 4 张真实手机整页照片试过，ZXing 都读出了底部二维码（约 0.1 秒）。
 - **12-10 用户要求清理并已删除**：AI 识别（`ocr/` 包、anthropic-java 依赖、线上 key）和现场码（接口、`SiteCodeTest`、审核页的码），V17 删掉 `site_codes`、`ocr_results` 表；旧打印文件；过时文档（MORNING_SUMMARY、TEST_GUIDE、LOGIC_REVIEW、DESIGN_ITERATIONS、IMPLEMENTATION_PLAN、design-variants、design-versions）；本机 `target/`、`.courtwatch-demo/`。没提交的文件放在废纸篓 `courtwatch-cleanup-2026-12-10/`。
+- **签到表核对**（12-10 加，V18）：上报页可选 "The sheet doesn't match the app"，选场号、时段和"纸上有人签 / 纸上空着"，同样查定位和当天二维码，然后进管理员待审核（`reports.source` = `SHEET_SHOWS_BOOKED`/`SHEET_SHOWS_EMPTY`，本身不变成预约）。管理员同意：纸上有人签 → 用录入整张表的方式标成已约；纸上空着 → 撤销占着的预约，并给原预约人一条待处理警告；之后核对记录变成 `RESOLVED`（`ReviewService.resolveSheetCheck`，测试 `SheetCheckTest`）。提交预约前页面会再问一次"这是你签的那一行吗"。
 - 照片先按 JPEG 的 EXIF 方向（3/6/8）转正再处理（`EvidenceProcessor.readBounded`，12-09 修：iPhone 竖拍的照片之前是横着送去识别的）。
 - 上报页发送后显示进度卡（已收到 → 读取中 → 结果）；场地表有待核对的上报时显示 "Checking photo"。
 - 密码：BCrypt(HMAC-SHA256(pepper, 密码))，任意长度都行；旧格式的哈希也认。

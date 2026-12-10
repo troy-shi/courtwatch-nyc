@@ -12,9 +12,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
+import nyu.cs6103.courtwatch.confirmation.SessionRepository;
+import nyu.cs6103.courtwatch.confirmation.SessionRepository.Session;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
+import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
@@ -34,18 +39,27 @@ public class ReviewService {
     private final ScheduleRepository schedules;
     private final AuditRepository audit;
     private final ScheduleEvents events;
+    private final TranscriptionService transcriptions;
+    private final SessionRepository sessions;
+    private final SessionChangeService changes;
+    private final VenueRepository venues;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public ReviewService(ReportRepository reports, ConfirmationService confirmations, WarningRepository warnings,
             ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
-            PlatformTransactionManager transactionManager, Clock clock) {
+            TranscriptionService transcriptions, SessionRepository sessions, SessionChangeService changes,
+            VenueRepository venues, PlatformTransactionManager transactionManager, Clock clock) {
         this.reports = reports;
         this.confirmations = confirmations;
         this.warnings = warnings;
         this.schedules = schedules;
         this.audit = audit;
         this.events = events;
+        this.transcriptions = transcriptions;
+        this.sessions = sessions;
+        this.changes = changes;
+        this.venues = venues;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -69,8 +83,11 @@ public class ReviewService {
      * constrained confirmation, so it can never overwrite an active session.
      */
     public ConfirmationService.Result approve(long reportId, long adminId) {
-        transactions.executeWithoutResult(status -> {
+        Report.Source source = transactions.execute(status -> {
             Report report = reports.lockById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
+            if (report.source().isSheetCheck() && report.status() != Report.Status.PENDING_REVIEW) {
+                throw new ConflictException("This sheet check has already been decided.");
+            }
             if (report.status() == Report.Status.CONFLICT) {
                 OffsetDateTime now = OffsetDateTime.now(clock);
                 reports.updateStatus(reportId, Report.Status.PENDING_REVIEW, "Reconsidered by an administrator.", now);
@@ -78,8 +95,50 @@ public class ReviewService {
             } else if (report.status() != Report.Status.PENDING_REVIEW) {
                 throw new ConflictException("Only reports waiting for review or disputed reports can be approved.");
             }
+            return report.source();
         });
-        return confirmations.confirm(reportId, adminId);
+        return source.isSheetCheck() ? resolveSheetCheck(reportId, adminId) : confirmations.confirm(reportId, adminId);
+    }
+
+    /**
+     * Agreeing with a sheet check makes the app match the sheet with the tools an administrator already has: the hour
+     * is entered as a sheet booking (same constrained confirmation as a transcription), or the booking holding it is
+     * revoked and its reporter gets a pending warning, which counts only after a separate decision.
+     */
+    private ConfirmationService.Result resolveSheetCheck(long reportId, long adminId) {
+        Report check = reports.findById(reportId).orElseThrow();
+        Schedule schedule = schedules.findById(check.scheduleId()).orElseThrow();
+        String where = "Court " + check.court() + " at " + check.startTime();
+        String outcome;
+        Long sessionId;
+        if (check.source() == Report.Source.SHEET_SHOWS_BOOKED) {
+            TranscriptionService.EntryResult entry = transcriptions.transcribe(venues.require(schedule.venueId()),
+                    schedule.date(), List.of(new TranscriptionService.Entry(check.court(), check.startTime().toString(),
+                            TranscriptionService.RowState.BOOKED, "SINGLES")), adminId).get(0);
+            if (!ConfirmationService.Outcome.CONFIRMED.name().equals(entry.outcome())) {
+                throw new ConflictException(where + " could not be marked booked: " + entry.reason());
+            }
+            outcome = where + " now shows as booked, as on the sheet.";
+            sessionId = sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).map(Session::id).orElse(null);
+        } else {
+            Session wrong = sessions.findActiveAt(schedule.id(), check.court(), check.startTime())
+                    .orElseThrow(() -> new ConflictException(where + " is already free in the app."));
+            changes.revoke(wrong.id(), adminId, "The paper sheet shows " + where + " empty (sheet check #" + reportId + ").");
+            if (Report.Source.PLAYER.name().equals(wrong.source())) {
+                warnings.insertReportWarning(wrong.sourceReportId(), wrong.reporterId(), "SUSPECTED_FALSE_REPORT",
+                        OffsetDateTime.now(clock));
+            }
+            outcome = where + " is free again: the booking that did not match the sheet was revoked.";
+            sessionId = wrong.id();
+        }
+        transactions.executeWithoutResult(status -> {
+            reports.lockById(reportId).orElseThrow();
+            OffsetDateTime now = OffsetDateTime.now(clock);
+            reports.updateStatus(reportId, Report.Status.RESOLVED, outcome, now);
+            reports.markReviewed(reportId, adminId, now);
+            audit.record(adminId, "SHEET_CHECK_RESOLVED", "REPORT", reportId, outcome, now);
+        });
+        return new ConfirmationService.Result(ConfirmationService.Outcome.CONFIRMED, outcome, sessionId);
     }
 
     public void reject(long reportId, long adminId, String reason, boolean suspectedFalseReport) {

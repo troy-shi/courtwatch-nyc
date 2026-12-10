@@ -12,8 +12,12 @@
 <main>
   <form class="panel form-steps" id="form">
     <h1>Report your sheet entry</h1>
-    <p class="muted">At the courts: sign the paper sheet, choose the same court and time here, and send a photo of the sheet
+    <p class="muted" id="intro">At the courts: sign the paper sheet, choose the same court and time here, and send a photo of the sheet
       that shows today's QR code at the bottom. You need to be at the courts when you send it.</p>
+    <div class="actions" role="radiogroup" aria-label="What are you sending?">
+      <label><input type="radio" name="mode" value="booking" checked> My booking</label>
+      <label><input type="radio" name="mode" value="check"> The sheet doesn't match the app</label>
+    </div>
     <h2 class="step">Court and time</h2>
     <label for="venue">Courts</label>
     <select id="venue"></select>
@@ -26,7 +30,14 @@
         <label for="time">Start time</label>
         <select id="time"></select>
       </div>
-      <div>
+      <div id="kindBox" hidden>
+        <label for="kind">On the paper sheet, this hour is</label>
+        <select id="kind">
+          <option value="SHEET_SHOWS_BOOKED">Signed (the app shows it free)</option>
+          <option value="SHEET_SHOWS_EMPTY">Empty (the app shows it booked)</option>
+        </select>
+      </div>
+      <div id="playTypeBox">
         <label for="playType">Play type</label>
         <select id="playType">
           <option value="SINGLES">Singles (2 players, 1 hour)</option>
@@ -42,11 +53,13 @@
       </div>
     </div>
     <p class="muted" id="slotState" role="status"></p>
-    <h2 class="step">Players</h2>
-    <div id="players"></div>
-    <div class="actions" id="playerButtons" hidden>
-      <button type="button" class="secondary" id="addPlayer">Add a player</button>
-      <button type="button" class="secondary" id="removePlayer">Remove the last player</button>
+    <div id="playersBox">
+      <h2 class="step">Players</h2>
+      <div id="players"></div>
+      <div class="actions" id="playerButtons" hidden>
+        <button type="button" class="secondary" id="addPlayer">Add a player</button>
+        <button type="button" class="secondary" id="removePlayer">Remove the last player</button>
+      </div>
     </div>
     <h2 class="step">Photo</h2>
     <label for="photo">Photo of today's sheet with the whole QR code in view: take one now or choose one you just took</label>
@@ -93,8 +106,13 @@
 <script>
   const els = Object.fromEntries(['venue', 'court', 'time', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
     'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine',
-    'slotState']
+    'slotState', 'intro', 'kind', 'kindBox', 'playTypeBox', 'playersBox']
     .map((id) => [id, document.getElementById(id)]));
+  const INTRO = els.intro.textContent;
+  // A sheet check: the paper sheet and the app disagree about one court hour, and an administrator fixes the app.
+  const checking = () => document.querySelector('input[name="mode"]:checked').value === 'check';
+  const KIND_TEXT = { SHEET_SHOWS_BOOKED: 'signed on the paper sheet, free in the app',
+    SHEET_SHOWS_EMPTY: 'empty on the paper sheet, booked in the app' };
   const LIMITS = { SINGLES: [2, 2], DOUBLES: [4, 8] };
   let user;
   let venues = [];
@@ -116,11 +134,13 @@
 
   /**
    * What today's public sheet already says about the chosen court: hours someone else already holds are greyed out
-   * as booked and cannot be chosen (the server refuses them too), and the chosen hours' state is explained.
+   * as booked and cannot be chosen (the server refuses them too), and the chosen hours' state is explained. A sheet
+   * check that the sheet line is empty is the opposite: only hours the app shows as booked can be chosen.
    */
   async function showSlotState() {
     const grid = await CW.api('/api/public/venues/' + encodeURIComponent(els.venue.value) + '/schedules/' + today).catch(() => null);
-    const hours = els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
+    const hours = !checking() && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
+    const onlyBooked = checking() && els.kind.value === 'SHEET_SHOWS_EMPTY';
     const court = Number(els.court.value);
     const onCourt = grid && grid.published ? grid.cells.filter((c) => c.court === court) : [];
     const booked = new Set(onCourt.filter((c) => c.state === 'CONFIRMED' || c.state === 'CONFLICT').map((c) => c.time));
@@ -129,15 +149,17 @@
     for (const option of els.time.options) {
       const ended = Number(option.value.slice(0, 2)) < nowHour;
       const taken = span(option.value).some((t) => booked.has(t));
-      option.disabled = ended || taken;
-      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : '');
+      option.disabled = ended || taken !== onlyBooked;
+      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : onlyBooked ? ' (free)' : '');
     }
     let text = '';
     if (wanted && els.time.selectedOptions[0]?.disabled && !(Number(wanted.slice(0, 2)) < nowHour)) {
       els.time.value = [...els.time.options].find((o) => !o.disabled && o.value > wanted)?.value
         ?? [...els.time.options].find((o) => !o.disabled)?.value ?? '';
-      text = 'Court ' + court + ' at ' + wanted + ' is already booked' + (els.time.value ? '; the next free hour is selected.' : '.');
+      text = 'Court ' + court + ' at ' + wanted + (onlyBooked ? ' shows as free in the app' : ' is already booked')
+        + (els.time.value ? (onlyBooked ? '; the next booked hour is selected.' : '; the next free hour is selected.') : '.');
     }
+    if (onlyBooked && !els.time.value) text = 'No hour on court ' + court + ' shows as booked in the app.';
     const cells = onCourt.filter((c) => span(els.time.value || '00:00').includes(c.time));
     const where = 'Court ' + court + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: els.time.value }).time;
     if (grid && !grid.published) text = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
@@ -194,21 +216,36 @@
     els.removePlayer.disabled = count <= min;
   }
 
+  /** A sheet check needs no players or play type, only what the sheet shows; hidden player fields are disabled so the form can be sent. */
+  function applyMode() {
+    const check = checking();
+    els.kindBox.hidden = !check;
+    els.playTypeBox.hidden = check;
+    els.hoursBox.hidden = check || els.playType.value === 'SINGLES';
+    els.playersBox.hidden = check;
+    els.players.querySelectorAll('input').forEach((input) => { input.disabled = check; });
+    els.intro.textContent = check ? "The paper sheet and the app disagree? Choose the court and hour, say what the sheet shows, "
+      + "and send a photo of today's sheet from the courts. An administrator compares it with the app and fixes the app." : INTRO;
+    els.submit.textContent = check ? 'Send to an administrator' : 'Send report';
+    showSlotState();
+  }
+
   const OPEN = ['PENDING_PROCESSING', 'PENDING_REVIEW', 'CONFLICT'];
 
   async function loadMine() {
     const reports = await CW.api('/api/reports/mine');
     els.mine.innerHTML = reports.length ? reports.map((r) => {
       let actions = '';
+      const check = KIND_TEXT[r.source];
       if (OPEN.includes(r.status)) {
-        actions = '<div class="actions"><button class="secondary" data-edit="' + r.id + '" data-type="' + r.playType + '">Change players</button>'
+        actions = '<div class="actions">' + (check ? '' : '<button class="secondary" data-edit="' + r.id + '" data-type="' + r.playType + '">Change players</button>')
           + '<button class="secondary" data-cancel="' + r.id + '">Withdraw report</button></div>';
       } else if (r.status === 'CONFIRMED' && (r.date > today || (r.date === today && Number(r.startTime.slice(0, 2)) > nowHour))) {
         // Only before the start: after that the server refuses, so the button would do nothing.
         actions = '<div class="actions"><button class="danger" data-cancel="' + r.id + '" data-confirmed="1">Cancel booking</button></div>';
       }
       return '<li id="r' + r.id + '"><strong>' + CW.escape(r.venueName) + ' · ' + CW.escape(r.date) + ' · Court ' + r.court + ' · '
-        + r.startTime + '</strong> ' + r.playType.toLowerCase() + ', ' + r.durationHours + ' h <span class="badge">' + r.status.replaceAll('_', ' ') + '</span>'
+        + r.startTime + '</strong> ' + (check ? 'Sheet check: ' + check : r.playType.toLowerCase() + ', ' + r.durationHours + ' h') + ' <span class="badge">' + r.status.replaceAll('_', ' ') + '</span>'
         + (r.reason ? '<br><span class="muted">' + CW.escape(r.reason) + '</span>' : '') + actions
         + '<div class="edit" hidden></div></li>';
     }).join('') : '<li class="muted">No reports yet.</li>';
@@ -254,6 +291,11 @@
       note.textContent = 'Still checking. The result will appear under My reports.';
     } else if (report.status === 'CONFIRMED') {
       return showDone(report);
+    } else if (KIND_TEXT[report.source] && report.status === 'PENDING_REVIEW') {
+      step('stepRead', 'done', "Today's sheet found");
+      step('stepResult', 'done', 'Sent to an administrator');
+      title.textContent = 'Thanks: an administrator will check it';
+      note.textContent = 'They compare your photo with the app and fix the app. The result appears under My reports.';
     } else {
       step('stepRead', 'done', 'Photo checked');
       step('stepResult', 'failed', (report.status === 'PENDING_REVIEW' ? 'Sent to an administrator' : 'Not confirmed')
@@ -337,7 +379,8 @@
 
   document.getElementById('doneBack').addEventListener('click', () => location.replace('report.html?v=' + encodeURIComponent(els.venue.value)));
   els.playType.addEventListener('change', renderPlayers);
-  for (const id of ['venue', 'court', 'time', 'playType', 'hours']) els[id].addEventListener('change', showSlotState);
+  for (const id of ['venue', 'court', 'time', 'playType', 'hours', 'kind']) els[id].addEventListener('change', showSlotState);
+  document.querySelectorAll('input[name="mode"]').forEach((radio) => radio.addEventListener('change', applyMode));
   els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
   els.removePlayer.addEventListener('click', () => { count--; renderPlayers(); });
   els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value); });
@@ -359,8 +402,20 @@
 
   document.getElementById('form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const check = checking();
+    if (!els.time.value) return CW.show(els.message, 'Choose a court hour first.', false);
     const photo = synthetic || els.photo.files[0];
     if (!photo) return CW.show(els.message, "Take a photo of today's sheet with its QR code first.", false);
+    // Most wrong times are slips: one last look before anything is sent.
+    const hours = !check && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
+    const slot = 'Court ' + els.court.value + ', ' + els.time.value + '–'
+      + String(Number(els.time.value.slice(0, 2)) + hours).padStart(2, '0') + ':00, ' + venue().name;
+    const answer = await CW.dialog(check
+      ? '<h2>Send this to an administrator?</h2><p>' + CW.escape(slot + ': ' + KIND_TEXT[els.kind.value] + '.') + '</p>'
+      : '<h2>Is this the line you signed?</h2><p>' + CW.escape(slot + '.') + '</p><p class="muted">Choose the same court and time '
+        + 'you wrote on the paper sheet. A booking that does not match the sheet can be revoked.</p>',
+    [['yes', check ? 'Send it' : 'Yes, send it'], ['', 'Go back', 'secondary']]);
+    if (answer !== 'yes') return;
     els.submit.disabled = true;
     try {
       // Where the player is right now: reports are only accepted from inside the venue area.
@@ -369,18 +424,24 @@
       form.append('venue', els.venue.value);
       form.append('court', els.court.value);
       form.append('startTime', els.time.value);
-      form.append('playType', els.playType.value);
-      form.append('durationHours', els.playType.value === 'SINGLES' ? '1' : els.hours.value);
       form.append('latitude', position.latitude);
       form.append('longitude', position.longitude);
-      for (let i = 0; i < count; i++) {
-        form.append('participantName', document.getElementById('n' + i).value);
-        form.append('participantPermit', document.getElementById('p' + i).value);
+      if (check) {
+        form.append('kind', els.kind.value);
+      } else {
+        form.append('playType', els.playType.value);
+        form.append('durationHours', String(hours));
+        for (let i = 0; i < count; i++) {
+          form.append('participantName', document.getElementById('n' + i).value);
+          form.append('participantPermit', document.getElementById('p' + i).value);
+        }
       }
       form.append('photo', photo);
       startProgress(photo);
-      const result = await CW.api('/api/reports', { method: 'POST', form });
-      synthetic = null;
+      if (check) step('stepResult', '', 'Sent to an administrator');
+      const result = await CW.api(check ? '/api/reports/sheet-checks' : '/api/reports', { method: 'POST', form });
+      synthetic = null; // a synthetic photo is sent once; the preview then shows what would be sent next
+      showPreview(els.photo.files[0]);
       if (result.status === 'REJECTED') {
         step('stepUpload', 'failed', 'Not accepted: ' + result.reason);
         document.getElementById('progressTitle').textContent = 'Not accepted';
@@ -415,7 +476,7 @@
     if (params.get('court')) els.court.value = params.get('court');
     if (params.get('time')) els.time.value = params.get('time');
     renderPlayers();
-    showSlotState();
+    applyMode();
     await loadMine();
   })().catch((e) => CW.show(els.message, e.message, false));
 </script>

@@ -87,12 +87,14 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Player | Withdraw an open report (processing, waiting for review, or disputed) | Only their own reports |
 | Player | Change the other players on an open report | Same rules as a new report; court and time need a new report and photo |
 | Player | Cancel a confirmed booking | Only the reporter, and only strictly before the start time |
+| Player | Say the paper sheet and the app disagree about one court hour (signed on the sheet but free in the app, or empty on the sheet but booked in the app) | **Report → The sheet doesn't match the app**; same location and today's-QR-code checks as a booking; refused at once if the app already says what the sheet says; an administrator then decides |
 | Player | Name, password (needs the current password), email (needs a code sent to the new address; then sign in again) | Page **Account** |
 | Anyone | See who booked a slot | Select a booked slot on a venue page: display names and pictures for everyone, sheet names only for signed-in users, permit numbers never |
 | Player | Add their own session to a phone calendar (`.ics`) | **Check in → Add to calendar** |
 | Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
 | Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
 | Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
+| Administrator | Agree with a sheet check after comparing its photo: **Mark booked** enters the hour as a sheet booking; **Free the hour** revokes the booking holding it and gives its reporter a pending warning | **Admin → Reports waiting for review**; or reject it, also as a suspected false report |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
 | System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
@@ -103,6 +105,8 @@ Players listed in a session get an email when it is confirmed, cancelled, or rev
 Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours (only today: these courts are booked on the day, at the courts), and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, directions, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. An administrator sees **Publish this sheet** on a day that has none yet. **Usually busy** (the proposal's historical filling trends) shows, per hour, the average number of confirmed courts on the same weekday over the previous eight weeks of published sheets; only finished days count, and bookings nobody reported are not counted, which the page says. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
 
 Nothing is deleted. A cancelled or revoked session keeps its row, players, and check-ins; only the court hours (`confirmed_slots`) are freed and the players are released for the day (a partial unique index counts only live participants). Cancellation, revocation, and confirmation all lock the report row before the session row, so they never deadlock, and the schedule page updates after each commit.
+
+Before a report is sent, the page asks once more whether the court and time are the line the player signed, since most wrong times are slips.
 
 Day's sheet QR code: each venue's paper sheet for a day carries a printed QR code that opens the report page and holds the venue, the date, and an HMAC signature made with a server secret (`schedule/DailySheetCode`, `COURTWATCH_SHEET_SECRET`). A report is accepted only from inside the venue area, and the background job confirms it only if the photo shows that venue's QR code for today, decoded with ZXing. A photo without the code, of another day's or another venue's sheet, or with a code nobody signed is rejected with the reason, so the player can retake it at once; handwriting is not read. Sheets can be printed days ahead, one per day. Administrators get a day's code at `/api/admin/venues/{slug}/sheet-qr.svg?date=…`.
 
@@ -130,7 +134,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 86 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 90 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -144,6 +148,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start, and only with a reason; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
 | `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
+| `SheetCheckTest` | A sheet check that the sheet shows an hour booked is marked booked after review, after which nobody can book over it; one that the sheet line is empty revokes the wrong booking and gives its reporter one pending warning; a check that agrees with the app is refused at once; checks from outside the area or with another day's sheet are rejected |
 | `SheetCodeTest` | Each venue and day has its own signed code that opens the report page; another day, another venue, or unsigned text is refused with a reason; the code is read from a photo; reports are accepted up to 150 m from the courts and refused beyond |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
 | `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
