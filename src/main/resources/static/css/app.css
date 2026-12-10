@@ -281,9 +281,12 @@ body.narrow main, body.narrow footer.site { max-width: 680px; }
 @keyframes hero-zoom { from { transform: scale(1.07); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { :root:not([data-design]) .hero-home::before { animation: none; } }
 .lead { color: var(--muted); font-size: 1.1rem; margin: 0 0 20px; max-width: 52ch; }
-.search-row { display: flex; gap: 8px; }
-.search-row input { flex: 1; border-radius: var(--round); padding: 10px 18px; }
+.search-row { display: flex; gap: 8px; margin: 0; }
+.search-row input { flex: 1; min-width: 0; border-radius: var(--round); padding: 10px 18px; }
 .search-row button { margin: 0; flex: none; }
+.search-note { margin: 10px 0 0; font-weight: 600; scroll-margin-top: 72px; }
+.search-note .link { margin-left: 4px; text-decoration: underline; }
+.near { margin: 10px 0 0; }
 .key-legend { margin: 14px 0 12px; color: var(--muted); }
 
 .venues { display: grid; gap: 16px; }
@@ -411,8 +414,7 @@ table.grid tr.focus th { background: var(--accent); color: var(--accent-ink); }
   header a:not(.brand), header button.link { flex: none; font-size: .85rem; padding: 6px 7px; }
   header .who span { display: none; }
   .demo-banner { font-size: .82rem; padding: 6px 10px; }
-  .search-row { flex-wrap: wrap; }
-  .search-row button { width: 100%; }
+  .near { width: 100%; }
   .venue-card, [data-design] .venue-card { grid-template-columns: 1fr; }
   .venue-card .cover, .venue-card img.cover, [data-design] .venue-card .cover, [data-design] .venue-card img.cover { height: 170px; min-height: 0; order: 0; }
   [data-design="editorial"] .venue-card .body { padding: 12px 0 8px; }
