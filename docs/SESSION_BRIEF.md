@@ -1,6 +1,6 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-10，分支 `feature/first-working-version`（`main` 只有 proposal）。**本地比 GitHub 多 52 个提交，还没推送**（用户没要求推送）。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`。更新于 2026-12-10，分支 `feature/first-working-version`（`main` 只有 proposal）。**本地比 GitHub 多 55 个提交，还没推送**（用户没要求推送）。
 
 ## 工作规则（必须遵守）
 
@@ -64,6 +64,8 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ## 技术要点
 
 - **账号管理**（12-10 用户要求，a4b46e3，**12-10 已部署**，线上迁移到 V19，部署前备份在服务器 `~/backups/courtwatch-2026-12-10-before-v19.dump`；issue #1 里三条已勾掉）：管理员顶栏只留 Courts 和 Admin，打开 Report / Check in / Warnings 时显示"这是球员用的页面"（`js/app.js` 的 `PLAYER_PAGES`）。Accounts 改成表格（每页 20 个，搜索），点一行弹出详情：改名字/permit/邮箱、改密码、停用/恢复、删除。加账号时二选一：当面告诉密码（不强制改），或邮件发设置密码链接（`set-password.html#密钥`，24 小时、只能用一次，只存 SHA-256，用完直接登录；没配邮件的 demo 写进服务器日志）。删除：没用过的账号真删；用过的用 savepoint 接住外键拒绝，再抹掉个人信息（状态 `DELETED`、显示 "Deleted player"，连 `session_participants`/`report_participants` 里的 permit 和名字、审计详情一起抹），permit 和邮箱可以再用（`AccountAdminService`、V19 `password_links`）。邮箱验证码只剩"改邮箱"在用。测试 `AccountAdminTest`，`EmailVerificationTest` 改成测改邮箱。在 8081 第二个实例上点过一遍。
+- **忘记密码 + 去掉登录锁定**（12-10 用户要求，83e4f20，已部署）：登录页 "Forgot your password?" → `forgot-password.html`，填 permit 或邮箱，给有效账号发同样的设置密码链接；不管账号存不存在回答都一样；每个账号 1 分钟最多 1 封（一条 SQL 里判断并写入）。`LoginThrottle` 删掉了，输错密码不再锁。演示数据改成按角色找管理员（78d14e2），所以线上改管理员邮箱不会多建一个管理员。
+- **线上邮件**（12-10）：服务器 `/etc/courtwatch/courtwatch.env` 加了 `COURTWATCH_MAIL_*`（从本地 `.env` 用管道传上去，`HOST=smtp.gmail.com` 是补的，本地 `.env` 里没有 HOST，所以**本地其实不发邮件、只写日志**）；改之前备份成 `courtwatch.env.before-mail`。所有线上邮件都转到 `COURTWATCH_MAIL_REDIRECT_TO`。线上管理员（permit `ADMIN1`、密码 `1`）的邮箱改成了用户给的测试邮箱（地址不写进仓库）。还没确认 Gmail 真能发出去：本地 `.env` 里的应用专用密码是 28 个字符，不像普通的 16 位，如果用户收不到，先看 `journalctl -u courtwatch` 里的发信错误。
 - 注意：`./mvnw test` 会覆盖 `target/classes`，用户在 8080 跑着的旧服务器会读到新页面、但后台还是旧的，要重启才对得上。
 
 - 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V19；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
