@@ -25,6 +25,8 @@ All application logic is written for this project; these libraries come from Mav
 | `io.zonky.test:embedded-postgres` (test scope) | Real PostgreSQL for tests and the local demo without installing a database |
 | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test (test scope) | Tests |
 
+No front-end libraries, fonts, or CDNs are used: pages are plain HTML, CSS, and JavaScript written for this project. The photos in `static/img` (`courts-nyc.jpg`, `venues/fort-greene-park.jpg`) were taken by the author, and the icon was drawn for the project. The Maven wrapper (`mvnw`) comes from Apache Maven.
+
 ## Run the demo (no database install needed)
 
 Requirements: a JDK 17 or newer on `PATH` (or `JAVA_HOME`). Maven is downloaded by the wrapper.
@@ -72,8 +74,8 @@ Without a mail host, the demo profile prints the code in the server log and the 
 
 1. Open **Courts → Fort Greene Park** (the venue page) in one window. The court sheet shows "Live updates on"; below it, **Usually busy** charts the same weekday's past sheets (the demo seeds six weeks of synthetic history).
 2. In another window, sign in as test1, open **Report**, choose a court and time, enter test2 (`TEST2`) as player 2, press **Use a synthetic test photo instead** (it shows today's sheet QR code), and send; when asked for the location in the demo, choose **Use the venue location (demo only)**. The page shows the report number and what happens next; within a few seconds the report becomes `CONFIRMED` under **My reports** and the venue window updates without a reload.
-3. Send a second report for the same slot from test2's account. It is kept and marked `CONFLICT`; the grid shows the slot as disputed.
-4. Upload a normal photo (no synthetic text layer). It goes to **Admin → Reports waiting for review**, where the administrator sees the processed thumbnail and approves or rejects it.
+3. Sign in as test2 and open **Report** for the same court: that hour is greyed out as booked, and sending a report for it anyway is refused at once.
+4. Upload a photo without the day's sheet QR code (any normal photo). It is rejected with the reason "No QR code found in the photo", so the player can retake it.
 5. As the administrator, record whole-sheet rows under **Transcribe the whole sheet** (booked or blank).
 6. Use **Admin → Demo test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
 7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports** and writes a short reason, which the other players see in their email. Cancelling in time never counts as a warning. The slot frees up live; the administrator approves test2's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
