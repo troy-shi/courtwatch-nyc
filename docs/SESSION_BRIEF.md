@@ -54,12 +54,12 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
 - 停止计费要删除实例和固定 IP（停机也收费）。
-- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、12-10 教室版签到表（`…-classroom-2026-12-10.pdf`）、测试指南 `courtwatch-test-guide.pdf`（第 7 节是教室 vs. 球场的位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）和 `make_guide.py`，用 Chrome headless 打印。
-- 线上有第二个场地 **TEST Classroom (NYU Tandon)**（`test-classroom`，40.694320, −73.986050，6 MetroTech 大楼中间，150 m，07:00–21:00），12-09 用 SSH + psql 直接插进线上数据库，不在代码和迁移里；演示模式每分钟自动发布当天的表。不要了可以在管理员页改，或用 SQL 删。
+- 打印材料在 `docs/print/`：空白签到表、12-09 和 12-10 带日期的签到表（7a–8p，多了 CODE 栏）、12-10 的 6 MetroTech 签到表（`…-6-metrotech-2026-12-10.pdf`）、测试指南 `courtwatch-test-guide.pdf`（第 7 节是教室 vs. 球场的位置对比）。生成脚本不在项目里：`make_sheet.py`（环境变量 `VENUE`、`DAYTEXT`）和 `make_guide.py`，用 Chrome headless 打印。
+- 第二个场地 **6 MetroTech Center**（教室所在的楼，`6-metrotech-center`，40.694320, −73.986050，大楼中间，150 m，6 片场，07:00–21:00）：V15 永久加入，所有环境都有（用户 12-09 要求"网站里永远有"，名字不带 test）。从那里选 Fort Greene（约 1 km）会被拒。
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V14；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V15；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。
 - 报告只追加、不删除，只改状态。冲突的上报保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队；用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。
@@ -74,7 +74,8 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 - **已提交**（12-09，到 `f8b9431` 为止，含 V14 半径 150 m 和教室版签到表）：部署、Claude 识别和提速、进度卡、营业到 21:00、签到表和测试指南。还没推送到 GitHub。
 - **用户这两天的测试**：12-09 手写实拍测试，12-10 课上测试（用打印的签到表和测试指南）。测完看后台识别结果，把照片当真实评测集，算误确认率、自动确认率、平均秒数。
-- **教室测试场地已建**（12-09）：课上演示在教室选 Fort Greene 被拒、选教室成功。室内真机定位还没测过。
+- **6 MetroTech Center 已上线**（12-09）：课上演示在教室选 Fort Greene 被拒、选 6 MetroTech 成功。本地用模拟坐标验证过（领码、合成照片确认）；教室里真手机的室内定位还没测过。
+- 本地演示 12-09 全新重开：旧的 `.courtwatch-demo` 挪到了 scratchpad 备份（会话临时目录，可能被清掉）。
 - **要和用户确认**：issue #1 里写着"取消激活入口，账号由管理员添加"，但 12-09 用户听完"Activate permit = 用已有 permit 开账号，一个 permit 一个账号"的解释后说支持现在的做法。先问清楚，再更新 issue #1。
 - **演示脚本 `docs/DEMO_SCRIPT.md` 过时**（12-09 工作区里有一份没提交的改动，不是 Claude 这次改的）：改成线上网址 + 手机演示、81→89 个测试、并发测试是 2 个不是 3 个；限制改成"识别没用真实手写评估过（属于机器学习评估，不在 Java 课范围）"和"单台服务器，SSE 在内存里，多实例要 Redis"。README 的已知局限也要补上识别评估这条。
 - **展示**：用户排在最后几个，大约晚上 8 点讲，所以用 8p 那一格；提前传一张照片热身。
