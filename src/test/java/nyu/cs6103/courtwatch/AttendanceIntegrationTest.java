@@ -162,14 +162,11 @@ class AttendanceIntegrationTest extends PostgresIntegrationTest {
         confirmMissedCheckIn(avery, player("Blair Sample", "TEST-1002"), admin);
         confirmSuspectedFalseReport(avery, admin, scheduleId, 2);
         assertThat(warnings.reportingPausedUntil(avery.id())).isEmpty();
-        siteCode(avery, 1, "10:00");
 
         setTime(LocalTime.of(9, 0));
         confirmSuspectedFalseReport(avery, admin, scheduleId, 3);
-        assertThatThrownBy(() -> siteCode(avery, 1, "11:00")).isInstanceOf(ApiException.class)
-                .hasMessageContaining("paused until Nov 23, 9:00 AM");
         assertThatThrownBy(() -> submitMatchingSingles(avery, guest("G", "GUEST-1"), 2, "11:00"))
-                .hasMessageContaining("paused");
+                .isInstanceOf(ApiException.class).hasMessageContaining("paused until Nov 23, 9:00 AM");
 
         adjustableClock().freezeAt(DAY.plusDays(7).atTime(8, 59).atZone(venueZone));
         assertThat(warnings.reportingPausedUntil(avery.id())).isPresent();

@@ -31,7 +31,6 @@ build/
 
 # Personal-use photos with no known license: they stay on this computer and are never published.
 src/main/resources/static/img/hero.jpg
-docs/design-variants/img/
 
 # System and editor files
 .DS_Store

@@ -47,7 +47,6 @@ import nyu.cs6103.courtwatch.schedule.VenueRepository;
 @SpringBootTest(properties = {
         "courtwatch.jobs.auto-poll=false",
         "courtwatch.adjustable-clock=true",
-        "courtwatch.ocr.engine=demo",
         "courtwatch.upload-dir=target/test-uploads",
         "courtwatch.password-pepper=test-only-pepper",
         "spring.datasource.hikari.maximum-pool-size=30",
@@ -102,7 +101,7 @@ public abstract class PostgresIntegrationTest {
     void resetDatabaseAndClock() {
         jdbc.sql("""
                 TRUNCATE audit_events, background_jobs, warning_explanations, warnings, check_ins,
-                         session_participants, confirmed_slots, confirmed_sessions, ocr_results, evidence_files,
+                         session_participants, confirmed_slots, confirmed_sessions, evidence_files,
                          report_participants, sheet_observations, reports, published_schedules, accounts,
                          email_verifications
                 RESTART IDENTITY CASCADE
@@ -148,11 +147,6 @@ public abstract class PostgresIntegrationTest {
 
     protected static Report.Participant guest(String name, String permit) {
         return new Report.Participant(0, name, permit);
-    }
-
-    /** An on-site code issued to a player standing at Fort Greene. */
-    protected ReportService.SiteCode siteCode(Account reporter, int court, String time) {
-        return reportService.issueSiteCode(reporter, venue().id(), court, LocalTime.parse(time), INSIDE_LAT, INSIDE_LON);
     }
 
     /** A synthetic photo of the test venue's paper sheet for a day, showing that day's QR code. */

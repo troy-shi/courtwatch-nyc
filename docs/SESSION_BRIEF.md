@@ -7,7 +7,7 @@
 1. 提交和 PR 不加任何 Claude 署名（不加 Co-Authored-By，不加 "Generated with"）。
 2. 代码精简：扩展现有类，不建平行的；不留没用的 import。
 3. 大改后给一份"可能多余或薄弱的功能"清单，用户决定前不删。
-4. 只用虚构数据。不提交 `.env`、密码、密钥、真实姓名、真实 permit 号、真实签到表照片；用户公寓位置不进代码；`static/img/hero.jpg` 和 `docs/design-variants/img/` 版权不明，不提交。
+4. 只用虚构数据。不提交 `.env`、密码、密钥、真实姓名、真实 permit 号、真实签到表照片；用户公寓位置不进代码；`static/img/hero.jpg` 版权不明，不提交。
 5. 用中文回答；不提原创性、页数限制和截止日期。
 6. 每次提交前跑 `./mvnw test`，如实报告。
 7. 新需求先记进 GitHub issue #1（先读正文，再 `gh issue edit 1 --body-file`），用户说"清单齐了"再一起改；有疑问的放"待定"区。
@@ -18,7 +18,7 @@
 
 作业（`../Course materials/FinalProjectDescription.docx`）：至少 3 个"高级概念"（技术，不是功能）；老师说"联网 + 多线程服务器 + 数据库"只是基础，要做更多，比如多用户并发和事务原子性；被订的时段不能再订；5 分钟展示；说明外部库。项目对应：并发与事务（数据库约束 + 显式 JDBC 事务）、多线程（有界线程池、持久任务队列、定时任务）、网络 + SSE 实时推送、安全（Spring Security、BCrypt + pepper、CSRF）。
 
-和 proposal（`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`）对照：已全部实现，包括真实手写识别（Claude Haiku 5.5）和 HTTPS 部署。剩下的局限：识别准确率没有用真实手写照片评估过；permit 是否本人没法验证。
+和 proposal（`docs/proposal/CourtWatch_NYC_Proposal_V11.docx`）对照：已全部实现，HTTPS 部署在线。12-10 起上报改成"定位 + 当天签到表二维码"，不再识别手写（用户决定：Java 项目不做机器学习）。剩下的局限：定位能伪造；permit 是否本人没法验证。
 
 ## 已定的规则
 
@@ -38,7 +38,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 92 个测试
+./mvnw test                   # 85 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -52,7 +52,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 - 网址 <https://77-113-144-116.sslip.io>：AWS Lightsail，Ohio（us-east-2），$7/月 1 GB，Ubuntu 24.04，Caddy 自动 HTTPS，固定 IP `77.113.144.116`。新账号不让建 2 GB。
 - SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`（不在项目里）。部署：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`（先自己跑过测试）。指南 `docs/DEPLOY_LIGHTSAIL.md`。
-- 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`ANTHROPIC_API_KEY`（用户自己填的，Console 预充 $5，30/90 天到期）、`COURTWATCH_OCR_ENGINE=claude`、`COURTWATCH_OCR_CONFIDENCE_THRESHOLD=0.5`、`COURTWATCH_OCR_CLAUDE_THINKING=false`。key 永远不显示、不经过聊天。
+- 服务器配置在 `/etc/courtwatch/courtwatch.env`（root 权限）：数据库密码、pepper、`COURTWATCH_SHEET_SECRET`（签当天二维码）。12-10 删掉了不再用的 `ANTHROPIC_API_KEY` 和 `COURTWATCH_OCR_*`。密钥永远不显示、不经过聊天。
 - 线上是 demo 模式：测试账号和密码公开。今天的看板上有很多自动测试留下的记录（12-09），12-10 起干净。
 - 停止计费要删除实例和固定 IP（停机也收费）。
 - 打印材料在 `docs/print/`：`sign sheet/`（不进 git，签到表上印的是能用的当天码）是按天的签到表，12-10、12-11 × 6 MetroTech / Fort Greene / Home Test 是新版（没有 CODE 栏，底部 1.35 英寸当天二维码，纠错 M），12-09 和 `fortgreenepark2026-12-10.pdf` 是旧版别用。外面是演示流程单 `courtwatch-demo-flow.pdf` 和测试指南 `courtwatch-test-guide.pdf`（12-10 改成新流程，全程 test1 / 1，搭档 test2）；空白模板 `courtwatch-sign-up-sheet.pdf` 还是旧版。生成脚本不在项目里（scratchpad `sheetgen/`）：`SheetQr.java`（用项目的 `DailySheetCode` 和线上 `COURTWATCH_SHEET_SECRET` 生成某天二维码，密钥经 ssh 读进环境变量，不显示）、`make_sheet.py`（`QRSVG`、`VENUE`、`DAYTEXT`、`ALLDAY`）、`make_guide.py`、`make_flow.py`，Chrome headless 打印。
@@ -67,7 +67,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调）；任务队列用真实时间。
 - 页面用 `/api/public/config` 返回的 `today`/`now`，不用浏览器时钟。"开到午夜"存成 `23:59:59.999999`，用 `Venue.endHour()`/`hasEnded()`。
 - 处理流程：`ReportProcessingHandler` 去元数据、缩略图、`DailySheetCode.read` 找二维码、`problem(...)` 判断。测试用 `sheetPhoto(day)`/`submitMatchingSingles`/`SyntheticPhotos.broken()`（转审核）。12-10 用前一晚 4 张真实手机整页照片试过，ZXing 都读出了底部二维码（约 0.1 秒）。
-- **已停用、等用户决定删不删**：`ocr/ClaudeOcrEngine`、`DemoOcrEngine`、`OcrResultRepository`、`ocr_results` 表、anthropic-java 依赖和 `ANTHROPIC_API_KEY`；现场码（`/api/reports/site-code`、`issueSiteCode`、`site_codes` 表、`SiteCodeTest`、管理员审核页的"应有的码"）。
+- **12-10 用户要求清理并已删除**：AI 识别（`ocr/` 包、anthropic-java 依赖、线上 key）和现场码（接口、`SiteCodeTest`、审核页的码），V17 删掉 `site_codes`、`ocr_results` 表；旧打印文件；过时文档（MORNING_SUMMARY、TEST_GUIDE、LOGIC_REVIEW、DESIGN_ITERATIONS、IMPLEMENTATION_PLAN、design-variants、design-versions）；本机 `target/`、`.courtwatch-demo/`。没提交的文件放在废纸篓 `courtwatch-cleanup-2026-12-10/`。
 - 照片先按 JPEG 的 EXIF 方向（3/6/8）转正再处理（`EvidenceProcessor.readBounded`，12-09 修：iPhone 竖拍的照片之前是横着送去识别的）。
 - 上报页发送后显示进度卡（已收到 → 读取中 → 结果）；场地表有待核对的上报时显示 "Checking photo"。
 - 密码：BCrypt(HMAC-SHA256(pepper, 密码))，任意长度都行；旧格式的哈希也认。

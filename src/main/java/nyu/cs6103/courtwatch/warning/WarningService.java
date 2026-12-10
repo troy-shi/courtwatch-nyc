@@ -124,7 +124,7 @@ public class WarningService {
                 .filter(now::isBefore);
     }
 
-    /** Refuses a report (or the on-site code for one) while the player's reporting is paused. */
+    /** Refuses a report while the player's reporting is paused. */
     public void requireReportingAllowed(long accountId) {
         reportingPausedUntil(accountId).ifPresent(until -> {
             throw ApiException.forbidden("Reporting is paused until " + PAUSE_END.format(until.atZoneSameInstant(clock.getZone()))

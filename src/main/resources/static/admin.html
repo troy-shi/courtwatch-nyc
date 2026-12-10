@@ -193,9 +193,6 @@
     showCount(listId, items.length);
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
-      const ocr = item.ocr ? 'Text recognition: ' + CW.escape([item.ocr.name, item.ocr.permitNumber,
-        item.ocr.court && 'court ' + item.ocr.court, item.ocr.startTime].filter(Boolean).join(', ') || 'nothing read')
-        + ' (confidence ' + Number(item.ocr.confidence).toFixed(2) + ')' : 'No text recognition result';
       return '<li><strong>#' + r.id + ' ' + CW.escape(r.venueName) + ' · ' + r.date + ' · Court ' + r.court + ' · ' + r.startTime
         + '</strong> ' + r.playType.toLowerCase() + ', ' + r.durationHours + ' h'
         + ' by ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
@@ -204,9 +201,6 @@
         + (item.distanceMeters != null ? ' · ' + item.distanceMeters + ' m from venue center' : '') + '</span>'
         + (item.replacedParticipants.length ? '<br><span class="muted">Changed by the player; earlier players: '
           + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</span>' : '')
-        + '<br><span class="muted">' + ocr + '</span>'
-        + (item.siteCode ? '<br><strong>On-site code to look for next to the name: ' + CW.escape(item.siteCode) + '</strong>'
-          + (item.ocr && item.ocr.siteCode ? ' <span class="muted">(read: ' + CW.escape(item.ocr.siteCode) + ')</span>' : '') : '')
         // Handwriting is hard to read in a thumbnail: it links to the full processed photo.
         + (item.evidenceReady ? '<a href="/api/admin/reports/' + r.id + '/evidence" target="_blank" rel="noopener" title="Open the full photo">'
           + '<img class="thumb" alt="Processed photo of the sheet entry (opens the full photo)" src="/api/admin/reports/' + r.id

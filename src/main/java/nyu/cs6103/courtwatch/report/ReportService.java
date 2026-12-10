@@ -1,8 +1,6 @@
 package nyu.cs6103.courtwatch.report;
 
-import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -46,17 +44,6 @@ public class ReportService {
             int durationHours, Double latitude, Double longitude, List<Report.Participant> participants) {
     }
 
-    /** The code a player writes next to their entry before taking the photo. */
-    public record SiteCode(long id, String code, OffsetDateTime expiresAt) {
-    }
-
-    /** Letters and digits that are hard to confuse in handwriting (no 0/O, 1/I, 2/Z, 5/S, 8/B). */
-    private static final String CODE_ALPHABET = "ACDEFGHJKLMNPQRTUVWXY34679";
-    private static final int CODE_LENGTH = 3;
-    static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
-    static final int CODES_PER_HOUR = 6;
-    private final SecureRandom random = new SecureRandom();
-
     public record SubmitResult(long reportId, Report.Status status, String reason) {
     }
 
@@ -91,35 +78,6 @@ public class ReportService {
         this.warnings = warnings;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
-    }
-
-    /**
-     * Issues a one-time code, only to a player standing inside the venue area. It expires after
-     * {@link #CODE_LIFETIME} and can be used by one report for this court and start time.
-     */
-    public SiteCode issueSiteCode(Account player, long venueId, int court, LocalTime startTime, Double latitude,
-            Double longitude) {
-        warnings.requireReportingAllowed(player.id());
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        Venue venue = venues.require(venueId);
-        Schedule schedule = schedules.requirePublished(venue, now.toLocalDate());
-        if (!venue.isValidCourt(court) || startTime == null || !venue.isValidSession(startTime, 1)) {
-            throw ApiException.badRequest("Choose a court and start time first.");
-        }
-        if (latitude == null || longitude == null || !venue.isInside(latitude, longitude)) {
-            throw ApiException.badRequest("You need to be at " + venue.name() + " to get an on-site code.");
-        }
-        if (reports.countSiteCodesSince(player.id(), now.minusHours(1)) >= CODES_PER_HOUR) {
-            throw new RetryLaterException("Too many codes in the last hour. Please try again later.", 600);
-        }
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < CODE_LENGTH; i++) {
-            code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-        }
-        OffsetDateTime expiresAt = now.plus(CODE_LIFETIME);
-        long id = reports.insertSiteCode(player.id(), schedule.id(), court, startTime, code.toString(), latitude,
-                longitude, now, expiresAt);
-        return new SiteCode(id, code.toString(), expiresAt);
     }
 
     public SubmitResult submit(Account reporter, SubmitCommand command, MultipartFile photo) {

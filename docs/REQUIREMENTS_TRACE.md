@@ -1,8 +1,8 @@
 # Requirements trace
 
 Where each requirement of the assignment and each promise of the proposal (V11) is implemented, which test proves it,
-and how to show it in the demo. Status is one of **Done**, **Partial** (with what is missing), or **Not done**.
-Paths are under `src/main/java/nyu/cs6103/courtwatch/` unless they start with `src/` or `docs/`. Updated 2026-11-29.
+and how to show it in the demo. Status is one of **Done**, **Partial** (with what is missing), **Changed** (done differently from the proposal, with why), or **Not done**.
+Paths are under `src/main/java/nyu/cs6103/courtwatch/` unless they start with `src/` or `docs/`. Updated 2026-12-10.
 
 ## Assignment requirements
 
@@ -21,9 +21,9 @@ Paths are under `src/main/java/nyu/cs6103/courtwatch/` unless they start with `s
 | An administrator publishes each day's sheet; every report links to it | Done | `schedule/ScheduleService.publish`; Admin → Publish, or **Publish this sheet** on a venue page | `VenueAndProfileTest`, demo step 1 |
 | Users register with name, permit, email, password; one account per permit | Done (players activate their own permit) | `verification/EmailVerificationService`, `account/AuthController`, `V3` | `EmailVerificationTest`, `WebApiTest` |
 | Report after signing: court, time, live photo, location; server receipt time is official | Done | `report/ReportService.submit` | `ConfirmationRulesTest`, `WebApiTest` (multipart upload) |
-| Gallery photos are not accepted | Partial | A browser cannot prove a photo is live; instead every report needs a one-time on-site code issued only inside the venue area (`ReportService.issueSiteCode`) and written next to the signature | `SiteCodeTest` |
-| Confirmed only if location, time, and automated text recognition match | Partial | The pipeline (bounded executor, matching, confidence threshold, fallback to review) is complete; recognition reads the text layer of synthetic test photos only (`ocr/DemoOcrEngine`), so real photos always go to an administrator | `ConfirmationRulesTest`, `SiteCodeTest` |
-| Low-confidence matches go to an administrator | Done | `report/ReportProcessingHandler`, Admin → Reports waiting for review | `ConfirmationRulesTest` |
+| Gallery photos are not accepted | Changed | Gallery photos are allowed, but the photo must show the QR code printed on that venue's sheet for today (`schedule/DailySheetCode`, signed with a server secret), so an older photo or another venue's sheet does not pass | `SheetCodeTest`, `ConfirmationRulesTest` |
+| Confirmed only if location, time, and automated text recognition match | Changed | Location is checked on receipt (≤ 150 m) and the background job decodes the day's sheet QR code instead of reading handwriting; a match confirms at once, anything else is rejected with the reason | `SheetCodeTest`, `ConfirmationRulesTest`, `ConcurrencyIntegrationTest` |
+| Unclear photos go to an administrator | Done | A photo that cannot be processed goes to Admin → Reports waiting for review (`report/ReportProcessingHandler`) | `ConfirmationRulesTest` |
 | Every report retained; one confirmed record per slot; no direct overwrite | Done | Append-only `reports`; unique `confirmed_slots` | `ConcurrencyIntegrationTest` |
 | Administrator transcribes a whole sheet, including people without the app | Done | `admin/TranscriptionService` (all rows checked before any is saved) | `ConfirmationRulesTest`, `ReviewFixesTest`, `ModificationTest` |
 | Public grid: confirmed, observed blank, unknown, conflict, with observation times; missing uploads never mean free | Done | `schedule/GridService`, `static/js/grid.js` | `EvidenceAndSseTest` |

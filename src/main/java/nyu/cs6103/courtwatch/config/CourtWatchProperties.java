@@ -15,7 +15,6 @@ public record CourtWatchProperties(
         Jobs jobs,
         Mail mail,
         Verification verification,
-        Ocr ocr,
         BootstrapAdmin bootstrapAdmin) {
 
     public record EvidenceExecutor(int workers, int queueCapacity) {
@@ -34,10 +33,6 @@ public record CourtWatchProperties(
     }
 
     public record Verification(int codeTtlMinutes, int resendCooldownSeconds, int maxSendsPerHour, int maxAttempts) {
-    }
-
-    /** claudeThinking: let the claude engine think before answering (slower; off reads the sheet directly). */
-    public record Ocr(String engine, double confidenceThreshold, boolean claudeThinking) {
     }
 
     public record BootstrapAdmin(String email, String password, String name, String permitNumber) {

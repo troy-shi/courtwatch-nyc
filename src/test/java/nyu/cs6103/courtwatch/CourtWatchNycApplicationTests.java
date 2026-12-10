@@ -10,7 +10,7 @@ class CourtWatchNycApplicationTests extends PostgresIntegrationTest {
 
 	@Test
 	void contextLoadsAndMigrationsApply() {
-		assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success")).isEqualTo(16);
+		assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success")).isEqualTo(17);
 	}
 
 	@Test

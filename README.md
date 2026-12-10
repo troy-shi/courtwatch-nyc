@@ -1,6 +1,6 @@
 # CourtWatch NYC
 
-Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); the implementation contract is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md); [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md) maps every assignment requirement and proposal promise to its code, test, and status.
+Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md) maps every assignment requirement and proposal promise to its code, test, and status.
 
 ## Status
 
@@ -128,7 +128,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 92 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 85 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -143,7 +143,6 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `SchedulingFeaturesTest` | Activation signs the user in; everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced); five wrong passwords block sign-in for 15 minutes |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
 | `SheetCodeTest` | Each venue and day has its own signed code that opens the report page; another day, another venue, or unsigned text is refused with a reason; the code is read from a photo; reports are accepted up to 150 m from the courts and refused beyond |
-| `SiteCodeTest` | The on-site codes no longer needed for reports: issued only inside the venue area, hard-to-misread characters, hourly limit |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
 | `WebApiTest` | Activation stores the player's own permit and rejects a registered email in any case; peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
 | `LastSessionTest`, `schedule/VenueHoursTest` | Venues close at 22:00 (7a to 9p on the sheet): the 21:00 session is reported and confirmed at 21:10, and nothing starts at 22:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
@@ -171,7 +170,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 
 ## What is not done yet
 
-- **Handwriting is not read.** A report is confirmed by location and the day's printed sheet QR code; names and permit numbers on the paper are kept in the photo for an administrator. The earlier text-recognition code (`ocr/`) and on-site codes are no longer used and are kept only until they are removed.
+- **Handwriting is not read.** A report is confirmed by location and the day's printed sheet QR code; names and permit numbers on the paper are kept in the photo for an administrator. The earlier text recognition and one-time on-site codes were removed (V17 drops their tables).
 - **Location can be faked.** A player who spoofs the phone's location and photographs that day's real sheet would pass; administrators can still review photos and revoke sessions.
 - **Permit ownership is not verified.** Permit numbers and names are written on the public paper sheet, so the prototype assumes the person who activates a permit is its holder. A real deployment would check activations against NYC Parks’ permit records. Check-in confirms the player’s own account, location, and time, not their face.
 - **Gallery photos are allowed.** A photo from the gallery still has to show today's sheet QR code for that venue, so an older photo does not pass.
@@ -181,10 +180,10 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 - **Optional proposal features**: the seven-day restriction after three confirmed warnings, historical filling trends (**Usually busy**), and formal appeals of confirmed warnings are done; AI-assisted review is not started.
 - **Checklist items not yet covered**: slides and a fallback recording. An automated accessibility check of every page (labels, control names, headings, duplicate ids, WCAG AA text contrast in dark and light mode) passes, and the court grid works with the keyboard; it is not a full audit with screen-reader users.
 
-## Deviations from the implementation plan
+## Technical choices
 
 - Tests and the local demo use embedded PostgreSQL binaries instead of Testcontainers, because this development machine has no Docker. It is still real PostgreSQL, so constraint, locking, and `SKIP LOCKED` behavior is the same.
-- The plan mentions Spring Boot 3.x; the project skeleton already used Spring Boot 4.1.2, which was kept.
+- The project uses Spring Boot 4.1.2, the version its skeleton was generated with.
 
 ## Data rules
 

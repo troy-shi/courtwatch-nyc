@@ -78,12 +78,6 @@
 			<version>3.5.3</version>
 		</dependency>
 		<dependency>
-			<!-- Reads handwritten sheet entries from real photos (courtwatch.ocr.engine=claude) -->
-			<groupId>com.anthropic</groupId>
-			<artifactId>anthropic-java</artifactId>
-			<version>3.8.0</version>
-		</dependency>
-		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>

@@ -23,7 +23,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
@@ -82,17 +81,6 @@ public class ReportController {
                 parseTime(startTime), type, durationHours != null ? durationHours : type.maxHours(), latitude,
                 longitude, participants);
         return reportService.submit(currentAccounts.require(authentication), command, photo);
-    }
-
-    public record SiteCodeRequest(@NotNull String venue, int court, @NotNull String startTime, Double latitude,
-            Double longitude) {
-    }
-
-    /** Step 1 at the courts: a one-time code to write next to the entry before taking the photo. */
-    @PostMapping("/site-code")
-    public ReportService.SiteCode siteCode(@Valid @RequestBody SiteCodeRequest request, Authentication authentication) {
-        return reportService.issueSiteCode(currentAccounts.require(authentication), venues.requireSlug(request.venue()).id(),
-                request.court(), parseTime(request.startTime()), request.latitude(), request.longitude());
     }
 
     @GetMapping("/mine")

@@ -12,7 +12,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
-import nyu.cs6103.courtwatch.ocr.OcrResultRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
@@ -26,8 +25,7 @@ public class ReviewService {
 
     public record ReviewItem(ReportRepository.ReportSummary report, String reporterName, String reporterPermit,
             List<Report.Participant> participants, BigDecimal distanceMeters, boolean locationValid,
-            OcrResultRepository.StoredReading ocr, boolean evidenceReady, List<Report.Participant> replacedParticipants,
-            String siteCode) {
+            boolean evidenceReady, List<Report.Participant> replacedParticipants) {
     }
 
     private final ReportRepository reports;
@@ -60,8 +58,8 @@ public class ReviewService {
         return rows.stream().map(row -> {
             Map<Boolean, List<Report.Participant>> lists = players.getOrDefault(row.summary().id(), Map.of());
             return new ReviewItem(row.summary(), row.reporterName(), row.reporterPermit(),
-                    lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(), row.ocr(),
-                    row.evidenceReady(), lists.getOrDefault(false, List.of()), row.siteCode());
+                    lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(),
+                    row.evidenceReady(), lists.getOrDefault(false, List.of()));
         }).toList();
     }
 
