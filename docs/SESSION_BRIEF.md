@@ -42,7 +42,7 @@
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
-- 管理员 `admin@courtwatch.test` / `demo-admin-2026`；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`；清单在 issue #3。**线上**这 50 个球员的密码 12-09 改成了 `1`（直接改线上数据库，哈希在服务器上用 pepper 算）；本地、代码和指南 PDF 还是 `demo-player-2026`，管理员没改。
+- 管理员 `admin@courtwatch.test` / `demo-admin-2026`；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`；清单在 issue #3。**线上**这 50 个球员的密码 12-09 改成了 `1`（直接改线上数据库，哈希在服务器上用 pepper 算）；本地、代码和指南 PDF 还是 `demo-player-2026`，管理员没改。12-10 用户要求把线上 test1 的邮箱换成用户自己的邮箱（permit 仍是 TEST1，密码 1），地址不写进仓库；演示数据改成按 permit 找测试账号，这样改了邮箱重启也不会重复建号。
 - 没配邮件时，验证码和邮件打印在服务器终端。
 - 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
 - Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦（Desktop 权限），改用 Bash 后台启动，再用 preview_start 打开 url。

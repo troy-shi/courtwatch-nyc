@@ -84,7 +84,8 @@ public class DemoDataSeeder implements ApplicationRunner {
             registration.createAdministrator("Demo Administrator", "ADMIN-DEMO-001", ADMIN_EMAIL, ADMIN_PASSWORD);
         }
         for (DemoPlayer player : PLAYERS) {
-            long id = accounts.findByEmail(player.email()).map(Account::id).orElseGet(
+            // Found by permit, the account's lasting identity: a test account's email may be changed by hand.
+            long id = accounts.findByLogin(player.permit()).map(Account::id).orElseGet(
                     () -> registration.register(player.name(), player.permit(), player.email(), PLAYER_PASSWORD));
             accounts.setDisplayNameIfMissing(id, player.name());
         }
