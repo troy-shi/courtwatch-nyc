@@ -23,13 +23,14 @@ public record Report(
 
     /**
      * A booking (by a player or from an administrator's transcription), or a sheet check: a player says the sheet
-     * shows a court hour booked that the app shows free, or empty where the app shows a booking.
+     * shows a court hour booked that the app shows free, empty where the app shows a booking, or signed by other
+     * players than the booking the app shows.
      */
     public enum Source {
-        PLAYER, ADMIN_TRANSCRIPTION, SHEET_SHOWS_BOOKED, SHEET_SHOWS_EMPTY;
+        PLAYER, ADMIN_TRANSCRIPTION, SHEET_SHOWS_BOOKED, SHEET_SHOWS_EMPTY, SHEET_SHOWS_OTHER;
 
         public boolean isSheetCheck() {
-            return this == SHEET_SHOWS_BOOKED || this == SHEET_SHOWS_EMPTY;
+            return this == SHEET_SHOWS_BOOKED || this == SHEET_SHOWS_EMPTY || this == SHEET_SHOWS_OTHER;
         }
     }
 

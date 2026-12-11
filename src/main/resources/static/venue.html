@@ -32,7 +32,7 @@
     <p id="reportRow" hidden><a class="button" id="reportLink" href="report.html">Report a booking here</a></p>
     <p class="muted">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
     <p class="muted" id="hint" hidden>Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.</p>
-    <div class="grid-wrap" id="grid"></div>
+    <div class="grid-wrap scroll" id="grid"></div>
     <p id="publishRow" hidden><button type="button" id="publish">Publish this sheet</button> <span class="message" id="publishMessage"></span></p>
     <div class="legend">
       <span style="--swatch: var(--confirmed)">Confirmed booking</span>
@@ -144,8 +144,9 @@
       }
       event.target.disabled = false;
     };
+    const minutes = CW.serverClock(cfg.now);
     CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
-      venue: slug, date: () => today, clickable: true, onLoad: (grid) => {
+      venue: slug, date: () => today, now: () => String(Math.floor(minutes() / 60)).padStart(2, '0') + ':00', clickable: true, onLoad: (grid) => {
         document.getElementById('hint').hidden = !grid.published;
         document.getElementById('reportRow').hidden = !grid.published;
         publishRow.hidden = grid.published || user.role !== 'ADMIN';

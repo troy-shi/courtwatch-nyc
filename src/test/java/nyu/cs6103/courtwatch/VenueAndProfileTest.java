@@ -120,6 +120,28 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anUploadedCoverPictureIsReencodedServedPubliclyAndSavedWithTheVenue() throws Exception {
+        Account admin = admin();
+        MockMultipartFile picture = new MockMultipartFile("cover", "park.png", "image/png", SyntheticPhotos.plainPng("park"));
+        String body = mvc.perform(multipart("/api/admin/venues/covers").file(picture).with(csrf())
+                .with(user(admin.email()).roles("ADMIN"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String cover = com.jayway.jsonpath.JsonPath.read(body, "$.coverImage");
+        assertThat(cover).startsWith("/api/public/covers/").endsWith(".jpg");
+        mvc.perform(get(cover)).andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
+
+        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("\"coverImage\":null", "\"coverImage\":\"" + cover + "\"")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.coverImage").value(cover));
+        // Players cannot upload, and an outside address is refused as a cover.
+        mvc.perform(multipart("/api/admin/venues/covers").file(picture).with(csrf()).with(user(player("Avery Test", "TEST-1001").email())))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("test-park", "other-park").replace("Test Park", "Other Park")
+                        .replace("\"coverImage\":null", "\"coverImage\":\"https://example.com/x.jpg\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void qrCodesEncodeOnlyPagesOfThisSite() throws Exception {
         mvc.perform(get("/api/public/qr.svg").param("path", "/report.html?v=fort-greene-park"))
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("image/svg+xml"));

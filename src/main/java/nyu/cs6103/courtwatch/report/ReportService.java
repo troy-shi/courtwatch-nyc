@@ -114,7 +114,7 @@ public class ReportService {
         if (command.kind() == Report.Source.SHEET_SHOWS_BOOKED && booked) {
             throw new ConflictException(where + " already shows as booked in the app.");
         }
-        if (command.kind() == Report.Source.SHEET_SHOWS_EMPTY && !booked) {
+        if (command.kind() != Report.Source.SHEET_SHOWS_BOOKED && !booked) {
             throw new ConflictException(where + " already shows as free in the app.");
         }
         SubmitCommand slot = new SubmitCommand(venue.id(), command.court(), command.startTime(), Report.PlayType.SINGLES,

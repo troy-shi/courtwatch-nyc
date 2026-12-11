@@ -56,7 +56,7 @@
         <div>Add bookings to your calendar</div>
       </div>
     </div>
-    <div class="foot">Sign the sheet. Write the code. Send a photo.</div>
+    <div class="foot">Sign the sheet. Send a photo. Play.</div>
   </div>
 </div>
 <script>
@@ -139,7 +139,7 @@
     <img alt="QR code that opens CourtWatch NYC" id="qr">
     <div>
       <h2>Open on your phone</h2>
-      <p class="muted">Scan the code with your phone's camera. On a local demo, the phone must be on the same Wi-Fi.</p>
+      <p class="muted">Scan the code with your phone's camera.</p>
       <code id="shareUrl"></code>
     </div>
   </section>
@@ -161,6 +161,9 @@
   // Current hour on the server clock (so the demo test clock counts), advanced by the time the page has been open.
   let serverMinutes;
   const serverHour = () => Math.floor(serverMinutes() / 60);
+
+  /** Under a tenth of a mile, miles say 0.0: feet (rounded to 50) tell near from very near. */
+  const distanceText = (miles) => miles < 0.1 ? Math.max(50, Math.round(miles * 5280 / 50) * 50) + ' ft away' : miles.toFixed(1) + ' mi away';
 
   function hourChips(card) {
     if (!card.published) return '<p class="muted">No sheet published for today yet.</p>';
@@ -240,11 +243,12 @@
       const v = c.venue;
       const link = 'venue.html?v=' + encodeURIComponent(v.slug);
       const pills = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes), 'Permit required']
-        .concat(c.distance !== undefined ? [c.distance.toFixed(1) + ' mi away'] : []);
+        .concat(c.distance !== undefined ? [distanceText(c.distance)] : []);
+      const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + v.latitude + ',' + v.longitude;
       return '<article class="venue-card">'
         + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
         + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
-        + '<div class="muted">' + CW.escape(v.address) + '</div>'
+        + '<div class="muted">' + CW.escape(v.address) + ' · <a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></div>'
         + '<div class="pills">' + pills.map((p) => '<span class="pill">' + CW.escape(p) + '</span>').join('') + '</div>'
         + hourChips(c)
         + '<a class="button card-cta" href="' + link + '">Open the court sheet</a></div></article>';

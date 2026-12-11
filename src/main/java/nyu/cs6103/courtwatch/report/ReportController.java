@@ -83,7 +83,10 @@ public class ReportController {
         return reportService.submit(currentAccounts.require(authentication), command, photo);
     }
 
-    /** kind: SHEET_SHOWS_BOOKED (the app shows the hour free) or SHEET_SHOWS_EMPTY (the app shows it booked). */
+    /**
+     * kind: SHEET_SHOWS_BOOKED (the app shows the hour free), or, where the app shows it booked, SHEET_SHOWS_EMPTY
+     * (nobody signed the line) or SHEET_SHOWS_OTHER (other players signed it).
+     */
     @PostMapping(path = "/sheet-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ReportService.SubmitResult sheetCheck(

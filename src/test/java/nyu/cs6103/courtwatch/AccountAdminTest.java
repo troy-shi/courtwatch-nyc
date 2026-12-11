@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Files;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -28,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.admin.AccountAdminService;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
@@ -48,6 +50,8 @@ class AccountAdminTest extends PostgresIntegrationTest {
     private ConfirmationService confirmations;
     @Autowired
     private PasswordEncoder passwords;
+    @Autowired
+    private EvidenceStorage storage;
 
     private MockHttpServletRequestBuilder as(Account admin, MockHttpServletRequestBuilder request) {
         return request.with(csrf()).with(user(admin.email()).roles("ADMIN")).contentType(MediaType.APPLICATION_JSON);
@@ -154,6 +158,28 @@ class AccountAdminTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void aNewPermitNumberCarriesTodaysBookingSoTheOneADayRuleStillHolds() throws Exception {
+        Account admin = admin();
+        publishDay(admin);
+        Account dana = player("Dana Example", "NYC-7100");
+        Account partner = player("Blair Sample", "NYC-7101");
+        long reportId = submitMatchingSingles(dana, participant(partner), 2, "10:00").reportId();
+        confirmations.confirm(reportId, null);
+
+        mvc.perform(as(admin, put("/api/admin/accounts/" + dana.id())).content("""
+                {"fullName":"Dana Example","permitNumber":"NYC-7199","email":"dana@courtwatch.test"}
+                """)).andExpect(status().isOk());
+
+        assertThat(count("SELECT count(*) FROM session_participants WHERE account_id = " + dana.id()
+                + " AND permit_number = 'NYC-7199' AND released_at IS NULL")).isEqualTo(1);
+        // Under the new number, a second booking today is still refused by the same unique index.
+        Account other = player("Other Partner", "NYC-7102");
+        long second = submitMatchingSingles(accounts.findById(dana.id()).orElseThrow(), participant(other), 3, "12:00")
+                .reportId();
+        assertThat(confirmations.confirm(second, null).outcome()).isNotEqualTo(ConfirmationService.Outcome.CONFIRMED);
+    }
+
+    @Test
     void deletingRemovesAnUnusedAccountAndErasesAUsedOneButKeepsItsRecords() throws Exception {
         Account admin = admin();
         publishDay(admin);
@@ -162,6 +188,9 @@ class AccountAdminTest extends PostgresIntegrationTest {
         Account partner = player("Blair Sample", "TEST-1002");
         long reportId = submitMatchingSingles(used, participant(partner), 2, "10:00").reportId();
         long sessionId = confirmations.confirm(reportId, null).sessionId();
+        String photoName = jdbc.sql("SELECT storage_name FROM evidence_files WHERE report_id = :id").param("id", reportId)
+                .query(String.class).single();
+        assertThat(Files.exists(storage.resolve("original", photoName))).isTrue();
 
         mvc.perform(as(admin, delete("/api/admin/accounts/" + unused.id())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("REMOVED"));
@@ -181,6 +210,10 @@ class AccountAdminTest extends PostgresIntegrationTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM audit_events WHERE aggregate_type = 'ACCOUNT' AND aggregate_id = "
                 + used.id() + " AND details LIKE '%TEST-1001%'")).isZero();
+        // The photo the player sent shows their handwriting: its file is gone, the row says it was erased.
+        assertThat(count("SELECT count(*) FROM evidence_files WHERE report_id = " + reportId
+                + " AND processing_status = 'ERASED'")).isEqualTo(1);
+        assertThat(Files.exists(storage.resolve("original", photoName))).isFalse();
 
         // The freed permit number can belong to a new account; a deleted account cannot be changed again.
         add(admin, "TEST-1001", "a-new-player-1").andExpect(status().isCreated());

@@ -102,6 +102,14 @@ public class SessionChangeService {
 
     /** An administrator ends an active session; its open warnings are dismissed with it. */
     public ChangeResult revoke(long sessionId, long adminId, String reason) {
+        return revoke(sessionId, adminId, reason, false);
+    }
+
+    /**
+     * With warnReporter, the player who reported the booking also gets a confirmed warning for a false report, in the
+     * same transaction: one step for an administrator who has seen that the booking does not match the sheet.
+     */
+    public ChangeResult revoke(long sessionId, long adminId, String reason, boolean warnReporter) {
         long reportId = sessions.findById(sessionId)
                 .orElseThrow(() -> ApiException.notFound("Session not found."))
                 .sourceReportId();
@@ -117,8 +125,13 @@ public class SessionChangeService {
             reports.updateStatus(reportId, Report.Status.REVOKED, safeReason, now);
             reports.markReviewed(reportId, adminId, now);
             int dismissed = warnings.dismissOpenForSession(sessionId, adminId, now);
+            boolean warned = warnReporter && Report.Source.PLAYER.name().equals(session.source());
+            if (warned) {
+                warnings.insertConfirmedReportWarning(reportId, session.reporterId(), adminId, now);
+            }
             audit.record(adminId, "SESSION_REVOKED", "SESSION", sessionId,
-                    safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed + ")", now);
+                    safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed
+                            + (warned ? ", reporter warned" : "") + ")", now);
             notifyPlayers(BackgroundJob.NOTIFY_SESSION_REVOKED, session.id(), now);
             publish(session.scheduleId(), "revoked");
             return new ChangeResult(reportId, Change.REVOKED, sessionId);

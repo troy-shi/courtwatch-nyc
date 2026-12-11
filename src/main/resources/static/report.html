@@ -30,13 +30,6 @@
         <label for="time">Start time</label>
         <select id="time"></select>
       </div>
-      <div id="kindBox" hidden>
-        <label for="kind">On the paper sheet, this hour is</label>
-        <select id="kind">
-          <option value="SHEET_SHOWS_BOOKED">Signed (the app shows it free)</option>
-          <option value="SHEET_SHOWS_EMPTY">Empty (the app shows it booked)</option>
-        </select>
-      </div>
       <div id="playTypeBox">
         <label for="playType">Play type</label>
         <select id="playType">
@@ -51,6 +44,10 @@
           <option value="1">1 hour</option>
         </select>
       </div>
+    </div>
+    <div id="kindBox" hidden>
+      <label for="kind">What is on this line of the paper sheet?</label>
+      <select id="kind"></select>
     </div>
     <p class="muted" id="slotState" role="status"></p>
     <div id="playersBox">
@@ -112,7 +109,13 @@
   // A sheet check: the paper sheet and the app disagree about one court hour, and an administrator fixes the app.
   const checking = () => document.querySelector('input[name="mode"]:checked').value === 'check';
   const KIND_TEXT = { SHEET_SHOWS_BOOKED: 'signed on the paper sheet, free in the app',
-    SHEET_SHOWS_EMPTY: 'empty on the paper sheet, booked in the app' };
+    SHEET_SHOWS_EMPTY: 'empty on the paper sheet, booked in the app',
+    SHEET_SHOWS_OTHER: 'signed by other players on the paper sheet, booked by someone else in the app' };
+  /** What the sheet can show that the app does not, by whether the app shows the hour booked. */
+  const KIND_CHOICES = {
+    free: [['SHEET_SHOWS_BOOKED', 'Someone signed it']],
+    booked: [['SHEET_SHOWS_EMPTY', 'Nobody signed it'], ['SHEET_SHOWS_OTHER', 'Different players signed it']],
+  };
   const LIMITS = { SINGLES: [2, 2], DOUBLES: [4, 8] };
   let user;
   let venues = [];
@@ -135,12 +138,12 @@
   /**
    * What today's public sheet already says about the chosen court: hours someone else already holds are greyed out
    * as booked and cannot be chosen (the server refuses them too), and the chosen hours' state is explained. A sheet
-   * check that the sheet line is empty is the opposite: only hours the app shows as booked can be chosen.
+   * check can be about any hour that has not ended, booked or free: what the sheet may show instead follows from it.
    */
   async function showSlotState() {
     const grid = await CW.api('/api/public/venues/' + encodeURIComponent(els.venue.value) + '/schedules/' + today).catch(() => null);
-    const hours = !checking() && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
-    const onlyBooked = checking() && els.kind.value === 'SHEET_SHOWS_EMPTY';
+    const check = checking();
+    const hours = !check && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
     const court = Number(els.court.value);
     const onCourt = grid && grid.published ? grid.cells.filter((c) => c.court === court) : [];
     const booked = new Set(onCourt.filter((c) => c.state === 'CONFIRMED' || c.state === 'CONFLICT').map((c) => c.time));
@@ -149,22 +152,32 @@
     for (const option of els.time.options) {
       const ended = Number(option.value.slice(0, 2)) < nowHour;
       const taken = span(option.value).some((t) => booked.has(t));
-      option.disabled = ended || taken !== onlyBooked;
-      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : onlyBooked ? ' (free)' : '');
+      option.disabled = ended || (taken && !check);
+      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : check ? ' (free)' : '');
     }
     let text = '';
     if (wanted && els.time.selectedOptions[0]?.disabled && !(Number(wanted.slice(0, 2)) < nowHour)) {
       els.time.value = [...els.time.options].find((o) => !o.disabled && o.value > wanted)?.value
         ?? [...els.time.options].find((o) => !o.disabled)?.value ?? '';
-      text = 'Court ' + court + ' at ' + wanted + (onlyBooked ? ' shows as free in the app' : ' is already booked')
-        + (els.time.value ? (onlyBooked ? '; the next booked hour is selected.' : '; the next free hour is selected.') : '.');
+      text = 'Court ' + court + ' at ' + wanted + ' is already booked'
+        + (els.time.value ? '; the next free hour is selected. If the paper sheet disagrees, choose “The sheet doesn\'t match the app”.' : '.');
     }
-    if (onlyBooked && !els.time.value) text = 'No hour on court ' + court + ' shows as booked in the app.';
+    if (check) {
+      const choices = KIND_CHOICES[booked.has(els.time.value) ? 'booked' : 'free'];
+      const kept = els.kind.value;
+      els.kind.innerHTML = '';
+      for (const [value, label] of choices) els.kind.add(new Option(label, value));
+      if (choices.some(([value]) => value === kept)) els.kind.value = kept;
+    }
     const cells = onCourt.filter((c) => span(els.time.value || '00:00').includes(c.time));
     const where = 'Court ' + court + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: els.time.value }).time;
     if (grid && !grid.published) text = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
     else if (!text && cells.some((c) => c.pendingReports)) text = "Another player's report for " + where + ' is being checked.';
     else if (!text && cells.some((c) => c.state === 'OBSERVED_BLANK')) text = where + ' was last seen blank on the sheet.';
+    else if (!text && check && els.time.value) {
+      text = 'Court ' + court + ' at ' + els.time.value + (booked.has(els.time.value) ? ' is booked in the app.'
+        : ' is free in the app. If nobody signed it on paper either, there is nothing to fix.');
+    }
     els.slotState.textContent = text;
   }
 

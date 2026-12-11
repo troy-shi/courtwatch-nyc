@@ -8,7 +8,7 @@ window.CourtGrid = (() => {
     return value ? new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
   }
 
-  function render(grid, gridEl, clickable) {
+  function render(grid, gridEl, clickable, now) {
     if (!grid.published) {
       gridEl.innerHTML = '<p class="muted">No sheet has been published for today yet. An administrator publishes each day\'s sheet.</p>';
       return;
@@ -57,6 +57,17 @@ window.CourtGrid = (() => {
       row.classList.add('focus');
       scrolled = true;
     }
+    // Otherwise the sheet opens at the current hour (the last hour that has started), inside its own scroll box.
+    const hour = now && grid.hours.filter((h) => h <= now.slice(0, 5)).pop();
+    const current = hour && document.getElementById('t' + hour);
+    if (current) {
+      current.classList.add('now');
+      if (!scrolled) {
+        const head = gridEl.querySelector('thead');
+        gridEl.scrollTop += current.getBoundingClientRect().top - gridEl.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
+        scrolled = true;
+      }
+    }
   }
 
   function cellAt(gridEl, key) {
@@ -98,14 +109,15 @@ window.CourtGrid = (() => {
 
   /**
    * Loads one venue's grid for date() now and on every server push, then calls onLoad(grid);
-   * returns a function that reloads it (the kiosk calls it when the day changes).
+   * returns a function that reloads it (the kiosk calls it when the day changes). now() gives the server's clock
+   * time, so the current hour is marked and the sheet opens there.
    */
-  function mount({ gridEl, statusEl, venue, date, clickable = false, onLoad = () => {} }) {
+  function mount({ gridEl, statusEl, venue, date, now = () => null, clickable = false, onLoad = () => {} }) {
     if (clickable) enableKeyboard(gridEl);
     let stream;
     const load = async () => {
       const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/' + date());
-      render(grid, gridEl, clickable);
+      render(grid, gridEl, clickable, now());
       onLoad(grid);
     };
     const subscribe = () => {

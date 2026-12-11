@@ -109,12 +109,20 @@ public class AccountRepository {
     }
 
     /** Throws DuplicateKeyException when another account already uses the permit number or the email. */
+    /**
+     * Also moves the account's live bookings to the new permit number: the one-session-per-day index counts permit
+     * numbers, so a booking left under the old number would let the player book again today under the new one.
+     */
     public void updateDetails(long id, String fullName, String permitNumber, String email) {
         jdbc.sql("UPDATE accounts SET full_name = :name, permit_number = :permit, email = :email WHERE id = :id")
                 .param("id", id)
                 .param("name", fullName.trim())
                 .param("permit", normalizePermit(permitNumber))
                 .param("email", normalizeEmail(email))
+                .update();
+        jdbc.sql("UPDATE session_participants SET permit_number = :permit WHERE account_id = :id AND released_at IS NULL")
+                .param("id", id)
+                .param("permit", normalizePermit(permitNumber))
                 .update();
     }
 

@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
 
-/** Profile pictures are public, like display names. Each upload gets a new name, so they cache well. */
+/**
+ * Profile pictures are public, like display names, and so are venue cover pictures. Each upload gets a new name,
+ * so they cache well.
+ */
 @RestController
 public class AvatarController {
 
@@ -32,6 +35,20 @@ public class AvatarController {
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
+                .body(new FileSystemResource(file));
+    }
+
+    public static final String COVERS = "covers";
+
+    @GetMapping("/api/public/covers/{name}")
+    public ResponseEntity<FileSystemResource> cover(@PathVariable String name) {
+        Path file = storage.resolve(COVERS, name);
+        if (!name.endsWith(".jpg") || !Files.isRegularFile(file)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
                 .body(new FileSystemResource(file));
     }

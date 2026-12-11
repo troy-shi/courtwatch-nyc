@@ -1,8 +1,10 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`、`docs/CODE_TOUR.md`（代码讲解路线）。更新于 2026-12-10 晚（展示前）。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`、`docs/CODE_TOUR.md`（代码讲解路线）。更新于 2026-12-10 深夜（展示后）。
 
 **Git**：在 `feature/first-working-version` 上做，12-10 已全部推到 GitHub，并通过 PR #4 合并进了 `main`（GitHub 首页显示新 README）。合并后分支上又多了几个提交（网站截图、简报），`main` 落后它几个提交；要更新首页就再开 PR 合并。本地有备份分支 `backup/before-scrub-2026-12-10`（推送前把用户的发件邮箱从历史里清掉，这是清理前的样子，可以删）。
+
+**12-10 深夜（展示后）本地改动，还没提交、没部署**（线上还是 230bf6f / V19）：签到表核对能选所有没结束的时段，新增第三种"签的是别的球员"（V20）；管理员"撤销并警告"（直接给已确认的警告）；场地表打开停在当前时间（表格自己滚动，表头固定）；首页近距离用英尺、卡片加 Directions；改姓名后马上显示新名；管理员打开球员页也有 demo 提示条；改 permit 时没结束的场次跟着换号；删除账号时删掉他上传的签到表照片（V20 加 `ERASED`）；场地封面改成上传（`/api/public/covers/`）；中文翻译补齐（账号页、密码页、整个管理员页）。测试 99 个全过。本地数据库已迁到 V20。问老师最终要交什么的草稿：`docs/FINAL_SUBMISSION_QUESTION.md`。
 
 ## 工作规则（必须遵守）
 
@@ -34,7 +36,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 95 个测试
+./mvnw test                   # 99 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -63,7 +65,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 技术要点
 
-- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V19；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
+- 纯 JDBC（`JdbcClient`）+ `TransactionTemplate`，不用 JPA。Flyway 迁移 V1–V20；新增迁移要改 `CourtWatchNycApplicationTests` 的数量。
 - 抢场由 PostgreSQL 约束决定（`confirmed_slots` 唯一键、部分唯一索引）。双打两个小时在同一事务里写。加锁顺序：先 report 行，再 session 行。报告只追加、只改状态；冲突保留为 `CONFLICT`。
 - 后台任务和业务改动在同一事务里入队，用 `FOR UPDATE SKIP LOCKED` 领取。`ConfirmationService` 不能注入 `JobDispatcher`（循环依赖）。SSE 只在提交后发送（`ScheduleEvents.publishAfterCommit`）。业务时间用注入的 `Clock`（演示可调），任务队列用真实时间；页面用 `/api/public/config` 的 `today`/`now`。
 - 账号（V19）：`AccountAdminService` 加/改/停用/删除；删除用 savepoint 接住外键拒绝，用过的账号改为抹掉个人信息（状态 `DELETED`，"Deleted player"），连参与者表里的 permit、名字和审计详情一起抹。设置密码链接表 `password_links`（只存 SHA-256，24 小时、一次，密钥在 `#` 后面）；忘记密码每个账号 1 分钟最多 1 封（一条 SQL 判断并写入）。演示数据按角色找管理员（改了管理员邮箱不会多建一个）。邮箱验证码只用于"改邮箱"。
@@ -76,11 +78,22 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - **演示分设备**：手机登录 test1 / 1 上报和签到，数据线 + QuickTime 投到电脑；电脑登录管理员 ADMIN1 / 1，一个标签页开 6 MetroTech 场地表，一个开管理员页（测试时钟 20:50 → 21:02，结束后 Back to real time）。演示第 2 步拍 Fort Greene 12-10 的表（人不在那里被拒），第 3 步拍 12-09 的旧表（没有当天码被拒）。
 - 问老师的问题：`docs/QUESTIONS_FOR_INSTRUCTOR.md`（剩 6 条）。
 
-## 待办（详情在 issue #1「展示后再做」）
+## 12-10 晚上的新情况（另一个对话补充）
 
+- **工作区有一大批没提交的改动，不是这个对话做的**：迁移 `V20__sheet_check_other_players_and_erased_photos.sql`（签到表核对新增 `SHEET_SHOWS_OTHER`、删账号时一并删掉照片）、20 多个 Java/页面/测试文件、`docs/FINAL_SUBMISSION_QUESTION.md`（问老师最终要交什么的草稿）。新对话接手时先 `git status` / `git diff` 看清楚，跑 `./mvnw test`，确认没问题再提交；V20 还没部署到线上。
+- **幻灯片**：用户自己重排过（加了网络、多线程、事务、安全四页例子，Thank you 放到最后）。"局限"那页 12-10 删掉了，现在 **21 页**：…17 测试 → 18 What comes next → 19 防作弊 → 20 账号管理 → 21 Thank you（18–20 是备用页）。What comes next 左边三条：Password-reset emails from the site's own address / Test accounts for the instructor / The court sheet opens at the current hour。
+- **平板用的 PDF 讲稿**不在项目里：`/Users/a./.codex/visualizations/2026/12/10/01a261e7-dcc1-7253-b516-19da66044da6/courtwatch-script/CourtWatch_NYC_Speaking_Notes.pdf`，改 `script-data.json` 后用 `node build-pdf.cjs` 重新生成（22 页，页码自动跟幻灯片数）。12-10 改过：签到写成"已做好、今天不演示"（之前误写成"还在完善"），删掉局限页并重新编号。改前的备份在 scratchpad。
+- **警告**：用户决定展示时不演示，说法是"功能有，今天不演示，下周把管理员流程改简单"。真正要改的已记进 issue #1：管理员能直接"撤销并警告"、签到表核对两个选项容易选反、警告发邮件。
+- **线上数据**：test1 + test2 有 6 MetroTech 12-10 20:00 的 6 号场（演示用）。test3 发过几条签到表核对：误录的 1 号场 20:00 预约（会话 6379、报告 6394）和 3 号场核对（6395）已由 Claude 按网站撤销/拒绝的规则在数据库里改掉，改前备份 `~/backups/courtwatch-2026-12-10-before-undo.dump`；#6396（6 号场 21:00，"纸上有人签"）请用户在管理员页点 Reject，可能还挂着。管理员页上"待审核 7 / 有争议 21 / 警告 24"大多是之前测试留下的旧数据。
+- **本地 8080 服务器已经停了**；线上不受影响。
+- **用户想真正学会讲自己的代码**（教授问 REST API 用在哪没答上来）。建议：开对话按 `docs/CODE_TOUR.md` 带着走一遍请求，教 REST（`@RestController`、GET/POST/PUT/DELETE、JSON）、三层、事务、线程池、SSE、唯一约束，再出题考。说明见记忆 explain-style。
+
+## 待办：展示后再做（2026-12-11 起，详情在 issue #1）
+
+- 个人资料编辑功能保留（头像、显示名、简介、姓名、邮箱、密码）；改名回显旧名已修好，邮箱验证码要等发信配好再测。issue #1 已用 `gh` 更新到 12-10 深夜的状态。
+- 还没做、要用户决定的：permit 叫法（网站多处写成真的 NYC Parks permit）；管理员页太长；页脚的设计和语言切换器去不去。
 - 网站发信（见上面"邮件现状"）。
 - 最终提交前给老师准备测试账号（两个球员 + 管理员，用用户新注册的邮箱），交之前去掉线上邮件转发，先处理 test2–test50 的 @gmail.com 邮箱。
 - 线上密码都是 `1`：要不要改、线上保留多久；Home Test 场地删不删；本地演示数据要不要重置。
-- 小改进：新页面的中文翻译、管理员打开球员页时 demo 提示条不见了、改 permit 后当天旧号的问题、场地表打开就停在当前时间、管理员页太长、首页 0.0 mi。
-- 等用户决定删不删：kiosk 页、日历导出、改球员名单、改邮箱、清除空白行、个人简介。备用录屏还没做。
+- 等用户决定删不删：kiosk 页、日历导出、改球员名单、清除空白行。改邮箱、个人简介等个人资料功能已决定保留。备用录屏还没做。
 - 以后（企业级）：ECS + RDS + S3、Redis 推送、Secrets Manager、自有域名、CI/CD、监控。

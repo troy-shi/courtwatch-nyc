@@ -49,8 +49,9 @@ const CW = (() => {
   }
 
   let mePromise;
-  function me() {
-    if (!mePromise) mePromise = api('/api/auth/me');
+  /** The signed-in user, fetched once per page; fresh = true fetches it again after the user changed their account. */
+  function me(fresh = false) {
+    if (!mePromise || fresh) mePromise = api('/api/auth/me');
     return mePromise;
   }
 
@@ -101,7 +102,7 @@ const CW = (() => {
     'After the start time, check in from the courts. A missed check-in creates a warning that an administrator reviews.':
       '开场后在球场签到。没有签到会产生一条警告，由管理员审核。',
     'Open on your phone': '在手机上打开',
-    "Scan the code with your phone's camera. On a local demo, the phone must be on the same Wi-Fi.": '用手机相机扫描二维码。本地演示时，手机需要和电脑连同一个 Wi-Fi。',
+    "Scan the code with your phone's camera.": '用手机相机扫描二维码。',
     'Court sheet': '场地表', 'Live updates on': '实时更新中', 'Reconnecting…': '正在重新连接…',
     'Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.':
       '点一个时段可以上报，或查看是谁预约的。用键盘时，方向键可以在时段之间移动。',
@@ -172,13 +173,158 @@ const CW = (() => {
     'Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.':
       '没有待处理的事项。有新的会显示在这里，每个页面顶部的「管理」旁边也会出现数字。',
     'the paper sheet and the app disagree': '纸质签到表和网站对不上',
+    'Forgot your password?': '忘记密码？',
+    'Enter your permit number or email. We email the account a link to choose a new password; it works once, within 24 hours.': '输入许可证号或邮箱。我们会给这个账号的邮箱发一个设置新密码的链接，24 小时内有效，只能用一次。',
+    'Email me a link': '给我发链接',
+    'Back to sign in': '返回登录',
+    'If there is an account with that permit number or email, a link is on its way to its email. Check your inbox (and spam) in a minute.': '如果有这个许可证号或邮箱的账号，链接已经发到它的邮箱。请一分钟后查看收件箱（和垃圾邮件）。',
+    'Set your password': '设置密码',
+    'Choose a password with at least 8 characters. Afterwards you sign in with your permit number or your email.': '设置一个至少 8 位的密码。之后用许可证号或邮箱登录。',
+    'New password': '新密码',
+    'Type it again': '再输入一次',
+    'Set password': '设置密码',
+    'Open this page from the link in your email, or ask for a new link on the sign-in page.': '请从邮件里的链接打开这个页面，或者在登录页重新申请链接。',
+    'The two passwords are not the same.': '两次输入的密码不一样。',
+    'Public profile': '公开资料',
+    'Anyone can see your display name and picture next to your bookings. Your name on the sheet is shown only to signed-in users, and your permit number only to administrators.': '所有人都能在你的预约旁看到显示名和头像。签到表上的姓名只有登录用户能看到，许可证号只有管理员能看到。',
+    'Profile picture (JPEG or PNG)': '头像（JPEG 或 PNG）',
+    'Upload picture': '上传头像',
+    'Remove picture': '删除头像',
+    'Display name': '显示名',
+    'About you (optional)': '个人简介（可选）',
+    'Save profile': '保存资料',
+    'Level 3.5, usually mornings at Fort Greene': '水平 3.5，通常早上在 Fort Greene',
+    'No display name yet': '还没有显示名',
+    'Name': '姓名',
+    'Use the name you write on the paper sheet. New reports are matched against it.': '填你在纸质签到表上写的名字，新的上报会和它对照。',
+    'Name as written on the sheet': '签到表上写的姓名',
+    'Save name': '保存姓名',
+    'Name saved.': '姓名已保存。',
+    'Email': '邮箱',
+    'We send a code to the new address. After the change, sign in again with the new email or your permit number.': '我们会给新邮箱发一个验证码。改好后，请用新邮箱或许可证号重新登录。',
+    'New email': '新邮箱',
+    'Email me a code': '给我发验证码',
+    '6-digit code from the email': '邮件里的 6 位验证码',
+    'Change email': '修改邮箱',
+    'Email changed. Please sign in again with the new address.': '邮箱已修改。请用新邮箱重新登录。',
+    'Demo server without email: the code is printed in the server log.': '演示服务器没有配邮件：验证码写在服务器日志里。',
+    'Current password': '当前密码',
+    'New password (at least 8 characters)': '新密码（至少 8 位）',
+    'Change password': '修改密码',
+    'Password changed.': '密码已修改。',
+    'Choose a picture first.': '请先选择一张图片。',
+    'What is on this line of the paper sheet?': '纸质签到表上这一行是什么情况？',
+    'What are you sending?': '你要发送什么？',
+    'Someone signed it': '有人签了',
+    'Nobody signed it': '没有人签',
+    'Different players signed it': '签的是别的球员',
+    'Back to start': '回到开始',
+    "See today's sheet": '查看今天的场地表',
+    'RESOLVED': '已处理',
+    'Accounts': '账号',
+    'Search by name, email, or permit': '按姓名、邮箱或许可证号搜索',
+    'Add account': '添加账号',
+    'Name on the sheet': '签到表上的姓名',
+    'Permit': '许可证号',
+    'Status': '状态',
+    '← Previous': '← 上一页',
+    'Next →': '下一页 →',
+    'Name on the paper sheet': '纸质签到表上的姓名',
+    'Save changes': '保存修改',
+    'Email a link to set it (works once, within 24 hours)': '发邮件链接让球员自己设置（24 小时内有效，只能用一次）',
+    'I give the player a password in person': '我当面告诉球员密码',
+    'Password (at least 8 characters)': '密码（至少 8 位）',
+    'Send link': '发送链接',
+    'Account': '账号',
+    'Disabled: the player cannot sign in until you enable the account again. Delete cannot be undone.': '停用：重新启用之前球员不能登录。删除后不能恢复。',
+    'Disable account': '停用账号',
+    'Enable account': '启用账号',
+    'Delete account': '删除账号',
+    'Account disabled.': '账号已停用。',
+    'Account enabled.': '账号已启用。',
+    'Active': '正常',
+    'Disabled': '已停用',
+    'Deleted': '已删除',
+    'No accounts found.': '没有找到账号。',
+    'Revoke session': '撤销场次',
+    'Revoke and warn the reporter': '撤销并警告上报人',
+    'Revoke and warn': '撤销并警告',
+    'Cover picture (optional, JPEG or PNG)': '封面图片（可选，JPEG 或 PNG）',
+    'No cover picture.': '没有封面图片。',
+    'Revoke the booking and mark it booked from the sheet': '撤销这条预约，按签到表标成已约',
+    'Sign the sheet. Send a photo. Play.': '在签到表上签名，拍照上报，然后打球。',
+    'Demo test clock': '演示测试时钟',
+    "Publish a day's sheet": '发布某一天的签到表',
+    'Reports waiting for review': '待审核的上报',
+    'Disputed reports': '有争议的上报',
+    'Confirmed sessions': '已确认的场次',
+    'Transcribe the whole sheet': '录入整张签到表',
+    'Warnings and appeals to decide': '待决定的警告和申诉',
+    'Venues': '场地',
+    'Change log': '改动记录',
+    'Set server time': '设置服务器时间',
+    'Set time': '设置时间',
+    'Back to real time': '回到真实时间',
+    'Test clock set.': '测试时钟已设置。',
+    'Date': '日期',
+    'Publish': '发布',
+    'Published.': '已发布。',
+    'Nothing to review.': '没有待审核的。',
+    'No disputed reports.': '没有有争议的上报。',
+    'Reports that lost a slot or broke the one-session-per-day rule. After the session holding the slot is cancelled or revoked, you can approve one of these instead.': '没抢到时段或违反"每天一场"规则的上报。占着这个时段的场次被取消或撤销后，可以改为批准其中一条。',
+    'Approve': '批准',
+    'Approve instead': '改为批准',
+    'Reject': '驳回',
+    'Reject as suspected false report': '当作虚假上报驳回',
+    'Show sessions': '显示场次',
+    'No confirmed sessions on this date.': '这一天没有已确认的场次。',
+    'Add bookings by people who do not use the app, and rows observed blank.': '录入不用网站的人的预约，以及看到是空着的行。',
+    'Start': '开始',
+    'Row': '这一行',
+    'Booked, singles': '已约，单打',
+    'Booked, doubles, 2 hours': '已约，双打，2 小时',
+    'Booked, doubles, 1 hour': '已约，双打，1 小时',
+    'Blank (shows as Available)': '空着（显示为空闲）',
+    'Clear an earlier blank (back to Unknown)': '清除之前的"空着"（回到未知）',
+    'Record row': '记录这一行',
+    'missed check in': '没有签到',
+    'suspected false report': '疑似虚假上报',
+    'PENDING': '待处理',
+    'EXPLAINED': '已解释',
+    'APPEALED': '已申诉',
+    'Confirm warning': '确认警告',
+    'Dismiss': '撤销警告',
+    'No open warnings or appeals.': '没有待处理的警告或申诉。',
+    'Courts players can choose. A new court count or opening time applies to sheets published afterwards.': '球员可以选的场地。改了场地数或开放时间，之后发布的签到表才会用新的。',
+    'Edit': '编辑',
+    'Open page': '打开页面',
+    'Every decision and change, newest first.': '所有决定和改动，最新的在前。',
+    'Refresh': '刷新',
+    'No changes yet.': '还没有改动。',
+    'Add a venue': '添加场地',
+    'Short name for links': '链接里用的短名',
+    'Address': '地址',
+    'Introduction': '介绍',
+    'Latitude': '纬度',
+    'Longitude': '经度',
+    'Area radius (m)': '范围半径（米）',
+    'Opens': '开门',
+    'Closes': '关门',
+    'Save venue': '保存场地',
+    'Clear form': '清空表单',
+    'singles': '单打',
+    'doubles': '双打',
+    'ACTIVE': '进行中',
+    'from sheet transcription': '来自录入整张表',
+    'Players:': '球员：',
   };
   const SHEET_KIND_ZH = { 'signed on the paper sheet, free in the app': '纸上有人签了，网站显示空着',
-    'empty on the paper sheet, booked in the app': '纸上空着，网站显示已约' };
+    'empty on the paper sheet, booked in the app': '纸上空着，网站显示已约',
+    'signed by other players on the paper sheet, booked by someone else in the app': '纸上签的是别的球员，网站显示别人约了' };
   const WEEKDAY_ZH = { Mon: '周一', Tues: '周二', Wednes: '周三', Thurs: '周四', Fri: '周五', Satur: '周六', Sun: '周日' };
   const ZH_PATTERNS = [
     [/^(\d+) of (\d+) booked$/, '已约 $1/$2'], [/^(\d+)\/(\d+) booked$/, '已约 $1/$2'],
-    [/^(\d\d:\d\d): (\d+) of (\d+) courts booked(, (\d+) seen free)?$/, (m, t, b, c, x, f) => t + '：' + c + ' 片中已约 ' + b + ' 片' + (f ? '，' + f + ' 片看到空着' : '')], [/^(\d+) courts$/, '$1 片场地'], [/^([\d.]+) mi away$/, '距离 $1 英里'],
+    [/^(\d\d:\d\d): (\d+) of (\d+) courts booked(, (\d+) seen free)?$/, (m, t, b, c, x, f) => t + '：' + c + ' 片中已约 ' + b + ' 片' + (f ? '，' + f + ' 片看到空着' : '')], [/^(\d+) courts$/, '$1 片场地'], [/^([\d.]+) mi away$/, '距离 $1 英里'], [/^(\d+) ft away$/, '距离 $1 英尺'],
     [/^Court (\d+)$/, '$1 号场'], [/^(\d+) seen free$/, '$1 片看到空着'],
     [/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d+)$/, (m, mon, day) => ('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(mon) / 3 + 1) + '月' + day + '日'],
     [/^Usually busy on (\w+)days(, by hour)?$/, (m, d, by) => WEEKDAY_ZH[d] + '通常有多忙' + (by ? '（按小时）' : '')],
@@ -204,8 +350,25 @@ const CW = (() => {
     [/^Court (\d+) at (\d\d:\d\d) shows as free in the app(; the next booked hour is selected)?\.$/, (m, c, t, next) => c + ' 号场 ' + t + ' 在网站上是空的' + (next ? '，已改选下一个已约的时段。' : '。')],
     [/^No hour on court (\d+) shows as booked in the app\.$/, '$1 号场今天在网站上没有已约的时段。'],
     [/^Court (\d+) at (\d\d:\d\d) already shows as (booked|free) in the app\.$/, (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上已经显示' + (s === 'booked' ? '已约' : '空着') + '。'],
+    [/^Player (\d+) name$/, '球员 $1 的名字'],
+    [/^(.+) · permit (.+) · (.+@.+)$/, '$1 · 许可证 $2 · $3'],
+    [/^Code sent to (.+)\. It is valid for (\d+) minutes\.$/, '验证码已发到 $1，$2 分钟内有效。'],
+    [/^Page (\d+) of (\d+) · (\d+) accounts$/, '第 $1/$2 页 · 共 $3 个账号'],
+    [/^(Active|Disabled|Deleted) · added (.+)$/, (m, st, d) => ({ Active: '正常', Disabled: '已停用', Deleted: '已删除' })[st] + ' · 添加于 ' + d],
+    [/^Players: (.+)$/, '球员：$1'],
+    [/^Server time: (.+) \((test clock|real time)\)$/, (m, t, k) => '服务器时间：' + t + (k === 'test clock' ? '（测试时钟）' : '（真实时间）')],
+    [/^(singles|doubles), (\d) h by (.+)$/, (m, t, h, who) => (t === 'singles' ? '单打' : '双打') + '，' + h + ' 小时，上报人 ' + who],
+    [/^Appeal: (.+)$/, (m, t) => '申诉：' + (t === 'missed check in' ? '没有签到' : t === 'suspected false report' ? '疑似虚假上报' : t)],
+    [/^Another confirmed session already holds this court and time\.$/, '另一个已确认的场次已经占了这个场地和时间。'],
+    [/^Court (\d+) at (\d\d:\d\d) is (booked|free) in the app\.( If nobody signed it on paper either, there is nothing to fix\.)?$/,
+      (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上显示' + (s === 'booked' ? '已约。' : '空着。如果纸上也没人签，就不用核对。')],
+    [/^Court (\d+) at (\d\d:\d\d) is already booked; the next free hour is selected\. If the paper sheet disagrees, choose “The sheet doesn't match the app”\.$/,
+      '$1 号场 $2 已经被约了，已改选下一个空着的时段。如果纸质签到表不一样，请选「签到表和网站对不上」。'],
+    [/^Court (\d+) at (\d\d:\d\d) now shows as booked, as on the sheet\.$/, '$1 号场 $2 现在显示已约，和签到表一致。'],
+    [/^Court (\d+) at (\d\d:\d\d) is free again: the booking that did not match the sheet was revoked\.$/, '$1 号场 $2 已空出：和签到表不一致的预约已被撤销。'],
+    [/^Court (\d+) at (\d\d:\d\d) now shows the sheet's booking: the booking that did not match the sheet was revoked\.$/, '$1 号场 $2 现在按签到表显示已约：和签到表不一致的预约已被撤销。'],
     [/^Sheet check: (.+)$/, (m, kind) => '签到表核对：' + (SHEET_KIND_ZH[kind] || kind)],
-    [/^Court (\d+), (\d\d:\d\d)–(\d\d:\d\d), (.+?)(: (signed on the paper sheet, free in the app|empty on the paper sheet, booked in the app))?\.$/,
+    [/^Court (\d+), (\d\d:\d\d)–(\d\d:\d\d), (.+?)(: (signed on the paper sheet, free in the app|empty on the paper sheet, booked in the app|signed by other players on the paper sheet, booked by someone else in the app))?\.$/,
       (m, c, from, to, place, x, kind) => place + ' ' + c + ' 号场 ' + from + '–' + to + (kind ? '：' + SHEET_KIND_ZH[kind] : '') + '。'],
     [/^Confirmed warnings: (\d+)$/, '已确认的警告：$1'],
     [/^Checking the QR code… (\d+) s$/, '正在核对二维码… $1 秒'],
@@ -383,6 +546,13 @@ const CW = (() => {
       };
       header.appendChild(out);
     }
+    // Reporting, checking in, and warnings are a player's own; the page script never runs for an administrator.
+    const playerPage = user.role === 'ADMIN' && PLAYER_PAGES.some(([href]) => href === current);
+    if (playerPage) {
+      document.querySelector('main').innerHTML = '<section class="panel"><h1>This page is for players</h1>'
+        + '<p class="muted">Administrators manage bookings, warnings, and accounts on the Admin page.</p>'
+        + '<div class="actions"><a class="button" href="admin.html">Go to Admin</a></div></section>';
+    }
     const cfg = await config();
     if (cfg.demoMode && !document.querySelector('.demo-banner')) {
       const banner = document.createElement('div');
@@ -391,14 +561,7 @@ const CW = (() => {
       document.querySelector('main').prepend(banner);
     }
     renderFooter();
-    if (user.role === 'ADMIN' && PLAYER_PAGES.some(([href]) => href === current)) {
-      // Reporting, checking in, and warnings are a player's own; the page script never runs for an administrator.
-      document.querySelector('main').innerHTML = '<section class="panel"><h1>This page is for players</h1>'
-        + '<p class="muted">Administrators manage bookings, warnings, and accounts on the Admin page.</p>'
-        + '<div class="actions"><a class="button" href="admin.html">Go to Admin</a></div></section>';
-      return new Promise(() => {});
-    }
-    return user;
+    return playerPage ? new Promise(() => {}) : user;
   }
 
   async function requireSignIn() {
@@ -578,5 +741,5 @@ const CW = (() => {
     return endHour(time) === 24 && time.startsWith('23:59') ? '24:00' : time.slice(0, 5);
   }
 
-  return { api, config, renderHeader, inbox, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
+  return { api, me, config, renderHeader, inbox, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
 })();

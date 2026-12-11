@@ -74,6 +74,21 @@ public class WarningRepository {
                 .update() == 1;
     }
 
+    /** A warning an administrator gives directly, already decided by them; the player can still appeal it once. */
+    public void insertConfirmedReportWarning(long reportId, long accountId, long adminId, OffsetDateTime at) {
+        jdbc.sql("""
+                INSERT INTO warnings (report_id, account_id, warning_type, status, created_at, decided_at, decided_by)
+                VALUES (:reportId, :accountId, 'SUSPECTED_FALSE_REPORT', 'CONFIRMED', :at, :at, :adminId)
+                ON CONFLICT (report_id, account_id, warning_type) WHERE report_id IS NOT NULL
+                DO UPDATE SET status = 'CONFIRMED', decided_at = :at, decided_by = :adminId
+                """)
+                .param("reportId", reportId)
+                .param("accountId", accountId)
+                .param("adminId", adminId)
+                .param("at", at)
+                .update();
+    }
+
     public Optional<Long> findAccountId(long warningId) {
         return jdbc.sql("SELECT account_id FROM warnings WHERE id = :id").param("id", warningId).query(Long.class).optional();
     }

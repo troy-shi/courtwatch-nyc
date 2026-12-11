@@ -114,34 +114,37 @@ public class ReviewService {
     /**
      * Agreeing with a sheet check makes the app match the sheet with the tools an administrator already has: the hour
      * is entered as a sheet booking (same constrained confirmation as a transcription), or the booking holding it is
-     * revoked and its reporter gets a pending warning, which counts only after a separate decision.
+     * revoked and its reporter gets a pending warning, which counts only after a separate decision. Signed by other
+     * players than the app shows does both: the wrong booking is revoked, then the hour is entered from the sheet.
      */
     private ConfirmationService.Result resolveSheetCheck(long reportId, long adminId) {
         Report check = reports.findById(reportId).orElseThrow();
         Schedule schedule = schedules.findById(check.scheduleId()).orElseThrow();
         String where = "Court " + check.court() + " at " + check.startTime();
-        String outcome;
-        Long sessionId;
-        if (check.source() == Report.Source.SHEET_SHOWS_BOOKED) {
+        boolean revoke = check.source() != Report.Source.SHEET_SHOWS_BOOKED;
+        boolean markBooked = check.source() != Report.Source.SHEET_SHOWS_EMPTY;
+        if (revoke) {
+            Session wrong = sessions.findActiveAt(schedule.id(), check.court(), check.startTime())
+                    .orElseThrow(() -> new ConflictException(where + " is already free in the app."));
+            String shows = markBooked ? " signed by other players" : " empty";
+            changes.revoke(wrong.id(), adminId, "The paper sheet shows " + where + shows + " (sheet check #" + reportId + ").");
+            if (Report.Source.PLAYER.name().equals(wrong.source())) {
+                warnings.insertReportWarning(wrong.sourceReportId(), wrong.reporterId(), "SUSPECTED_FALSE_REPORT",
+                        OffsetDateTime.now(clock));
+            }
+        }
+        if (markBooked) {
             TranscriptionService.EntryResult entry = transcriptions.transcribe(venues.require(schedule.venueId()),
                     schedule.date(), List.of(new TranscriptionService.Entry(check.court(), check.startTime().toString(),
                             TranscriptionService.RowState.BOOKED, "SINGLES")), adminId).get(0);
             if (!ConfirmationService.Outcome.CONFIRMED.name().equals(entry.outcome())) {
                 throw new ConflictException(where + " could not be marked booked: " + entry.reason());
             }
-            outcome = where + " now shows as booked, as on the sheet.";
-            sessionId = sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).map(Session::id).orElse(null);
-        } else {
-            Session wrong = sessions.findActiveAt(schedule.id(), check.court(), check.startTime())
-                    .orElseThrow(() -> new ConflictException(where + " is already free in the app."));
-            changes.revoke(wrong.id(), adminId, "The paper sheet shows " + where + " empty (sheet check #" + reportId + ").");
-            if (Report.Source.PLAYER.name().equals(wrong.source())) {
-                warnings.insertReportWarning(wrong.sourceReportId(), wrong.reporterId(), "SUSPECTED_FALSE_REPORT",
-                        OffsetDateTime.now(clock));
-            }
-            outcome = where + " is free again: the booking that did not match the sheet was revoked.";
-            sessionId = wrong.id();
         }
+        String outcome = !revoke ? where + " now shows as booked, as on the sheet."
+                : markBooked ? where + " now shows the sheet's booking: the booking that did not match the sheet was revoked."
+                : where + " is free again: the booking that did not match the sheet was revoked.";
+        Long sessionId = sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).map(Session::id).orElse(null);
         transactions.executeWithoutResult(status -> {
             reports.lockById(reportId).orElseThrow();
             OffsetDateTime now = OffsetDateTime.now(clock);

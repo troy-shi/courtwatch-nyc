@@ -165,7 +165,10 @@
         <div><label for="vOpens">Opens</label><input id="vOpens" type="time" step="3600" value="07:00" required></div>
         <div><label for="vCloses">Closes</label><input id="vCloses" type="text" placeholder="20:00 or 24:00" value="20:00" required></div>
       </div>
-      <label for="vCover">Cover picture path (optional, under img/)</label><input id="vCover" maxlength="200" placeholder="img/venues/fort-greene-park.jpg">
+      <label for="vCoverFile">Cover picture (optional, JPEG or PNG)</label>
+      <input id="vCoverFile" type="file" accept="image/jpeg,image/png">
+      <input id="vCover" type="hidden">
+      <p class="muted" id="vCoverNote">No cover picture.</p>
       <div class="actions">
         <button type="submit">Save venue</button>
         <button type="button" class="secondary" id="vNew">Clear form</button>
@@ -232,6 +235,9 @@
     $('vOpens').value = v ? v.opens.slice(0, 5) : '07:00';
     $('vCloses').value = v ? CW.clock(v.closes) : '20:00';
     $('vCover').value = v ? v.coverImage || '' : '';
+    $('vCoverFile').value = '';
+    $('vCoverNote').innerHTML = $('vCover').value ? 'Current cover: <a href="' + CW.escape($('vCover').value)
+      + '" target="_blank" rel="noopener">open</a>. Choose a file to replace it.' : 'No cover picture.';
     if (v) $('venueForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
@@ -264,6 +270,8 @@
   const SHEET_CHECKS = {
     SHEET_SHOWS_BOOKED: { text: 'signed on the paper sheet, free in the app', approve: 'Mark booked' },
     SHEET_SHOWS_EMPTY: { text: 'empty on the paper sheet, booked in the app', approve: 'Free the hour (revoke the booking)' },
+    SHEET_SHOWS_OTHER: { text: 'signed by other players on the paper sheet, booked by someone else in the app',
+      approve: 'Revoke the booking and mark it booked from the sheet' },
   };
 
   function renderReports(items, listId, approveLabel, emptyText) {
@@ -300,7 +308,9 @@
       + '<br><span class="muted">Players: ' + s.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)
         + (p.checkedIn ? ' (checked in)' : '')).join(', ') + '</span>'
       + (s.endReason ? '<br><span class="muted">' + CW.escape(s.endReason) + '</span>' : '')
-      + (s.status === 'ACTIVE' ? '<div class="actions"><button class="danger" data-revoke="' + s.id + '">Revoke session</button></div>' : '')
+      + (s.status === 'ACTIVE' ? '<div class="actions"><button class="danger" data-revoke="' + s.id + '">Revoke session</button>'
+        + (s.source === 'ADMIN_TRANSCRIPTION' ? '' : '<button class="danger" data-revoke="' + s.id + '" data-warn="1">Revoke and warn the reporter</button>')
+        + '</div>' : '')
       + '</li>').join('') : '<li class="muted">No confirmed sessions on this date.</li>';
   }
 
@@ -428,12 +438,14 @@
           json: { reason: d.flag ? 'Suspected false report.' : 'Rejected after review.', suspectedFalseReport: !!d.flag } });
         ok('Report ' + id + ' rejected.');
       } else if (d.revoke) {
-        const reason = await CW.confirmAction('Revoke session ' + d.revoke + '?',
-          'The slot becomes free again, and every player in the session is emailed this reason.', 'Revoke session', 'Cancel',
-          'Reason (shown to the players)');
+        const warn = Boolean(d.warn);
+        const reason = await CW.confirmAction((warn ? 'Revoke session ' + d.revoke + ' and warn its reporter?' : 'Revoke session ' + d.revoke + '?'),
+          'The slot becomes free again, and every player in the session is emailed this reason.'
+          + (warn ? ' The player who reported it gets a confirmed warning for a false report; they can appeal it once.' : ''),
+          warn ? 'Revoke and warn' : 'Revoke session', 'Cancel', 'Reason (shown to the players)');
         if (!reason) return;
-        await CW.api('/api/admin/sessions/' + d.revoke + '/revoke', { method: 'POST', json: { reason } });
-        ok('Session ' + d.revoke + ' revoked. The slot is free again.');
+        await CW.api('/api/admin/sessions/' + d.revoke + '/revoke', { method: 'POST', json: { reason, warnReporter: warn } });
+        ok('Session ' + d.revoke + ' revoked. The slot is free again.' + (warn ? ' Its reporter has a confirmed warning.' : ''));
         await loadSessions();
       } else if (d.confirm || d.dismiss) {
         const id = d.confirm || d.dismiss;
@@ -539,6 +551,15 @@
   $('vNew').onclick = () => editVenue(null);
   $('venueForm').addEventListener('submit', async (event) => {
     event.preventDefault();
+    // A chosen cover picture is uploaded first (checked and re-encoded by the server); its address is saved below.
+    const cover = $('vCoverFile').files[0];
+    if (cover) {
+      const form = new FormData();
+      form.append('cover', cover);
+      try {
+        $('vCover').value = (await CW.api('/api/admin/venues/covers', { method: 'POST', form })).coverImage;
+      } catch (e) { return fail(e); }
+    }
     const body = { slug: $('vSlug').value.trim(), name: $('vName').value, address: $('vAddress').value,
       description: $('vDescription').value, latitude: Number($('vLat').value), longitude: Number($('vLon').value),
       radiusMeters: Number($('vRadius').value), courtCount: Number($('vCourts').value), opens: $('vOpens').value,

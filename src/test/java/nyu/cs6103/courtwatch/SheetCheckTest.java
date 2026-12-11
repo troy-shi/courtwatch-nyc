@@ -83,6 +83,33 @@ class SheetCheckTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void aBookedHourSignedByOtherPlayersOnTheSheetGoesToTheSheetsBooking() {
+        Account admin = admin();
+        publishDay(admin);
+        Account booker = player("Wren Wrongtime", "SC-7");
+        Account reporter = player("Rae Reporter", "SC-8");
+        long booking = submitMatchingSingles(booker, guest("Guest", "GUEST-4"), 5, "13:00").reportId();
+        drainJobs();
+
+        long id = sheetCheck(reporter, 5, "13:00", Report.Source.SHEET_SHOWS_OTHER, INSIDE_LAT, sheetPhoto(DAY)).reportId();
+        drainJobs();
+        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        assertThat(reviews.inbox().sheetChecks()).isEqualTo(1);
+        reviews.approve(id, admin.id());
+
+        assertThat(reportStatus(id)).isEqualTo("RESOLVED");
+        assertThat(reportStatus(booking)).isEqualTo("REVOKED");
+        // Still taken, now by the sheet's line, so nobody can book it on top of the sheet.
+        assertThat(activeSessionsAt(5, "13:00")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM reports WHERE source = 'ADMIN_TRANSCRIPTION' AND status = 'CONFIRMED'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + booker.id()
+                + " AND warning_type = 'SUSPECTED_FALSE_REPORT' AND status = 'PENDING'")).isEqualTo(1);
+        // Signed by others only makes sense where the app shows a booking.
+        assertThatThrownBy(() -> sheetCheck(reporter, 6, "13:00", Report.Source.SHEET_SHOWS_OTHER, INSIDE_LAT, sheetPhoto(DAY)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already shows as free");
+    }
+
+    @Test
     void aSheetCheckMustSayTheOppositeOfTheApp() {
         Account admin = admin();
         publishDay(admin);

@@ -121,9 +121,11 @@
     event.preventDefault();
     try {
       await CW.api('/api/account/name', { method: 'POST', json: { fullName: $('fullName').value } });
-      ok('Name saved.');
+      // Read the account again: the header and the summary above show the saved name, not the one cached at page load.
+      await CW.me(true);
       await CW.renderHeader('account.html');
       await load();
+      ok('Name saved.');
     } catch (e) { fail(e); }
   });
 

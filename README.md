@@ -121,7 +121,7 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
 | Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
 | Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
-| Administrator | Agree with a sheet check after comparing its photo: **Mark booked** enters the hour as a sheet booking; **Free the hour** revokes the booking holding it and gives its reporter a pending warning | **Admin → Reports waiting for review**; or reject it, also as a suspected false report |
+| Administrator | Agree with a sheet check after comparing its photo: **Mark booked** enters the hour as a sheet booking; **Free the hour** revokes the booking holding it and gives its reporter a pending warning; **signed by different players** does both. **Revoke and warn the reporter** on a confirmed session revokes it and gives its reporter a confirmed warning in one step | **Admin → Reports waiting for review**; or reject it, also as a suspected false report |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
 | Administrator | See what waits for them: the number on the **Admin** link of every page and in the tab title (refreshed every 30 seconds), and **Admin → Needs your attention** with sheet checks, reports to review, disputed reports, and warnings or appeals, each linking to its section | `GET /api/admin/reports/inbox` |
@@ -162,7 +162,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 95 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 99 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -177,13 +177,13 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start, and only with a reason; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
 | `SchedulingFeaturesTest` | Everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced) |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
-| `SheetCheckTest` | A sheet check that the sheet shows an hour booked is marked booked after review, after which nobody can book over it; one that the sheet line is empty revokes the wrong booking and gives its reporter one pending warning; a check that agrees with the app is refused at once; checks from outside the area or with another day's sheet are rejected |
+| `SheetCheckTest` | A sheet check that the sheet shows an hour booked is marked booked after review, after which nobody can book over it; one that the sheet line is empty revokes the wrong booking and gives its reporter one pending warning; one that other players signed revokes it and enters the sheet's booking; a check that agrees with the app is refused at once; checks from outside the area or with another day's sheet are rejected |
 | `SheetCodeTest` | Each venue and day has its own signed code that opens the report page; another day, another venue, or unsigned text is refused with a reason; the code is read from a photo; reports are accepted up to 150 m from the courts and refused beyond |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
 | `WebApiTest` | Peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
 | `LastSessionTest`, `schedule/VenueHoursTest` | Venues close at 22:00 (7a to 9p on the sheet): the 21:00 session is reported and confirmed at 21:10, and nothing starts at 22:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
 | `evidence/EvidenceOrientationTest` | A phone photo stored sideways with an EXIF orientation tag is turned upright before it is checked; a photo without the tag is left alone |
-| `CourtWatchNycApplicationTests` | All 19 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
+| `CourtWatchNycApplicationTests` | All 20 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives
 

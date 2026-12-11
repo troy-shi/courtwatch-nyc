@@ -2,6 +2,8 @@ package nyu.cs6103.courtwatch.admin;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -16,6 +18,7 @@ import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.account.AccountService;
 import nyu.cs6103.courtwatch.account.RegistrationService;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
+import nyu.cs6103.courtwatch.evidence.EvidenceRepository;
 import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
@@ -34,6 +37,7 @@ public class AccountAdminService {
     private final PasswordEncoder passwords;
     private final AuditRepository audit;
     private final EvidenceStorage storage;
+    private final EvidenceRepository evidence;
     private final TransactionTemplate transactions;
     /** A savepoint inside the running transaction: a refused delete undoes only itself. */
     private final TransactionTemplate savepoint;
@@ -41,13 +45,15 @@ public class AccountAdminService {
 
     public AccountAdminService(AccountRepository accounts, AccountService accountService,
             RegistrationService registration, PasswordEncoder passwords, AuditRepository audit,
-            EvidenceStorage storage, PlatformTransactionManager transactionManager, Clock clock) {
+            EvidenceStorage storage, EvidenceRepository evidence, PlatformTransactionManager transactionManager,
+            Clock clock) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.registration = registration;
         this.passwords = passwords;
         this.audit = audit;
         this.storage = storage;
+        this.evidence = evidence;
         this.transactions = new TransactionTemplate(transactionManager);
         this.savepoint = new TransactionTemplate(transactionManager);
         this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
@@ -82,7 +88,9 @@ public class AccountAdminService {
             try {
                 accounts.updateDetails(accountId, fullName, permitNumber, email);
             } catch (DuplicateKeyException taken) {
-                throw new ConflictException("That email or permit number is already linked to another account.");
+                throw new ConflictException(String.valueOf(taken.getMessage()).contains("session_participants_one_per_day_idx")
+                        ? "That permit number is already in a booking on a day this player has one, so it cannot be moved."
+                        : "That email or permit number is already linked to another account.");
             }
             audit.record(adminId, "ACCOUNT_UPDATED", "ACCOUNT", accountId, AccountRepository.normalizePermit(permitNumber),
                     now());
@@ -128,18 +136,21 @@ public class AccountAdminService {
     /**
      * An account nothing points at is removed. One that was used (reports, sessions, warnings, changes)
      * keeps its records: the database refuses the removal, the savepoint undoes just that, and the
-     * account's personal details are erased instead, in the same transaction.
+     * account's personal details are erased instead, in the same transaction. The photos of the sheet it sent show
+     * its handwriting, so their files are deleted too once that is committed; photos other players sent stay.
      */
     public Deleted delete(long accountId, long adminId) {
         Account target = editable(accountId, adminId);
         String unusableHash = passwords.encode(accountService.randomSecret());
         String avatar = accounts.profile(accountId).avatarName();
+        List<EvidenceRepository.EvidenceFile> photos = new ArrayList<>();
         Deleted outcome = transactions.execute(status -> {
             Deleted result;
             try {
                 savepoint.executeWithoutResult(inner -> accounts.delete(accountId));
                 result = Deleted.REMOVED;
             } catch (DataIntegrityViolationException used) {
+                photos.addAll(evidence.eraseSentBy(accountId));
                 accounts.erase(accountId, target.permitNumber(), unusableHash);
                 result = Deleted.ERASED;
             }
@@ -150,6 +161,11 @@ public class AccountAdminService {
         });
         if (avatar != null) {
             storage.deleteQuietly(storage.resolve(AccountService.AVATARS, avatar));
+        }
+        for (EvidenceRepository.EvidenceFile photo : photos) {
+            storage.deleteQuietly(storage.resolve("original", photo.storageName()));
+            if (photo.processedName() != null) storage.deleteQuietly(storage.resolve("processed", photo.processedName()));
+            if (photo.thumbnailName() != null) storage.deleteQuietly(storage.resolve("processed", photo.thumbnailName()));
         }
         return outcome;
     }
