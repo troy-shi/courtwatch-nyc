@@ -74,7 +74,7 @@
 
 | 时间 | 操作 | 说什么 |
 |---|---|---|
-| 3:10–3:40 | 左窗口：Fort Greene 场地页（不登录）。指四种状态，滚到 Usually busy | "Each slot is confirmed, seen blank, conflicting, or unknown. Unknown never means free." |
+| 3:10–3:40 | 左窗口：Fort Greene 场地页（不登录）。指四种状态 | "Each slot is confirmed, seen blank, conflicting, or unknown. Unknown never means free." |
 | 3:40–4:50 | 右窗口：test1 登录 → Report → 选场号和 8p → 第 2 位球员 test2 → Get on-site code → 拍照（或用合成测试照片）→ Send | "I get a one-time code, write it next to my name, and send a photo. A worker thread reads it in the background…" 进度卡走完、状态变 CONFIRMED，**左窗口不刷新自动变化**："…and every open page updates live, sent only after the transaction commits." |
 | 4:50–5:40 | 管理员窗口：Reports waiting for review、Transcribe the whole sheet、Warnings to decide | "If the photo doesn't match, it comes here. The admin sees the expected on-site code next to the photo. People without the app are transcribed from the paper sheet, and a missed check-in becomes a pending warning that only an admin can confirm." |
 
@@ -132,5 +132,5 @@
 
 ## 注意
 
-- 演示数据都是虚构的（test1–test50、合成照片）；Usually busy 的历史数据是演示模式自动生成的，被问到要说明。
-- 不要现场点 "Reject as suspected false report" 或撤销别人的预约，避免数据乱掉。
+- 演示数据都是虚构的（test1–test50、合成照片）；新建的演示数据只有账号，没有历史预约，所以 Usually busy 会写"历史记录还不够"，同一个星期几有两张签到表后才出图。
+- 不要现场点 "Warn" 或撤销别人的预约，避免数据乱掉。
