@@ -27,7 +27,7 @@ Read `docs/PROJECT_SUMMARY.md` first (in Chinese: the user's requirements, decis
 rm -rf .courtwatch-demo       # reset demo data (stop the server first)
 ```
 
-- Demo accounts: `admin@courtwatch.test` / `demo-admin-2026`; 50 players `test1@gmail.com` … `test50@gmail.com` (name `testN`, permit `TESTN`) / `demo-player-2026`; seeding them takes about 20 s on a fresh `.courtwatch-demo`.
+- Demo accounts: permit `ADMIN1` (`admin@courtwatch.test`) and 50 players `TEST1` … `TEST50` (name `testN`, `testN@player.com`), all with password `1`; seeding them takes about 20 s on a fresh `.courtwatch-demo`.
 - Only one demo instance can run: it locks `.courtwatch-demo/postgres` and port 8080. A second, separate instance: `-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`.
 - Stop with Ctrl+C (the app closes before the database). Closing the terminal tab may leave an orphan `postgres` process holding the lock.
 - `.env` (Git-ignored) is read at start through `spring.config.import`. Without `COURTWATCH_MAIL_HOST`, the demo prints verification codes and notification emails to the log. Gmail needs an App Password; the user fills it in themselves.

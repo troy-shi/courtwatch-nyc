@@ -15,12 +15,12 @@ Anyone can look at the court sheets without signing in. The footer of every page
 
 ## Sign in
 
-Open <http://localhost:8080> after starting the demo (see the [README](../README.md#run-the-demo-no-database-install-needed)) and choose **Sign in**. Use the permit number or the email.
+Open the live demo at <https://77-113-144-116.sslip.io>, or <http://localhost:8080> after starting it yourself (see the [README](../README.md#run-the-demo-no-database-install-needed)) and choose **Sign in**. Use the permit number or the email.
 
 | Role | Permit number | Password |
 |---|---|---|
-| Administrator | `ADMIN-DEMO-001` | `demo-admin-2026` |
-| Players | `TEST1` to `TEST50` | `demo-player-2026` |
+| Administrator | `ADMIN1` | `1` |
+| Players | `TEST1` to `TEST50` | `1` |
 
 There is no sign-up page: an administrator adds each player. To use both roles at once, open the administrator in a second browser or a private window.
 

@@ -119,8 +119,8 @@
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）；两个测试场地也会被清掉
 ```
 
-- 管理员：`admin@courtwatch.test` / `demo-admin-2026`
-- 球员：`test1` … `test50`（登录时填 permit 号或 `testN@gmail.com`）/ `demo-player-2026`
+- 管理员：permit `ADMIN1` / `1`
+- 球员：`test1` … `test50`（登录时填 permit 号或 `testN@player.com`）/ `1`
 - 完整清单：GitHub issue #3
 - 验证码和邮件：没配 Gmail 时打印在运行服务器的终端里
 - 手机测试：手机和电脑连同一个 Wi‑Fi，扫首页二维码；手机上拿不到真实位置（需要 HTTPS），用"Use the venue location (demo only)"
