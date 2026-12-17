@@ -1,6 +1,7 @@
 package nyu.cs6103.courtwatch.confirmation;
 
 import java.time.Clock;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -16,8 +17,11 @@ import nyu.cs6103.courtwatch.job.JobRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
+import nyu.cs6103.courtwatch.schedule.Venue;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.warning.WarningRepository;
+import nyu.cs6103.courtwatch.warning.WarningService;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
@@ -37,7 +41,9 @@ public class SessionChangeService {
     private final ReportRepository reports;
     private final SessionRepository sessions;
     private final WarningRepository warnings;
+    private final WarningService warningService;
     private final ScheduleRepository schedules;
+    private final VenueRepository venues;
     private final AuditRepository audit;
     private final ScheduleEvents events;
     private final JobRepository jobs;
@@ -47,12 +53,14 @@ public class SessionChangeService {
     private final Clock clock;
 
     public SessionChangeService(ReportRepository reports, SessionRepository sessions, WarningRepository warnings,
-            ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events, JobRepository jobs,
-            JobDispatcher dispatcher, PlatformTransactionManager transactionManager, ZoneId venueZone, Clock clock) {
+            WarningService warningService, ScheduleRepository schedules, VenueRepository venues, AuditRepository audit,
+            ScheduleEvents events, JobRepository jobs, JobDispatcher dispatcher, PlatformTransactionManager transactionManager, ZoneId venueZone, Clock clock) {
         this.reports = reports;
         this.sessions = sessions;
         this.warnings = warnings;
+        this.warningService = warningService;
         this.schedules = schedules;
+        this.venues = venues;
         this.audit = audit;
         this.events = events;
         this.jobs = jobs;
@@ -102,6 +110,14 @@ public class SessionChangeService {
 
     /** An administrator ends an active session; its open warnings are dismissed with it. */
     public ChangeResult revoke(long sessionId, long adminId, String reason) {
+        return revoke(sessionId, adminId, reason, false);
+    }
+
+    /**
+     * With warnReporter, the player who reported the booking also gets a confirmed warning for a false report, in the
+     * same transaction: one step for an administrator who has seen that the booking does not match the sheet.
+     */
+    public ChangeResult revoke(long sessionId, long adminId, String reason, boolean warnReporter) {
         long reportId = sessions.findById(sessionId)
                 .orElseThrow(() -> ApiException.notFound("Session not found."))
                 .sourceReportId();
@@ -117,11 +133,57 @@ public class SessionChangeService {
             reports.updateStatus(reportId, Report.Status.REVOKED, safeReason, now);
             reports.markReviewed(reportId, adminId, now);
             int dismissed = warnings.dismissOpenForSession(sessionId, adminId, now);
+            boolean warned = warnReporter && Report.Source.PLAYER.name().equals(session.source());
+            if (warned) {
+                warningService.warn(new WarningService.NewWarning(session.reporterId(),
+                        WarningService.Reason.SHEET_MISMATCH, safeReason), reportId, null, adminId);
+            }
             audit.record(adminId, "SESSION_REVOKED", "SESSION", sessionId,
-                    safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed + ")", now);
+                    safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed
+                            + (warned ? ", reporter warned" : "") + ")", now);
             notifyPlayers(BackgroundJob.NOTIFY_SESSION_REVOKED, session.id(), now);
             publish(session.scheduleId(), "revoked");
             return new ChangeResult(reportId, Change.REVOKED, sessionId);
+        });
+    }
+
+    /** The court and start time an administrator moves a booking to. */
+    public record MoveTo(int court, LocalTime startTime) {
+    }
+
+    /**
+     * An administrator moves today's booking to the line its players signed on the paper sheet, while it has not ended.
+     * Letting go of the old hours and taking the new ones is one transaction, so another booking for the same hour
+     * either wins and nothing moves, or loses.
+     */
+    public void move(long sessionId, long adminId, MoveTo to) {
+        long reportId = sessions.findById(sessionId).orElseThrow(() -> ApiException.notFound("Session not found.")).sourceReportId();
+        transactions.executeWithoutResult(status -> {
+            reports.lockById(reportId).orElseThrow();
+            SessionRepository.Session session = sessions.lockBySourceReport(reportId).orElseThrow();
+            OffsetDateTime now = OffsetDateTime.now(clock);
+            LocalTime time = now.atZoneSameInstant(zone).toLocalTime();
+            if (session.status() != SessionRepository.Status.ACTIVE || !session.date().equals(now.atZoneSameInstant(zone).toLocalDate())
+                    || Venue.hasEnded(session.startTime(), session.durationHours(), time)) {
+                throw ApiException.badRequest("This booking has ended, so it cannot be moved. Send the warning without moving it.");
+            }
+            Venue venue = venues.require(schedules.findById(session.scheduleId()).orElseThrow().venueId());
+            if (!venue.isValidCourt(to.court()) || to.startTime() == null || !venue.isValidSession(to.startTime(), session.durationHours())
+                    || Venue.hasEnded(to.startTime(), session.durationHours(), time)) {
+                throw ApiException.badRequest("Choose a court and an hour of today's sheet that has not ended.");
+            }
+            if (to.court() == session.court() && to.startTime().equals(session.startTime())) {
+                throw ApiException.badRequest("The booking is already there. Choose the line the players signed.");
+            }
+            sessions.move(session, to.court(), to.startTime());
+            String where = "Court " + to.court() + " at " + to.startTime();
+            // The report stays as the player sent it; its reason says where the booking is now.
+            reports.updateStatus(reportId, Report.Status.CONFIRMED, "Moved by an administrator to " + where + ", as on the paper sheet.", now);
+            audit.record(adminId, "SESSION_MOVED", "SESSION", sessionId,
+                    "from Court " + session.court() + " at " + session.startTime() + " to " + where, now);
+            jobs.enqueue(BackgroundJob.NOTIFY_SESSION_MOVED, "SESSION", sessionId, "session-moved:" + sessionId + ":" + to.court() + ":" + to.startTime());
+            dispatcher.wakeAfterCommit();
+            publish(session.scheduleId(), "moved");
         });
     }
 

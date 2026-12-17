@@ -55,7 +55,7 @@ public class PublicScheduleController {
     @GetMapping("/venues")
     public List<VenueCard> venues() {
         LocalDate day = schedules.today();
-        return venues.findAll().stream().map(venue -> {
+        return venues.findVisible().stream().map(venue -> {
             GridService.Grid grid = grids.build(venue, day);
             return new VenueCard(venue, grid.published(), GridService.summarize(grid));
         }).toList();

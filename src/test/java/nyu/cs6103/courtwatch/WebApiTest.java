@@ -116,6 +116,11 @@ class WebApiTest extends PostgresIntegrationTest {
         mvc.perform(get("/api/reports/mine")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/reports").with(user("test-1001@courtwatch.test").roles("PLAYER")))
                 .andExpect(status().isForbidden());
+        // The paper sheet's QR code is for administrators only: a player who had it could print a sheet at home.
+        String sheetCode = "/api/admin/venues/fort-greene-park/sheet-qr.svg?date=2026-11-16";
+        mvc.perform(get(sheetCode)).andExpect(status().isUnauthorized());
+        mvc.perform(get(sheetCode).with(user("test-1001@courtwatch.test").roles("PLAYER"))).andExpect(status().isForbidden());
+        mvc.perform(get(sheetCode).with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
         mvc.perform(post("/api/check-ins").contentType(MediaType.APPLICATION_JSON).content("{\"sessionId\":1}")
                 .with(user("test-1001@courtwatch.test").roles("PLAYER")))
                 .andExpect(status().isForbidden()); // Missing CSRF token.

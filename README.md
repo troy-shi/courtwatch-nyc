@@ -4,19 +4,13 @@ Tennis court schedule synchronization and attendance reporting for NYC permit co
 
 **Live demo:** <https://77-113-144-116.sslip.io> (AWS Lightsail, HTTPS; demo profile with synthetic data and a test clock). Its accounts and passwords differ from the local demo below and are given out separately. Deployment: [docs/DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md).
 
-## Screenshots
+## User guide
 
-Court sheet: confirmed bookings appear for everyone, live.
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md) ([中文](docs/USER_GUIDE.zh.md)) explains every page for players and administrators, with screenshots and a five-minute walkthrough.
 
-![Court sheet with confirmed singles and doubles bookings](docs/screenshots/1-court-sheet.png)
+![Today's court sheet with confirmed singles and doubles bookings](docs/screenshots/guide/player-court-sheet.png)
 
-Report page: a booked hour is marked and cannot be picked.
-
-![Report page with 16:00 marked as booked](docs/screenshots/2-report-booked-hour.png)
-
-Administrator page: accounts, 20 per page; a row opens the account.
-
-![Administrator account table](docs/screenshots/3-admin-accounts.png)
+![The administrator compares a player's photo with the app](docs/screenshots/guide/admin-todo.png)
 
 ## Status
 
@@ -61,14 +55,14 @@ rm -rf .courtwatch-demo
 
 ### Local demo accounts (synthetic test values)
 
-Created when the local demo starts with empty data. The live demo uses other passwords.
+Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. The live demo uses other passwords.
 
 | Role | Email | Password | Permit |
 |---|---|---|---|
 | Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
 | Players | `test1@gmail.com` … `test50@gmail.com` (name `testN`) | `demo-player-2026` | TEST1 … TEST50 |
 
-Today's sheet is published automatically for every venue in the demo profile. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
+Today's sheet is published automatically for every venue in the demo profile. There are three venues: Fort Greene Park, 6 MetroTech Center, and 370 Jay Street; a report or check-in can be tried in person from inside either NYU building (within 150 m), or from anywhere with **Use the venue location (demo only)**. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
 
 ### Accounts
 
@@ -79,7 +73,7 @@ There is no sign-up page: an administrator adds each player under **Admin → Ac
 
 Clicking a row opens the account: edit its details, set a new password or send a new link, disable or enable it, or delete it. **Delete** removes an account that never did anything; an account with reports, sessions, warnings, or changes keeps those records under "Deleted player" while its name, permit number, email, password, and picture are erased (the database refuses the removal, a savepoint undoes just that, and the erasing happens in the same transaction). Administrators cannot change themselves or another administrator there.
 
-A player who forgot their password uses **Forgot your password?** on the sign-in page: with a permit number or email, the account gets the same kind of link by email. The page answers the same whether or not the account exists, so nobody can find out who has one, and one account gets at most one such email a minute (the check and the write are one SQL statement). Disabled and deleted accounts get nothing. Wrong passwords do not lock an account (removed 2026-12-10 at the user's request).
+A player who forgot their password uses **Forgot your password?** on the sign-in page: with a permit number or email, the account gets the same kind of link by email. Administrators cannot reset a password this way, so an inbox alone never opens the Admin page. The page answers the same whether or not the account exists, so nobody can find out who has one, and one account gets at most one such email a minute (the check and the write are one SQL statement). Disabled and deleted accounts get nothing. Wrong passwords do not lock an account (removed 2026-12-10 at the user's request).
 
 A permit number alone never signs anyone in, because it is written on the public paper sheet. A player who changes their email under **Account** confirms the new address with an emailed six-digit code: stored only as an HMAC, valid for 10 minutes, 5 guesses, resent at most once a minute and 5 times an hour, consumed in the same transaction that changes the address.
 
@@ -99,13 +93,13 @@ Without a mail host, the demo profile prints the code in the server log and the 
 
 ### Five-minute demo path
 
-1. Open **Courts → Fort Greene Park** (the venue page) in one window. The court sheet shows "Live updates on"; below it, **Usually busy** charts the same weekday's past sheets (the demo seeds six weeks of synthetic history).
+1. Open **Courts → Fort Greene Park** (the venue page) in one window. The court sheet shows "Live updates on"; below it, **Usually busy** charts the same weekday's past sheets once there are two of them (a new demo starts without any history).
 2. In another window, sign in as test1, open **Report**, choose a court and time, enter test2 (`TEST2`) as player 2, press **Use a synthetic test photo instead** (it shows today's sheet QR code), and send; when asked for the location in the demo, choose **Use the venue location (demo only)**. The page shows the report number and what happens next; within a few seconds the report becomes `CONFIRMED` under **My reports** and the venue window updates without a reload.
 3. Sign in as test2 and open **Report** for the same court: that hour is greyed out as booked, and sending a report for it anyway is refused at once.
 4. Upload a photo without the day's sheet QR code (any normal photo). It is rejected with the reason "No QR code found in the photo", so the player can retake it.
-5. As the administrator, record whole-sheet rows under **Transcribe the whole sheet** (booked or blank).
-6. Use **Admin → Demo test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
-7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports** and writes a short reason, which the other players see in their email. Cancelling in time never counts as a warning. The slot frees up live; the administrator approves test2's disputed report under **Admin → Disputed reports**, and every step appears in **Admin → Change log**.
+5. As the administrator, record whole-sheet rows under **Admin → Bookings → Transcribe the whole sheet** (booked or blank).
+6. Use **Admin → Test clock** to move into a session, check in on **Check in**, then move past the session end. A pending `MISSED_CHECK_IN` warning appears for the player who did not check in; that player explains it on **Warnings**, and the administrator confirms or dismisses it.
+7. Before a confirmed session starts, test1 presses **Cancel booking** under **My reports** and writes a short reason, which the other players see in their email. Cancelling in time never counts as a warning. The slot frees up live; the administrator approves test2's disputed report under **Admin → To do → Disputed reports**, and every step appears in **Admin → Change log**.
 
 ## Changing things after a report
 
@@ -114,19 +108,20 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | Player | Withdraw an open report (processing, waiting for review, or disputed) | Only their own reports |
 | Player | Change the other players on an open report | Same rules as a new report; court and time need a new report and photo |
 | Player | Cancel a confirmed booking | Only the reporter, and only strictly before the start time |
-| Player | Say the paper sheet and the app disagree about one court hour (signed on the sheet but free in the app, or empty on the sheet but booked in the app) | **Report → The sheet doesn't match the app**; same location and today's-QR-code checks as a booking; refused at once if the app already says what the sheet says; an administrator then decides |
+| Player | Say the paper sheet and the app disagree about one court hour: choose the hour, send a photo of today's sheet, and add a note if useful | **Report → The sheet doesn't match the app**; same location and today's-QR-code checks as a booking; an administrator then decides |
 | Player | Name, password (needs the current password), email (needs a code sent to the new address; then sign in again) | Page **Account** |
 | Anyone | See who booked a slot | Select a booked slot on a venue page: display names and pictures for everyone, sheet names only for signed-in users, permit numbers never |
-| Player | Add their own session to a phone calendar (`.ics`) | **Check in → Add to calendar** |
-| Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Confirmed sessions** |
+| Administrator | Revoke a confirmed session at any time, with a reason; its open warnings are dismissed | **Admin → Bookings** |
 | Administrator | Approve a disputed report instead (after the slot is freed) or reject it | Goes through the same constrained confirmation, so it can never overwrite an active session |
-| Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Transcribe the whole sheet** |
-| Administrator | Agree with a sheet check after comparing its photo: **Mark booked** enters the hour as a sheet booking; **Free the hour** revokes the booking holding it and gives its reporter a pending warning | **Admin → Reports waiting for review**; or reject it, also as a suspected false report |
+| Administrator | Record booked or blank rows, or clear an earlier blank row back to unknown | **Admin → Bookings → Transcribe the whole sheet** |
+| Administrator | Print the day's paper sheet, or save it as a PDF, with that day's signed QR code (US Letter; today's or a later day's) | **Print the paper sheet** on a venue page, or **Admin → Bookings**. Players never see it, and the server refuses them the code, so nobody can print a sheet at home |
+| Administrator | Decide a sheet check by comparing its photo with what the app shows: **Nothing to fix**, **It is signed: mark booked** (the app shows the hour free), or **Warn** | **Admin → To do → Sheet checks** |
+| Administrator | Warn any player: search by name, email, or permit, choose the reason (mismatch or wrong report), and add a comment. It counts at once, and the player can appeal it once. A warning closes the report it is about. The handwriting is not read, so the booking stays where it is, unless the administrator can read the right line on the photo and moves the booking there while it has not ended; the warning and the move happen together or not at all. At check-in, a window tells the players to go to the court on the paper sheet | **Warn** on a sheet check or a report, or **Warn a player** under **Admin → To do**; **Revoke and warn the reporter** under **Admin → Bookings** |
 | Administrator | Disable or re-enable player accounts | Not their own account and not other administrators |
 | Administrator | Read the change log of every decision and change | **Admin → Change log** |
-| Administrator | See what waits for them: the number on the **Admin** link of every page and in the tab title (refreshed every 30 seconds), and **Admin → Needs your attention** with sheet checks, reports to review, disputed reports, and warnings or appeals, each linking to its section | `GET /api/admin/reports/inbox` |
+| Administrator | See what waits for them: the number on the **Admin** link of every page and in the tab title (refreshed every 30 seconds), and **Admin → To do** with sheet checks, reports to review, disputed reports, and warnings or appeals, each linking to its section | `GET /api/admin/reports/inbox` |
 | System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
-| Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → Warnings and appeals to decide**, and that decision is final |
+| Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → To do**, and that decision is final |
 
 Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log. For testing, `COURTWATCH_MAIL_REDIRECT_TO` in `.env` sends every email to one inbox you own and names the real recipient at the top, so demo players' made-up addresses never receive mail.
 
@@ -162,7 +157,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 95 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 103 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -175,15 +170,15 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `AccountAdminTest` | An added player signs in with a password given in person; the emailed link sets the password once, signs the player in, stops working after 24 hours, and is replaced by a newer link; editing and password resets; delete removes an unused account and erases a used one while its report and session stay, and the freed permit can be added again; administrators cannot change themselves or each other; of 20 simultaneous adds of one permit exactly one succeeds; the list comes 20 per page; **Forgot your password?** answers the same for unknown, disabled, and real accounts, emails a real one at most once a minute, and only the newest link works; wrong passwords never lock an account |
 | `EmailVerificationTest` | An email change needs the code sent to the new address; the code is stored hashed, expires, allows 5 guesses, and is consumed with the change; an address in use gets no code; resend cooldown and hourly limit; a failed send can be retried at once; 20 simultaneous code requests send exactly one email |
 | `ModificationTest` | Cancel before start frees the slot and the day so an administrator can approve the disputed report instead; only the reporter, only before start, and only with a reason; a withdrawn report is not revived by background processing; players can be changed only while open; revoke after the session dismisses open warnings; revoked sessions get no check-ins and no attendance jobs; 10 simultaneous cancellations end the session exactly once; clearing a blank row; disabled accounts cannot sign in or call the API; name, password, and verified email changes |
-| `SchedulingFeaturesTest` | Everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; calendar export only for the player's own session, with correct UTC times; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced) |
+| `SchedulingFeaturesTest` | Everyone sees display names, only signed-in users see sheet names, nobody sees permit numbers; confirmation, cancellation, and warning-decision emails; request ids on every response (unsafe ids replaced) |
 | `ReviewFixesTest` | Fixes from the 2026-11-20 review: decompression bombs refused, abandoned jobs fail and their reports go to review, late approvals not tracked, transcription all-or-nothing, no duplicate emails on retry, disabled accounts not warned, player changes kept |
-| `SheetCheckTest` | A sheet check that the sheet shows an hour booked is marked booked after review, after which nobody can book over it; one that the sheet line is empty revokes the wrong booking and gives its reporter one pending warning; a check that agrees with the app is refused at once; checks from outside the area or with another day's sheet are rejected |
+| `SheetCheckTest` | An hour signed on the sheet but free in the app is marked booked, after which nobody can book over it; a mismatch warns the player the administrator chose, at once and only once per booking, and keeps the booking or moves it to the right line; a move that cannot happen (taken, ended, or a booking that changed) changes nothing and warns nobody; a move and a new booking racing for one hour never both get it; both players are told at check-in; a wrong check is turned down and its sender warned; checks from outside the area or with another day's sheet are rejected |
 | `SheetCodeTest` | Each venue and day has its own signed code that opens the report page; another day, another venue, or unsigned text is refused with a reason; the code is read from a photo; reports are accepted up to 150 m from the courts and refused beyond |
 | `VenueAndProfileTest` | Administrators add venues with their own courts, hours, and area; doubles with 4–8 players for one or two hours; avatars re-encoded and served publicly; QR codes only for this site's pages; **Usually busy** averages confirmed hours on the same weekday of finished days only |
 | `WebApiTest` | Peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
 | `LastSessionTest`, `schedule/VenueHoursTest` | Venues close at 22:00 (7a to 9p on the sheet): the 21:00 session is reported and confirmed at 21:10, and nothing starts at 22:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
 | `evidence/EvidenceOrientationTest` | A phone photo stored sideways with an EXIF orientation tag is turned upright before it is checked; a photo without the tag is left alone |
-| `CourtWatchNycApplicationTests` | All 19 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
+| `CourtWatchNycApplicationTests` | All 26 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives
 
@@ -212,9 +207,8 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 - **Gallery photos are allowed.** A photo from the gallery still has to show today's sheet QR code for that venue, so an older photo does not pass.
 - **Original uploads** are kept on disk (never served) with their metadata; only re-encoded copies are shown.
 - **Real email in the demo** needs your own SMTP settings in `.env` (see above); otherwise emails are written to the log.
-- **Sign-in throttling** is kept in memory, which suits this single-server prototype; several servers would need it in the database.
 - **Optional proposal features**: the seven-day restriction after three confirmed warnings, historical filling trends (**Usually busy**), and formal appeals of confirmed warnings are done; AI-assisted review is not started.
-- **Checklist items not yet covered**: slides and a fallback recording. An automated accessibility check of every page (labels, control names, headings, duplicate ids, WCAG AA text contrast in dark and light mode) passes, and the court grid works with the keyboard; it is not a full audit with screen-reader users.
+- **Checklist items not yet covered**: a fallback recording of the demo. An accessibility check of every page (labels, control names, headings, duplicate ids, WCAG AA text contrast in dark and light mode) was run during development, and the court grid works with the keyboard; it is not a full audit with screen-reader users.
 
 ## Technical choices
 

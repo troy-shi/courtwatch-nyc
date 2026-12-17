@@ -106,7 +106,7 @@ a { color: var(--accent-text); }
 /* Header: brand on the left, the current page as a filled pill. */
 header {
   position: sticky; top: 0; z-index: 10; background: var(--bg); color: var(--text); border-bottom: 1px solid var(--line);
-  padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center;
+  padding: 10px 20px; display: flex; gap: 4px 6px; align-items: center; white-space: nowrap;
 }
 header .brand { font-family: var(--font-display); font-weight: 900; font-size: 1rem; margin-right: auto; color: var(--accent-text);
   text-transform: uppercase; letter-spacing: .06em; text-decoration: none; padding: 6px 0; }
@@ -120,7 +120,11 @@ header a[aria-current="page"]:not(.brand) { background: var(--soft-strong); }
 header a[data-count]:not([data-count=""])::after, .jump a[data-count]:not([data-count=""])::after {
   content: attr(data-count); margin-left: 6px; padding: 0 7px; border-radius: var(--round);
   background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .78rem; }
-header .who { display: inline-flex; align-items: center; gap: 8px; }
+/* One row at every width: a long name is cut short, and Sign out stays on the account page when room is tight. */
+header .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+header .who .avatar { flex: none; }
+header .who span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) { header .signout { display: none; } }
 
 main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 main:focus { outline: none; }
@@ -155,6 +159,8 @@ input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; }
 input[type="file"] { padding: 6px; }
 input[type="file"]::file-selector-button { border: 0; border-radius: var(--round); background: var(--soft-strong); color: var(--text);
   padding: 8px 14px; margin-right: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+/* Filled in for you and not editable (your own name and permit on a report): reads as text, not as a box to type in. */
+input[readonly] { background: transparent; border-style: dashed; color: var(--muted); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 12px; }
@@ -196,7 +202,12 @@ input, select, textarea { scroll-margin-top: 110px; }
 /* Court grid: rounded cells with small gaps; the time column stays visible while scrolling sideways. */
 /* position: relative keeps the screen-reader labels inside the scroll box; otherwise they widen the whole page on phones. */
 .grid-wrap { overflow-x: auto; margin: 0 -4px; position: relative; }
-table.grid { border-collapse: separate; border-spacing: 4px; width: 100%; min-width: 640px; }
+/* The venue page's sheet scrolls on its own and opens at the current hour; the header row stays in view. */
+.grid-wrap.scroll { max-height: min(72vh, 680px); overflow-y: auto; }
+.grid-wrap.scroll thead th { position: sticky; top: 0; z-index: 2; }
+.grid-wrap.scroll thead th:first-child { left: 0; z-index: 3; }
+table.grid tr.now th { box-shadow: inset 0 0 0 2px var(--accent); }
+table.grid { table-layout: fixed; border-collapse: separate; border-spacing: 4px; width: 100%; min-width: 640px; }
 table.grid th, table.grid td { border-radius: 8px; padding: 6px; text-align: center; font-size: 0.85rem; }
 table.grid th { background: var(--soft); color: var(--text); font-weight: 700; }
 table.grid tbody th { position: sticky; left: 0; z-index: 1; }
@@ -221,10 +232,20 @@ table.grid .dot { font-size: 1.4rem; line-height: 1; color: var(--muted); opacit
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-size: 0.88rem; }
 .legend span { display: inline-flex; align-items: center; }
 .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 4px; background: var(--swatch); }
+/* Round like the pulsing dot in the cell, so it is not taken for the square Available mark of the same color. */
+.legend .checking::before { border-radius: 50%; }
 
 .list { list-style: none; padding: 0; margin: 0; }
 .list li { border-top: 1px solid var(--line); padding: 12px 0; }
 .list li:first-child { border-top: 0; }
+/* A list item: title and status badge on one line, details under it, buttons last. */
+.item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.item-head .badge { flex: none; }
+.list .reason { margin: 6px 0 0; font-size: .92rem; }
+.list li > .actions { margin-top: 10px; }
+.badge.good { background: color-mix(in srgb, var(--confirmed) 35%, transparent); }
+.badge.bad { background: color-mix(in srgb, var(--danger) 25%, transparent); }
+.badge.wait { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .thumb { max-width: 220px; border: 1px solid var(--line); border-radius: var(--radius); display: block; margin: 6px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions button { margin-top: 6px; }
@@ -242,6 +263,11 @@ dialog.dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); 
   background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 dialog.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 dialog.dialog.wide { max-width: 560px; }
+/* Search results to pick one from; the chosen one stays alone, marked, with Change to pick again. */
+.picker .change { float: right; color: var(--accent-text); }
+.picker { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.picker button { width: 100%; margin: 0 0 4px; text-align: left; background: var(--soft); color: var(--text); border-radius: var(--radius); }
+.picker button[aria-pressed="true"] { background: var(--soft-strong); box-shadow: inset 0 0 0 2px var(--accent); }
 dialog.dialog h3 { font-size: 1rem; margin: 0; }
 .dialog-section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
 
@@ -262,6 +288,20 @@ table.data tr.deleted { color: var(--muted); }
   text-decoration: none; background: var(--panel); }
 .jump a:hover { border-color: var(--accent); }
 main > section[id] { scroll-margin-top: 110px; }
+/* Admin tabs: one group of tools at a time; the open tab is filled like the current page in the header. */
+.jump.tabs a[aria-current="page"] { background: var(--soft-strong); border-color: var(--accent); font-weight: 700; }
+main > section.off { display: none; }
+h2[data-count]:not([data-count=""])::after { content: attr(data-count); margin-left: 8px; padding: 0 8px; border-radius: var(--round);
+  background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .8rem; vertical-align: middle; }
+/* Results of an action pop up at the bottom of the screen instead of at the end of a long page. */
+.message.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 30; width: min(560px, calc(100% - 32px));
+  margin: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.message.toast:not(.show) { display: none; }
+/* A solid panel under the tint, so the page behind never shows through. */
+.message.toast.ok { background: linear-gradient(var(--ok-bg), var(--ok-bg)), var(--panel); border: 1px solid var(--accent); }
+.message.toast.error { background: linear-gradient(var(--error-bg), var(--error-bg)), var(--panel); border: 1px solid var(--danger); }
+/* The change log can be long: it scrolls inside its own box. */
+#audit { max-height: 70vh; overflow-y: auto; }
 
 /* Home page */
 body.home main, body.home footer.site { max-width: 1000px; }
@@ -357,6 +397,9 @@ body.narrow main, body.narrow footer.site { max-width: 680px; }
 .hero img { display: block; width: 100%; height: 280px; object-fit: cover; object-position: center 70%; opacity: 0.9; }
 .hero .caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
 .hero h1 { margin: 0; color: #fff; font-size: clamp(2rem, 6vw, 3rem); }
+/* A court without a cover picture gets a short title band instead of an empty photo frame. */
+.hero img:not([src]) { display: none; }
+.hero:has(img:not([src])) .caption { position: static; padding: 28px 20px 20px; background: linear-gradient(135deg, #18241d, #0d1210); }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.88rem; }
 .facts li { background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .2); padding: 3px 10px; border-radius: var(--round); }
 .sheet-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -419,12 +462,16 @@ table.grid tr.focus th { background: var(--accent); color: var(--accent-ink); }
 
 @media (max-width: 640px) {
   main { padding: 16px; }
-  /* Phone header: one row that scrolls sideways, so signed-in users with more links never get a second row. */
-  header { padding: 8px 8px 8px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; }
-  header .brand { flex: none; margin-right: auto; padding-right: 2px; font-size: .76rem; letter-spacing: .02em; }
-  header .brand::before { width: 10px; height: 10px; margin-right: 6px; }
+  /*
+   * Phone header: one row that fits without scrolling. The brand shrinks to its dot (the name stays for screen
+   * readers), and the picture on the right opens the account page.
+   */
+  header { padding: 8px 8px 8px 12px; gap: 0; }
+  header .brand { flex: none; margin-right: auto; padding: 6px 8px 6px 0; font-size: 0; letter-spacing: 0; }
+  header .brand::before { width: 12px; height: 12px; margin-right: 0; }
   header a:not(.brand), header button.link { flex: none; font-size: .85rem; padding: 6px 7px; }
-  header .who span { display: none; }
+  header .who span:not(.avatar) { display: none; }
+  header a.who { flex: none; padding: 4px 4px 4px 6px; }
   .demo-banner { font-size: .82rem; padding: 6px 10px; }
   .near { width: 100%; }
   .venue-card, [data-design] .venue-card { grid-template-columns: 1fr; }

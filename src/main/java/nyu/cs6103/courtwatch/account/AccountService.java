@@ -185,11 +185,13 @@ public class AccountService {
     }
 
     /**
-     * "Forgot password": emails a link to the active account with this permit number or email. The caller
+     * "Forgot password": emails a link to the active player account with this permit number or email. An administrator
+     * cannot reset a password by email, so an inbox is never enough to take over the site. The caller
      * answers the same whether or not such an account exists, so nobody can find out who has one.
      */
     public void forgotPassword(String login, String siteUrl) {
-        accounts.findByLogin(login).filter(account -> account.status() == Account.Status.ACTIVE).ifPresent(account -> {
+        accounts.findByLogin(login).filter(account -> account.status() == Account.Status.ACTIVE
+                && account.role() == Account.Role.PLAYER).ifPresent(account -> {
             try {
                 sendPasswordLink(account.id(), siteUrl, LinkPurpose.FORGOTTEN);
             } catch (ApiException failed) {

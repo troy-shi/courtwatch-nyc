@@ -12,7 +12,7 @@
 <main>
   <section class="panel">
     <h1>My warnings</h1>
-    <p class="muted">Warnings start as pending. Only warnings an administrator confirms count against you.
+    <p class="muted">A warning counts only after an administrator decides it, and you can appeal it once.
       Three confirmed warnings pause reporting for seven days after the latest one.</p>
     <p id="summary"></p>
     <p class="message show error" id="paused" hidden></p>
@@ -40,8 +40,10 @@
       const appealable = w.status === 'CONFIRMED' && !w.appealedAt;
       const textBox = (label, action, button) => '<label for="e' + w.id + '">' + label + '</label><textarea id="e' + w.id
         + '" maxlength="2000" rows="2"></textarea><button data-id="' + w.id + '" data-action="' + action + '">' + button + '</button>';
-      return '<li><strong>' + w.type.replaceAll('_', ' ').toLowerCase() + '</strong> · ' + CW.escape(w.date || '')
+      return '<li><strong>' + w.type.replaceAll('_', ' ').toLowerCase() + '</strong> · '
+        + (w.date || new Date(w.createdAt).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }))
         + (w.court ? ' court ' + w.court + ' ' + w.startTime : '') + ' <span class="badge">' + w.status + '</span>'
+        + (w.comment ? '<br><span class="muted">Comment from the administrator: ' + CW.escape(w.comment) + '</span>' : '')
         + (w.latestExplanation ? '<br><span class="muted">' + (w.appealedAt ? 'Your appeal: ' : 'Your explanation: ')
           + CW.escape(w.latestExplanation) + '</span>' : '')
         + (w.status === 'APPEALED' ? '<br><span class="muted">Your appeal is waiting for an administrator. Until then the warning still counts.</span>'
@@ -50,7 +52,7 @@
           : appealable ? textBox('Appeal this warning (once): why should it not count?', 'appeal', 'Send appeal') : '')
         + '</li>';
     }).join('') : '<li class="muted">No warnings. A warning appears here only if you miss a check-in or an administrator '
-      + 'rejects a report as suspected false, and it counts only after an administrator confirms it.</li>';
+      + 'finds that a booking or report you sent is false.</li>';
   }
 
   list.addEventListener('click', async (event) => {

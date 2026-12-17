@@ -8,6 +8,7 @@ public record BackgroundJob(long id, String jobType, String aggregateType, long 
     public static final String NOTIFY_SESSION_CONFIRMED = "NOTIFY_SESSION_CONFIRMED";
     public static final String NOTIFY_SESSION_CANCELLED = "NOTIFY_SESSION_CANCELLED";
     public static final String NOTIFY_SESSION_REVOKED = "NOTIFY_SESSION_REVOKED";
+    public static final String NOTIFY_SESSION_MOVED = "NOTIFY_SESSION_MOVED";
     public static final String NOTIFY_CHECK_IN_SOON = "NOTIFY_CHECK_IN_SOON";
     public static final String NOTIFY_CHECK_IN_OPEN = "NOTIFY_CHECK_IN_OPEN";
 }

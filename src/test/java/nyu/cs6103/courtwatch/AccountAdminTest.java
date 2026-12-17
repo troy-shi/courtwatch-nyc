@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Files;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -28,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.admin.AccountAdminService;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
@@ -48,6 +50,8 @@ class AccountAdminTest extends PostgresIntegrationTest {
     private ConfirmationService confirmations;
     @Autowired
     private PasswordEncoder passwords;
+    @Autowired
+    private EvidenceStorage storage;
 
     private MockHttpServletRequestBuilder as(Account admin, MockHttpServletRequestBuilder request) {
         return request.with(csrf()).with(user(admin.email()).roles("ADMIN")).contentType(MediaType.APPLICATION_JSON);
@@ -154,6 +158,28 @@ class AccountAdminTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void aNewPermitNumberCarriesTodaysBookingSoTheOneADayRuleStillHolds() throws Exception {
+        Account admin = admin();
+        publishDay(admin);
+        Account dana = player("Dana Example", "NYC-7100");
+        Account partner = player("Blair Sample", "NYC-7101");
+        long reportId = submitMatchingSingles(dana, participant(partner), 2, "10:00").reportId();
+        confirmations.confirm(reportId, null);
+
+        mvc.perform(as(admin, put("/api/admin/accounts/" + dana.id())).content("""
+                {"fullName":"Dana Example","permitNumber":"NYC-7199","email":"dana@courtwatch.test"}
+                """)).andExpect(status().isOk());
+
+        assertThat(count("SELECT count(*) FROM session_participants WHERE account_id = " + dana.id()
+                + " AND permit_number = 'NYC-7199' AND released_at IS NULL")).isEqualTo(1);
+        // Under the new number, a second booking today is still refused by the same unique index.
+        Account other = player("Other Partner", "NYC-7102");
+        long second = submitMatchingSingles(accounts.findById(dana.id()).orElseThrow(), participant(other), 3, "12:00")
+                .reportId();
+        assertThat(confirmations.confirm(second, null).outcome()).isNotEqualTo(ConfirmationService.Outcome.CONFIRMED);
+    }
+
+    @Test
     void deletingRemovesAnUnusedAccountAndErasesAUsedOneButKeepsItsRecords() throws Exception {
         Account admin = admin();
         publishDay(admin);
@@ -162,13 +188,18 @@ class AccountAdminTest extends PostgresIntegrationTest {
         Account partner = player("Blair Sample", "TEST-1002");
         long reportId = submitMatchingSingles(used, participant(partner), 2, "10:00").reportId();
         long sessionId = confirmations.confirm(reportId, null).sessionId();
+        String photoName = jdbc.sql("SELECT storage_name FROM evidence_files WHERE report_id = :id").param("id", reportId)
+                .query(String.class).single();
+        assertThat(Files.exists(storage.resolve("original", photoName))).isTrue();
 
         mvc.perform(as(admin, delete("/api/admin/accounts/" + unused.id())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("REMOVED"));
         assertThat(accounts.findById(unused.id())).isEmpty();
 
+        jdbc.sql("UPDATE reports SET note = 'Avery Test signed this line.' WHERE id = :id").param("id", reportId).update();
         mvc.perform(as(admin, delete("/api/admin/accounts/" + used.id())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("ERASED"));
+        assertThat(count("SELECT count(*) FROM reports WHERE note IS NOT NULL")).isZero();
         Account erased = accounts.findById(used.id()).orElseThrow();
         assertThat(erased.status()).isEqualTo(Account.Status.DELETED);
         assertThat(erased.fullName()).isEqualTo("Deleted player");
@@ -181,6 +212,10 @@ class AccountAdminTest extends PostgresIntegrationTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM audit_events WHERE aggregate_type = 'ACCOUNT' AND aggregate_id = "
                 + used.id() + " AND details LIKE '%TEST-1001%'")).isZero();
+        // The photo the player sent shows their handwriting: its file is gone, the row says it was erased.
+        assertThat(count("SELECT count(*) FROM evidence_files WHERE report_id = " + reportId
+                + " AND processing_status = 'ERASED'")).isEqualTo(1);
+        assertThat(Files.exists(storage.resolve("original", photoName))).isFalse();
 
         // The freed permit number can belong to a new account; a deleted account cannot be changed again.
         add(admin, "TEST-1001", "a-new-player-1").andExpect(status().isCreated());
@@ -231,14 +266,39 @@ class AccountAdminTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anAdministratorFindsAPlayerByNameAndWarnsThem() throws Exception {
+        Account admin = admin();
+        Account target = player("test1", "PICK-1");
+        for (int i = 10; i < 15; i++) {
+            player("test" + i, "PICK-" + i);
+        }
+        // The exact name comes first, although the other matches are newer.
+        mvc.perform(as(admin, get("/api/admin/accounts?q=TEST1")))
+                .andExpect(jsonPath("$.total").value(6)).andExpect(jsonPath("$.items[0].id").value(target.id()));
+
+        String warning = "{\"accountId\":%d,\"reason\":\"SUSPECTED_FALSE_REPORT\",\"comment\":\"The sheet was right.\"}";
+        mvc.perform(post("/api/admin/warnings").with(csrf()).with(user(target.email()).roles("PLAYER"))
+                .contentType(MediaType.APPLICATION_JSON).content(warning.formatted(target.id()))).andExpect(status().isForbidden());
+        mvc.perform(as(admin, post("/api/admin/warnings")).content(warning.formatted(admin.id())))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(admin, post("/api/admin/warnings")).content(warning.formatted(target.id())))
+                .andExpect(status().isCreated());
+
+        mvc.perform(as(target, get("/api/warnings/mine"))).andExpect(jsonPath("$.confirmedCount").value(1))
+                .andExpect(jsonPath("$.warnings[0].comment").value("The sheet was right."));
+    }
+
+    @Test
     void aForgottenPasswordIsResetFromAnEmailedLinkAtMostOnceAMinute() throws Exception {
         Account dana = player("Dana Example", "NYC-9100");
         Account disabled = player("Gone Away", "NYC-9101");
         accounts.setStatus(disabled.id(), Account.Status.DISABLED);
 
-        // The same answer for an unknown login, a disabled account, and a real one: nobody learns who has an account.
+        // The same answer for an unknown login, a disabled account, an administrator, and a player: nobody learns who has an account.
         forgot("nobody@courtwatch.test").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
         forgot("NYC-9101").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
+        // Nor does an administrator get a link: resetting by email is for players only.
+        forgot(admin().email()).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
         assertThat(mailer.messages()).isEmpty();
 
         forgot("nyc-9100").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));

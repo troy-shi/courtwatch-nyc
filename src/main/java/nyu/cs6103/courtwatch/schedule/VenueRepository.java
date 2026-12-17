@@ -18,7 +18,7 @@ public class VenueRepository {
 
     private static final String SELECT = """
             SELECT id, slug, name, address, description, latitude, longitude, radius_meters, court_count,
-                   opens_at, closes_at, cover_image
+                   opens_at, closes_at, cover_image, hidden
             FROM venues
             """;
 
@@ -33,8 +33,18 @@ public class VenueRepository {
         this.jdbc = jdbc;
     }
 
+    /** Every venue, hidden ones included: for administrators. */
     public List<Venue> findAll() {
         return jdbc.sql(SELECT + " ORDER BY name").query(this::map).list();
+    }
+
+    /** The venues players see and report at. */
+    public List<Venue> findVisible() {
+        return jdbc.sql(SELECT + " WHERE NOT hidden ORDER BY name").query(this::map).list();
+    }
+
+    public void setHidden(long id, boolean hidden) {
+        jdbc.sql("UPDATE venues SET hidden = :hidden WHERE id = :id").param("id", id).param("hidden", hidden).update();
     }
 
     public Optional<Venue> findById(long id) {
@@ -49,8 +59,9 @@ public class VenueRepository {
         return findById(id).orElseThrow(() -> ApiException.notFound("Venue not found."));
     }
 
+    /** A venue players can open and report at by its link; a hidden one is not found. */
     public Venue requireSlug(String slug) {
-        return findBySlug(slug).orElseThrow(() -> ApiException.notFound("Venue not found."));
+        return findBySlug(slug).filter(venue -> !venue.hidden()).orElseThrow(() -> ApiException.notFound("Venue not found."));
     }
 
     public long insert(VenueInput input) {
@@ -107,6 +118,7 @@ public class VenueRepository {
                 rs.getInt("court_count"),
                 rs.getObject("opens_at", LocalTime.class),
                 rs.getObject("closes_at", LocalTime.class),
-                rs.getString("cover_image"));
+                rs.getString("cover_image"),
+                rs.getBoolean("hidden"));
     }
 }

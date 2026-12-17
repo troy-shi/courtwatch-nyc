@@ -120,6 +120,52 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anUploadedCoverPictureIsReencodedServedPubliclyAndSavedWithTheVenue() throws Exception {
+        Account admin = admin();
+        MockMultipartFile picture = new MockMultipartFile("cover", "park.png", "image/png", SyntheticPhotos.plainPng("park"));
+        String body = mvc.perform(multipart("/api/admin/venues/covers").file(picture).with(csrf())
+                .with(user(admin.email()).roles("ADMIN"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String cover = com.jayway.jsonpath.JsonPath.read(body, "$.coverImage");
+        assertThat(cover).startsWith("/api/public/covers/").endsWith(".jpg");
+        mvc.perform(get(cover)).andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
+
+        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("\"coverImage\":null", "\"coverImage\":\"" + cover + "\"")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.coverImage").value(cover));
+        // Players cannot upload, and an outside address is refused as a cover.
+        mvc.perform(multipart("/api/admin/venues/covers").file(picture).with(csrf()).with(user(player("Avery Test", "TEST-1001").email())))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("test-park", "other-park").replace("Test Park", "Other Park")
+                        .replace("\"coverImage\":null", "\"coverImage\":\"https://example.com/x.jpg\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aHiddenCourtLeavesTheListTakesNoReportsAndKeepsItsHistory() throws Exception {
+        Account admin = admin();
+        publishDay(admin);
+        Account avery = player("Avery Test", "TEST-1001");
+        long reportId = submitMatchingSingles(avery, guest("Guest", "GUEST-1"), 2, "10:00").reportId();
+        drainJobs();
+        long venueId = venue().id();
+        String slug = venue().slug();
+
+        mvc.perform(post("/api/admin/venues/" + venueId + "/hide").with(csrf()).with(user(admin.email()).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hidden").value(true));
+        mvc.perform(get("/api/public/venues")).andExpect(jsonPath("$[?(@.venue.slug == '" + slug + "')]").isEmpty());
+        mvc.perform(get("/api/public/venues/" + slug)).andExpect(status().isNotFound());
+        assertThatThrownBy(() -> schedules.publish(venueId, DAY.plusDays(1), admin.id())).isInstanceOf(ApiException.class);
+        // Nothing was deleted: the booking and the sheet are still there.
+        assertThat(reportStatus(reportId)).isEqualTo("CONFIRMED");
+        assertThat(scheduleRows.findByDate(venueId, DAY)).isPresent();
+
+        mvc.perform(post("/api/admin/venues/" + venueId + "/show").with(csrf()).with(user(admin.email()).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hidden").value(false));
+        mvc.perform(get("/api/public/venues/" + slug)).andExpect(status().isOk());
+    }
+
+    @Test
     void qrCodesEncodeOnlyPagesOfThisSite() throws Exception {
         mvc.perform(get("/api/public/qr.svg").param("path", "/report.html?v=fort-greene-park"))
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("image/svg+xml"));

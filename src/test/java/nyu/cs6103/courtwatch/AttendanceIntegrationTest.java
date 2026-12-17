@@ -225,11 +225,8 @@ class AttendanceIntegrationTest extends PostgresIntegrationTest {
         long reportId = reportRows.insert(new ReportRepository.NewReport(scheduleId, reporter.id(), court,
                 LocalTime.of(8, 0), Report.PlayType.SINGLES, 1, null, null, true, null, Report.Status.REJECTED, null,
                 Report.Source.PLAYER, now));
-        warningRows.insertReportWarning(reportId, reporter.id(), "SUSPECTED_FALSE_REPORT", now);
-        long warningId = jdbc.sql("SELECT id FROM warnings WHERE report_id = :id").param("id", reportId)
-                .query(Long.class).single();
-        warnings.decide(warningId, admin.id(), WarningService.Decision.CONFIRM);
-        return warningId;
+        return warnings.warn(new WarningService.NewWarning(reporter.id(), WarningService.Reason.SUSPECTED_FALSE_REPORT, null),
+                reportId, null, admin.id());
     }
 
     /** A session the player missed, with its missed check-in warning confirmed now. */

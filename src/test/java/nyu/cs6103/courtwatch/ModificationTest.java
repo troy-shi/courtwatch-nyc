@@ -182,6 +182,26 @@ class ModificationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anAdministratorRevokesABookingAndWarnsItsReporterInOneStep() {
+        Account admin = admin();
+        publishDay(admin);
+        Account avery = player("Avery Test", "TEST-1001");
+        Account blair = player("Blair Sample", "TEST-1002");
+        long reportId = confirmedReport(avery, blair, 4, "10:00");
+
+        changes.revoke(sessionOf(reportId), admin.id(), "The sheet shows another name.", true);
+
+        assertThat(reportStatus(reportId)).isEqualTo("REVOKED");
+        assertThat(count("SELECT COUNT(*) FROM confirmed_slots")).isZero();
+        // Decided already: it counts toward a pause, and only the reporter is warned, not the partner.
+        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + avery.id()
+                + " AND warning_type = 'SHEET_MISMATCH' AND comment = 'The sheet shows another name.'"
+                + " AND status = 'CONFIRMED' AND decided_by = " + admin.id()))
+                .isOne();
+        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + blair.id())).isZero();
+    }
+
+    @Test
     void revokedSessionGetsNoCheckInsAndNoAttendanceWarnings() {
         Account admin = admin();
         publishDay(admin);

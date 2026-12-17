@@ -20,17 +20,17 @@ public class WarningRepository {
     /** appealedAt is set once the player has used their one appeal. */
     public record WarningView(long id, String type, String status, LocalDate date, Integer court, String startTime,
             String accountName, OffsetDateTime createdAt, OffsetDateTime decidedAt, String latestExplanation,
-            OffsetDateTime appealedAt) {
+            OffsetDateTime appealedAt, String comment) {
     }
 
     /** Statuses that count against a player: confirmed, and confirmed but under appeal. */
     private static final String COUNTS = "status IN ('CONFIRMED', 'APPEALED')";
 
     private static final String VIEW_SELECT = """
-            SELECT w.id, w.warning_type, w.status, w.created_at, w.decided_at, w.appealed_at, a.full_name,
-                   COALESCE(sp.schedule_date, rp.schedule_date) AS schedule_date,
-                   COALESCE(cs.court_number, r.court_number) AS court_number,
-                   COALESCE(cs.start_time, r.start_time) AS start_time,
+            SELECT w.id, w.warning_type, w.status, w.created_at, w.decided_at, w.appealed_at, w.comment, a.full_name,
+                   COALESCE(rp.schedule_date, sp.schedule_date) AS schedule_date,
+                   COALESCE(r.court_number, cs.court_number) AS court_number,
+                   COALESCE(r.start_time, cs.start_time) AS start_time,
                    (SELECT e.explanation FROM warning_explanations e WHERE e.warning_id = w.id
                     ORDER BY e.submitted_at DESC, e.id DESC LIMIT 1) AS latest_explanation
             FROM warnings w
@@ -61,17 +61,24 @@ public class WarningRepository {
                 .update() == 1;
     }
 
-    public boolean insertReportWarning(long reportId, long accountId, String type, OffsetDateTime at) {
+    /** A warning an administrator gives directly, already decided by them; the player can still appeal it once. */
+    public long insertConfirmed(Long reportId, Long sessionId, long accountId, String type, String comment, long adminId, OffsetDateTime at) {
         return jdbc.sql("""
-                INSERT INTO warnings (report_id, account_id, warning_type, created_at)
-                VALUES (:reportId, :accountId, :type, :at)
-                ON CONFLICT (report_id, account_id, warning_type) WHERE report_id IS NOT NULL DO NOTHING
+                INSERT INTO warnings (report_id, session_id, account_id, warning_type, comment, status, created_at, decided_at, decided_by)
+                VALUES (:reportId, :sessionId, :accountId, :type, :comment, 'CONFIRMED', :at, :at, :adminId)
+                ON CONFLICT (report_id, account_id, warning_type) WHERE report_id IS NOT NULL
+                DO UPDATE SET status = 'CONFIRMED', comment = :comment, decided_at = :at, decided_by = :adminId
+                RETURNING id
                 """)
+                .param("sessionId", sessionId)
+                .param("type", type)
+                .param("comment", comment)
                 .param("reportId", reportId)
                 .param("accountId", accountId)
-                .param("type", type)
+                .param("adminId", adminId)
                 .param("at", at)
-                .update() == 1;
+                .query(Long.class)
+                .single();
     }
 
     public Optional<Long> findAccountId(long warningId) {
@@ -210,7 +217,8 @@ public class WarningRepository {
                 rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("decided_at", OffsetDateTime.class),
                 rs.getString("latest_explanation"),
-                rs.getObject("appealed_at", OffsetDateTime.class));
+                rs.getObject("appealed_at", OffsetDateTime.class),
+                rs.getString("comment"));
     }
 
     /** Open warnings of a revoked session no longer apply. Returns how many were dismissed. */

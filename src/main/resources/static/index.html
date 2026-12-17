@@ -53,10 +53,9 @@
         <div>Report with a photo of the day's sheet</div>
         <div>Check in when the game starts</div>
         <div>Warnings and admin review</div>
-        <div>Add bookings to your calendar</div>
       </div>
     </div>
-    <div class="foot">Sign the sheet. Write the code. Send a photo.</div>
+    <div class="foot">Sign the sheet. Send a photo. Play.</div>
   </div>
 </div>
 <script>
@@ -122,7 +121,7 @@
     <h2 id="howTitle">How it works</h2>
     <ol class="steps">
       <li><strong>Get your account</strong>
-        <span>An administrator adds you with your NYC Parks permit number, the name you write on the sheet, and your email.
+        <span>An administrator adds you with your permit number, the name you write on the sheet, and your email.
           You sign in with the permit number or the email.</span></li>
       <li><strong>Sign the paper sheet</strong>
         <span>At the courts, write your name and permit number on the sheet, as you always do.</span></li>
@@ -139,7 +138,7 @@
     <img alt="QR code that opens CourtWatch NYC" id="qr">
     <div>
       <h2>Open on your phone</h2>
-      <p class="muted">Scan the code with your phone's camera. On a local demo, the phone must be on the same Wi-Fi.</p>
+      <p class="muted">Scan the code with your phone's camera.</p>
       <code id="shareUrl"></code>
     </div>
   </section>
@@ -162,10 +161,14 @@
   let serverMinutes;
   const serverHour = () => Math.floor(serverMinutes() / 60);
 
+  /** Under a tenth of a mile, miles say 0.0: feet (rounded to 50) tell near from very near. */
+  const distanceText = (miles) => miles < 0.1 ? Math.max(50, Math.round(miles * 5280 / 50) * 50) + ' ft away' : miles.toFixed(1) + ' mi away';
+
   function hourChips(card) {
     if (!card.published) return '<p class="muted">No sheet published for today yet.</p>';
     const upcoming = card.hours.filter((h) => Number(h.time.slice(0, 2)) >= serverHour());
     if (!upcoming.length) return '<p class="muted">No more hours today.</p>';
+    if (!upcoming.some((h) => h.booked || h.seenFree)) return '<p class="muted">No bookings reported for the rest of today yet.</p>';
     const courts = card.venue.courtCount;
     return '<div class="chips">' + upcoming.map((h) => {
       const full = h.booked >= courts;
@@ -240,16 +243,19 @@
       const v = c.venue;
       const link = 'venue.html?v=' + encodeURIComponent(v.slug);
       const pills = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes), 'Permit required']
-        .concat(c.distance !== undefined ? [c.distance.toFixed(1) + ' mi away'] : []);
+        .concat(c.distance !== undefined ? [distanceText(c.distance)] : []);
+      const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + v.latitude + ',' + v.longitude;
       return '<article class="venue-card">'
         + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
         + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
-        + '<div class="muted">' + CW.escape(v.address) + '</div>'
+        + '<div class="muted">' + CW.escape(v.address) + ' · <a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></div>'
         + '<div class="pills">' + pills.map((p) => '<span class="pill">' + CW.escape(p) + '</span>').join('') + '</div>'
         + hourChips(c)
         + '<a class="button card-cta" href="' + link + '">Open the court sheet</a></div></article>';
     }).join('') : '<p class="panel muted">No courts to show. Try another word, or show all courts.</p>';
     els.venues.removeAttribute('aria-busy');
+    // The colors are explained only while some card shows bars.
+    document.querySelector('.key-legend').hidden = !els.venues.querySelector('.chips');
   }
 
   async function load() {

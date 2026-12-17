@@ -79,6 +79,30 @@ public class SessionRepository {
                 .optional();
     }
 
+    /**
+     * Moves an active session to another court hour of the same sheet: it lets go of its hours and takes the new ones.
+     * Throws DuplicateKeyException when another session holds one of them, and then the caller's transaction undoes both.
+     */
+    public void move(Session session, int court, LocalTime start) {
+        jdbc.sql("UPDATE confirmed_sessions SET court_number = :court, start_time = :start WHERE id = :id")
+                .param("id", session.id())
+                .param("court", court)
+                .param("start", start)
+                .update();
+        jdbc.sql("DELETE FROM confirmed_slots WHERE session_id = :id").param("id", session.id()).update();
+        jdbc.sql("""
+                INSERT INTO confirmed_slots (session_id, schedule_id, court_number, slot_time)
+                SELECT :id, :scheduleId, :court, CAST(:start AS TIME) + make_interval(hours => h.n)
+                FROM generate_series(0, :hours - 1) AS h(n) ORDER BY h.n
+                """)
+                .param("id", session.id())
+                .param("scheduleId", session.scheduleId())
+                .param("court", court)
+                .param("start", start)
+                .param("hours", session.durationHours())
+                .update();
+    }
+
     /** Marks the session ended, frees its court hours, and releases its players for the day. */
     public void end(long sessionId, Status status, Long actorId, String reason, OffsetDateTime at) {
         jdbc.sql("""

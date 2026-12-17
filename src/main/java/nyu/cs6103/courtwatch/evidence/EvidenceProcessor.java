@@ -63,6 +63,12 @@ public class EvidenceProcessor {
         write(copy(square, Math.min(256, side), Math.min(256, side)), target);
     }
 
+    /** A venue's cover picture: at most 1600 px on the longer side, re-encoded as JPEG without metadata. */
+    public void cover(Path source, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        Files.write(target, jpegForReading(source, 1600));
+    }
+
     /** The photo as a JPEG whose longer side is at most maxSide, without metadata: small enough to send for reading. */
     public static byte[] jpegForReading(Path file, int maxSide) throws IOException {
         BufferedImage source = readBounded(file);

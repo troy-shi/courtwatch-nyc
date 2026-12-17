@@ -22,15 +22,11 @@ public record Report(
     public enum Status { PENDING_PROCESSING, PENDING_REVIEW, CONFIRMED, CONFLICT, REJECTED, CANCELLED, REVOKED, RESOLVED }
 
     /**
-     * A booking (by a player or from an administrator's transcription), or a sheet check: a player says the sheet
-     * shows a court hour booked that the app shows free, or empty where the app shows a booking.
+     * A booking (by a player or from an administrator's transcription), or a sheet check: a player says the app and
+     * the paper sheet disagree about a court hour, and an administrator decides what to fix.
      */
     public enum Source {
-        PLAYER, ADMIN_TRANSCRIPTION, SHEET_SHOWS_BOOKED, SHEET_SHOWS_EMPTY;
-
-        public boolean isSheetCheck() {
-            return this == SHEET_SHOWS_BOOKED || this == SHEET_SHOWS_EMPTY;
-        }
+        PLAYER, ADMIN_TRANSCRIPTION, SHEET_CHECK
     }
 
     /**

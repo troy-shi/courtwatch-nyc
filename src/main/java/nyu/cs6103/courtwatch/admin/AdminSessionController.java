@@ -35,7 +35,8 @@ public class AdminSessionController {
         this.currentAccounts = currentAccounts;
     }
 
-    public record RevokeRequest(@Size(max = 300) String reason) {
+    /** warnReporter: also give the player who reported the booking a confirmed warning for a false report. */
+    public record RevokeRequest(@Size(max = 300) String reason, boolean warnReporter) {
     }
 
     @GetMapping
@@ -47,6 +48,6 @@ public class AdminSessionController {
     @PostMapping("/{id}/revoke")
     public SessionChangeService.ChangeResult revoke(@PathVariable long id, @Valid @RequestBody RevokeRequest request,
             Authentication authentication) {
-        return changes.revoke(id, currentAccounts.require(authentication).id(), request.reason());
+        return changes.revoke(id, currentAccounts.require(authentication).id(), request.reason(), request.warnReporter());
     }
 }

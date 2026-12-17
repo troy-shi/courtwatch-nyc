@@ -83,7 +83,7 @@ public class AccountRepository {
 
     public static final int PAGE_SIZE = 20;
 
-    /** Administrator search by name, email, or permit; newest first, one page at a time. */
+    /** Administrator search by name, email, or permit: an exact match first, then newest first, one page at a time. */
     public AccountPage search(String query, int page) {
         String pattern = "%" + (query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")) + "%";
@@ -92,10 +92,11 @@ public class AccountRepository {
                 SELECT id, full_name, permit_number, email, role, status, created_at, count(*) OVER () AS total
                 FROM accounts
                 WHERE lower(full_name) LIKE :pattern OR email LIKE :pattern OR lower(permit_number) LIKE :pattern
-                ORDER BY created_at DESC, id DESC
+                ORDER BY (:exact IN (lower(full_name), email, lower(permit_number))) DESC, created_at DESC, id DESC
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("pattern", pattern)
+                .param("exact", query == null ? "" : query.trim().toLowerCase(Locale.ROOT))
                 .param("limit", PAGE_SIZE)
                 .param("offset", page * PAGE_SIZE)
                 .query((rs, row) -> {
@@ -109,12 +110,20 @@ public class AccountRepository {
     }
 
     /** Throws DuplicateKeyException when another account already uses the permit number or the email. */
+    /**
+     * Also moves the account's live bookings to the new permit number: the one-session-per-day index counts permit
+     * numbers, so a booking left under the old number would let the player book again today under the new one.
+     */
     public void updateDetails(long id, String fullName, String permitNumber, String email) {
         jdbc.sql("UPDATE accounts SET full_name = :name, permit_number = :permit, email = :email WHERE id = :id")
                 .param("id", id)
                 .param("name", fullName.trim())
                 .param("permit", normalizePermit(permitNumber))
                 .param("email", normalizeEmail(email))
+                .update();
+        jdbc.sql("UPDATE session_participants SET permit_number = :permit WHERE account_id = :id AND released_at IS NULL")
+                .param("id", id)
+                .param("permit", normalizePermit(permitNumber))
                 .update();
     }
 
@@ -145,6 +154,8 @@ public class AccountRepository {
                 .param("id", id)
                 .param("placeholder", placeholder)
                 .update();
+        jdbc.sql("UPDATE warnings SET comment = NULL WHERE account_id = :id AND comment IS NOT NULL").param("id", id).update();
+        jdbc.sql("UPDATE reports SET note = NULL WHERE reporter_id = :id AND note IS NOT NULL").param("id", id).update();
         jdbc.sql("UPDATE report_participants SET full_name = :name, permit_number = :placeholder WHERE permit_number = :permit")
                 .param("name", DELETED_NAME)
                 .param("placeholder", placeholder)

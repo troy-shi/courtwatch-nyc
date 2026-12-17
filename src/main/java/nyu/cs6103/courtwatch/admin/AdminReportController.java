@@ -20,12 +20,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import nyu.cs6103.courtwatch.account.CurrentAccounts;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.evidence.EvidenceRepository;
 import nyu.cs6103.courtwatch.evidence.EvidenceStorage;
 import nyu.cs6103.courtwatch.report.Report;
+import nyu.cs6103.courtwatch.warning.WarningService;
 import nyu.cs6103.courtwatch.web.ApiException;
 
 @RestController
@@ -45,7 +48,12 @@ public class AdminReportController {
         this.currentAccounts = currentAccounts;
     }
 
-    public record RejectRequest(@Size(max = 300) String reason, boolean suspectedFalseReport) {
+    public record RejectRequest(@Size(max = 300) String reason) {
+    }
+
+    /** sessionId: the booking shown next to the report, if any. */
+    public record WarnRequest(@NotNull @Valid WarningService.NewWarning warning, Long sessionId,
+            SessionChangeService.MoveTo moveTo) {
     }
 
     @GetMapping
@@ -82,11 +90,23 @@ public class AdminReportController {
         return reviews.approve(id, currentAccounts.require(authentication).id());
     }
 
+    /** For a sheet check: the line is signed on the paper, so the free hour becomes booked. */
+    @PostMapping("/{id}/mark-booked")
+    public Map<String, String> markBooked(@PathVariable long id, Authentication authentication) {
+        reviews.markBooked(id, currentAccounts.require(authentication).id());
+        return Map.of("status", Report.Status.RESOLVED.name());
+    }
+
+    /** Warns a player about this report and closes it; with moveTo, the booking shown for it moves to the right line. */
+    @PostMapping("/{id}/warn")
+    public void warn(@PathVariable long id, @Valid @RequestBody WarnRequest request, Authentication authentication) {
+        reviews.warn(id, currentAccounts.require(authentication).id(), request.warning(), request.sessionId(), request.moveTo());
+    }
+
     @PostMapping("/{id}/reject")
     public Map<String, String> reject(@PathVariable long id, @Valid @RequestBody RejectRequest request,
             Authentication authentication) {
-        reviews.reject(id, currentAccounts.require(authentication).id(), request.reason(),
-                request.suspectedFalseReport());
+        reviews.reject(id, currentAccounts.require(authentication).id(), request.reason());
         return Map.of("status", "REJECTED");
     }
 }

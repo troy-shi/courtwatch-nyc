@@ -83,26 +83,20 @@ public class ReportController {
         return reportService.submit(currentAccounts.require(authentication), command, photo);
     }
 
-    /** kind: SHEET_SHOWS_BOOKED (the app shows the hour free) or SHEET_SHOWS_EMPTY (the app shows it booked). */
+    /** The player points at a court hour where the sheet and the app disagree; the note is optional. */
     @PostMapping(path = "/sheet-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ReportService.SubmitResult sheetCheck(
             @RequestParam String venue,
             @RequestParam int court,
             @RequestParam String startTime,
-            @RequestParam String kind,
+            @RequestParam(required = false) String note,
             @RequestParam(required = false) Double latitude,
             @RequestParam(required = false) Double longitude,
             @RequestPart("photo") MultipartFile photo,
             Authentication authentication) {
-        Report.Source source;
-        try {
-            source = Report.Source.valueOf(kind.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            source = null; // the service explains the choice
-        }
         return reportService.reportSheetCheck(currentAccounts.require(authentication), new ReportService.SheetCheckCommand(
-                venues.requireSlug(venue).id(), court, parseTime(startTime), source, latitude, longitude), photo);
+                venues.requireSlug(venue).id(), court, parseTime(startTime), note, latitude, longitude), photo);
     }
 
     @GetMapping("/mine")

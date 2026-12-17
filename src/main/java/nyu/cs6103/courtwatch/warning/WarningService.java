@@ -10,6 +10,10 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import nyu.cs6103.courtwatch.account.Account;
+import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.job.BackgroundJob;
 import nyu.cs6103.courtwatch.job.JobDispatcher;
@@ -18,14 +22,20 @@ import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
 /**
- * Warnings start as PENDING. A player may explain one; only an administrator's decision makes it
- * count. The decision, its audit row, and the notification job commit together. Three confirmed
- * warnings pause the player's reporting for seven days.
+ * Missed check-in warnings start as PENDING. A player may explain one; only an administrator's decision
+ * makes it count. An administrator can also warn a player directly. The decision, its audit
+ * row, and the notification job commit together. Three confirmed warnings pause reporting for seven days.
  */
 @Service
 public class WarningService {
 
     public enum Decision { CONFIRM, DISMISS }
+
+    /** Why an administrator warns: a booking that does not match the paper sheet, or a report that is wrong. */
+    public enum Reason { SHEET_MISMATCH, SUSPECTED_FALSE_REPORT }
+
+    public record NewWarning(@NotNull Long accountId, @NotNull Reason reason, @Size(max = 300) String comment) {
+    }
 
     /** Proposal rule: three confirmed warnings pause reporting for seven days after the latest one. */
     static final int WARNINGS_BEFORE_PAUSE = 3;
@@ -33,14 +43,16 @@ public class WarningService {
     private static final DateTimeFormatter PAUSE_END = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US);
 
     private final WarningRepository warnings;
+    private final AccountRepository accounts;
     private final AuditRepository audit;
     private final JobRepository jobs;
     private final JobDispatcher dispatcher;
     private final Clock clock;
 
-    public WarningService(WarningRepository warnings, AuditRepository audit, JobRepository jobs,
-            JobDispatcher dispatcher, Clock clock) {
+    public WarningService(WarningRepository warnings, AccountRepository accounts, AuditRepository audit,
+            JobRepository jobs, JobDispatcher dispatcher, Clock clock) {
         this.warnings = warnings;
+        this.accounts = accounts;
         this.audit = audit;
         this.jobs = jobs;
         this.dispatcher = dispatcher;
@@ -98,6 +110,30 @@ public class WarningService {
                 (appeal ? "warning-appeal:" : "warning-decision:") + warningId);
         dispatcher.wakeAfterCommit();
         return status;
+    }
+
+    /**
+     * An administrator warns a player directly, with or without the report it is about: the warning counts at once, the
+     * player is told, and can appeal it once. sessionId is the booking a mismatch is about: one mistake, one warning.
+     */
+    @Transactional
+    public long warn(NewWarning warning, Long reportId, Long sessionId, long adminId) {
+        Account player = requireWarnable(warning);
+        String comment = warning.comment() == null || warning.comment().isBlank() ? null : warning.comment().trim();
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        long warningId = warnings.insertConfirmed(reportId, sessionId, player.id(), warning.reason().name(), comment, adminId, now);
+        audit.record(adminId, "WARNING_CONFIRMED", "WARNING", warningId,
+                warning.reason() + (reportId == null ? "" : ", report=" + reportId), now);
+        jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", warningId, "warning-decision:" + warningId);
+        dispatcher.wakeAfterCommit();
+        return warningId;
+    }
+
+    /** Only players get warnings; checked before anything else changes when a warning comes with another decision. */
+    public Account requireWarnable(NewWarning warning) {
+        return accounts.findById(warning.accountId())
+                .filter(account -> account.role() == Account.Role.PLAYER && account.status() != Account.Status.DELETED)
+                .orElseThrow(() -> ApiException.badRequest("Choose a player to warn."));
     }
 
     private WarningRepository.Warning lockOwn(long warningId, long accountId) {

@@ -1,0 +1,31 @@
+/* The paper sign-up sheet: one or two US Letter pages, drawn at their printed size so screen, paper, and PDF match. */
+@page { size: letter portrait; margin: 0; }
+.sheet-tools { max-width: 8.5in; margin: 0 auto; padding: 20px; }
+.paper { box-sizing: border-box; width: 8.5in; height: 11in; margin: 0 auto 24px; padding: .45in .5in; background: #fff; color: #1a1a1a;
+  font-family: Helvetica, Arial, sans-serif; line-height: 1.2; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.paper table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.paper th, .paper td { border: 1.5px solid #999; padding: 0 .08in; text-align: left; font-weight: 400; }
+.paper .top td { height: .62in; border: 2px solid #222; vertical-align: middle; }
+.paper .brand { text-align: center; font-size: 8px; font-weight: 700; }
+.paper .brand img { display: block; width: .36in; height: .36in; margin: 0 auto 3px; }
+.paper h1 { margin: 0 0 5px; font-size: 21px; letter-spacing: 0; color: inherit; font-family: inherit; }
+.paper .rule { font-size: 11px; }
+.paper .day { text-align: center; font-size: 16px; font-weight: 700; }
+.paper .labels td { height: .18in; border: 2px solid #222; font-size: 10px; font-weight: 700; padding: 0 .05in; white-space: nowrap; }
+.paper .line td { height: var(--row); }
+.paper .line .court { font-size: 9px; text-align: center; padding: 0; }
+.paper .hour { border: 2px solid #222; text-align: center; font-size: 36px; padding: 0; }
+.paper .first td { border-top: 2px solid #222; }
+.paper .shade td { background: #dcdcdc; }
+.paper .shade .hour { background: #cacaca; }
+.paper table { border: 2px solid #222; }
+.paper .foot { display: flex; align-items: center; gap: .2in; margin-top: .1in; font-size: 11px; line-height: 1.5; text-align: center; }
+.paper .foot img { width: 1.35in; height: 1.35in; flex: none; }
+.paper .foot p { flex: 1; margin: 0; }
+@media print {
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .sheet-tools, .skip, footer { display: none !important; }
+  .paper { margin: 0; break-after: page; }
+  .paper:last-child { break-after: auto; }
+}

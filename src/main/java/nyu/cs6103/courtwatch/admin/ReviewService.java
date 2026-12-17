@@ -4,8 +4,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -14,7 +17,6 @@ import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
 import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.confirmation.SessionRepository;
-import nyu.cs6103.courtwatch.confirmation.SessionRepository.Session;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.Schedule;
@@ -24,18 +26,20 @@ import nyu.cs6103.courtwatch.sse.ScheduleEvents;
 import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 import nyu.cs6103.courtwatch.warning.WarningRepository;
+import nyu.cs6103.courtwatch.warning.WarningService;
 
 @Service
 public class ReviewService {
 
-    public record ReviewItem(ReportRepository.ReportSummary report, String reporterName, String reporterPermit,
+    public record ReviewItem(ReportRepository.ReportSummary report, long reporterId, String reporterName, String reporterPermit,
             List<Report.Participant> participants, BigDecimal distanceMeters, boolean locationValid,
-            boolean evidenceReady, List<Report.Participant> replacedParticipants) {
+            boolean evidenceReady, List<Report.Participant> replacedParticipants, ReportRepository.Booking booking) {
     }
 
     private final ReportRepository reports;
     private final ConfirmationService confirmations;
     private final WarningRepository warnings;
+    private final WarningService warningService;
     private final ScheduleRepository schedules;
     private final AuditRepository audit;
     private final ScheduleEvents events;
@@ -47,12 +51,13 @@ public class ReviewService {
     private final Clock clock;
 
     public ReviewService(ReportRepository reports, ConfirmationService confirmations, WarningRepository warnings,
-            ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
+            WarningService warningService, ScheduleRepository schedules, AuditRepository audit, ScheduleEvents events,
             TranscriptionService transcriptions, SessionRepository sessions, SessionChangeService changes,
             VenueRepository venues, PlatformTransactionManager transactionManager, Clock clock) {
         this.reports = reports;
         this.confirmations = confirmations;
         this.warnings = warnings;
+        this.warningService = warningService;
         this.schedules = schedules;
         this.audit = audit;
         this.events = events;
@@ -82,9 +87,9 @@ public class ReviewService {
                 rows.stream().map(row -> row.summary().id()).toList());
         return rows.stream().map(row -> {
             Map<Boolean, List<Report.Participant>> lists = players.getOrDefault(row.summary().id(), Map.of());
-            return new ReviewItem(row.summary(), row.reporterName(), row.reporterPermit(),
+            return new ReviewItem(row.summary(), row.reporterId(), row.reporterName(), row.reporterPermit(),
                     lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(),
-                    row.evidenceReady(), lists.getOrDefault(false, List.of()));
+                    row.evidenceReady(), lists.getOrDefault(false, List.of()), row.booking());
         }).toList();
     }
 
@@ -94,10 +99,10 @@ public class ReviewService {
      * constrained confirmation, so it can never overwrite an active session.
      */
     public ConfirmationService.Result approve(long reportId, long adminId) {
-        Report.Source source = transactions.execute(status -> {
+        transactions.executeWithoutResult(status -> {
             Report report = reports.lockById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
-            if (report.source().isSheetCheck() && report.status() != Report.Status.PENDING_REVIEW) {
-                throw new ConflictException("This sheet check has already been decided.");
+            if (report.source() == Report.Source.SHEET_CHECK) {
+                throw ApiException.badRequest("A sheet check is not a booking: choose how to fix the app instead.");
             }
             if (report.status() == Report.Status.CONFLICT) {
                 OffsetDateTime now = OffsetDateTime.now(clock);
@@ -106,69 +111,86 @@ public class ReviewService {
             } else if (report.status() != Report.Status.PENDING_REVIEW) {
                 throw new ConflictException("Only reports waiting for review or disputed reports can be approved.");
             }
-            return report.source();
         });
-        return source.isSheetCheck() ? resolveSheetCheck(reportId, adminId) : confirmations.confirm(reportId, adminId);
+        return confirmations.confirm(reportId, adminId);
+    }
+
+    /** A line that is signed on the paper sheet, but free in the app, is entered as booked from the sheet. */
+    public void markBooked(long reportId, long adminId) {
+        Report check = reports.findById(reportId).filter(found -> found.source() == Report.Source.SHEET_CHECK)
+                .orElseThrow(() -> ApiException.notFound("Sheet check not found."));
+        if (check.status() != Report.Status.PENDING_REVIEW) {
+            throw new ConflictException("This sheet check has already been decided.");
+        }
+        Schedule schedule = schedules.findById(check.scheduleId()).orElseThrow();
+        String where = "Court " + check.court() + " at " + check.startTime();
+        if (sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).isPresent()) {
+            throw new ConflictException(where + " already shows as booked in the app.");
+        }
+        TranscriptionService.EntryResult entry = transcriptions.transcribe(venues.require(schedule.venueId()),
+                schedule.date(), List.of(new TranscriptionService.Entry(check.court(), check.startTime().toString(),
+                        TranscriptionService.RowState.BOOKED, "SINGLES")), adminId).get(0);
+        if (!ConfirmationService.Outcome.CONFIRMED.name().equals(entry.outcome())) {
+            throw new ConflictException(where + " could not be marked booked: " + entry.reason());
+        }
+        close(reportId, adminId, Report.Status.RESOLVED, where + " now shows as booked, as on the sheet.");
     }
 
     /**
-     * Agreeing with a sheet check makes the app match the sheet with the tools an administrator already has: the hour
-     * is entered as a sheet booking (same constrained confirmation as a transcription), or the booking holding it is
-     * revoked and its reporter gets a pending warning, which counts only after a separate decision.
+     * Warns a player and closes the report it is about, in one transaction. A mismatch means the sheet check was right.
+     * The handwriting is not read, so the booking stays where it is unless the administrator saw the right line on the
+     * photo and moves it there (moveTo). sessionId is the booking the administrator was shown, or null.
      */
-    private ConfirmationService.Result resolveSheetCheck(long reportId, long adminId) {
-        Report check = reports.findById(reportId).orElseThrow();
-        Schedule schedule = schedules.findById(check.scheduleId()).orElseThrow();
-        String where = "Court " + check.court() + " at " + check.startTime();
-        String outcome;
-        Long sessionId;
-        if (check.source() == Report.Source.SHEET_SHOWS_BOOKED) {
-            TranscriptionService.EntryResult entry = transcriptions.transcribe(venues.require(schedule.venueId()),
-                    schedule.date(), List.of(new TranscriptionService.Entry(check.court(), check.startTime().toString(),
-                            TranscriptionService.RowState.BOOKED, "SINGLES")), adminId).get(0);
-            if (!ConfirmationService.Outcome.CONFIRMED.name().equals(entry.outcome())) {
-                throw new ConflictException(where + " could not be marked booked: " + entry.reason());
-            }
-            outcome = where + " now shows as booked, as on the sheet.";
-            sessionId = sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).map(Session::id).orElse(null);
-        } else {
-            Session wrong = sessions.findActiveAt(schedule.id(), check.court(), check.startTime())
-                    .orElseThrow(() -> new ConflictException(where + " is already free in the app."));
-            changes.revoke(wrong.id(), adminId, "The paper sheet shows " + where + " empty (sheet check #" + reportId + ").");
-            if (Report.Source.PLAYER.name().equals(wrong.source())) {
-                warnings.insertReportWarning(wrong.sourceReportId(), wrong.reporterId(), "SUSPECTED_FALSE_REPORT",
-                        OffsetDateTime.now(clock));
-            }
-            outcome = where + " is free again: the booking that did not match the sheet was revoked.";
-            sessionId = wrong.id();
+    public void warn(long reportId, long adminId, WarningService.NewWarning warning, Long sessionId,
+            SessionChangeService.MoveTo moveTo) {
+        Report report = reports.findById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
+        boolean right = warning.reason() == WarningService.Reason.SHEET_MISMATCH && report.source() == Report.Source.SHEET_CHECK;
+        if (moveTo != null && (!right || sessionId == null)) {
+            throw ApiException.badRequest("Only a booking that does not match the sheet can be moved.");
         }
-        transactions.executeWithoutResult(status -> {
-            reports.lockById(reportId).orElseThrow();
-            OffsetDateTime now = OffsetDateTime.now(clock);
-            reports.updateStatus(reportId, Report.Status.RESOLVED, outcome, now);
-            reports.markReviewed(reportId, adminId, now);
-            audit.record(adminId, "SHEET_CHECK_RESOLVED", "REPORT", reportId, outcome, now);
-        });
-        return new ConfirmationService.Result(ConfirmationService.Outcome.CONFIRMED, outcome, sessionId);
+        try {
+            transactions.executeWithoutResult(status -> {
+                // The report is closed first, so a second click finds it decided and changes nothing.
+                close(reportId, adminId, right ? Report.Status.RESOLVED : Report.Status.REJECTED,
+                        !right ? "Not accepted after an administrator compared it with the sheet."
+                                : moveTo == null ? "You were right: an administrator acted on it. The booking stays in the app."
+                                : "You were right: an administrator moved the booking to the line on the paper sheet.");
+                if (right && sessionId != null && sessions.findActiveAt(report.scheduleId(), report.court(), report.startTime())
+                        .filter(session -> session.id() == sessionId).isEmpty()) {
+                    throw new ConflictException("The booking for this hour changed since you opened this page. Look at it again.");
+                }
+                warningService.warn(warning, reportId, right ? sessionId : null, adminId);
+                if (moveTo != null) {
+                    changes.move(sessionId, adminId, moveTo);
+                }
+            });
+        } catch (DuplicateKeyException duplicate) {
+            throw new ConflictException(String.valueOf(duplicate.getMostSpecificCause().getMessage()).contains("confirmed_slots")
+                    ? "Court " + moveTo.court() + " at " + moveTo.startTime() + " is already booked, so nothing was changed. "
+                            + "Choose another line, or send the warning without moving."
+                    : "This player already has a warning for this booking.");
+        } catch (PessimisticLockingFailureException lockFailure) {
+            throw new ConflictException("Somebody else changed these bookings at the same moment, so nothing was changed. Try again.");
+        }
     }
 
-    public void reject(long reportId, long adminId, String reason, boolean suspectedFalseReport) {
+    public void reject(long reportId, long adminId, String reason) {
+        close(reportId, adminId, Report.Status.REJECTED,
+                reason == null || reason.isBlank() ? "Rejected by an administrator." : reason.trim());
+    }
+
+    private void close(long reportId, long adminId, Report.Status outcome, String reason) {
         transactions.executeWithoutResult(status -> {
             Report report = reports.lockById(reportId).orElseThrow(() -> ApiException.notFound("Report not found."));
             if (!report.isOpen()) {
                 throw new ConflictException("This report has already been decided.");
             }
             OffsetDateTime now = OffsetDateTime.now(clock);
-            String safeReason = reason == null || reason.isBlank() ? "Rejected by an administrator." : reason.trim();
-            reports.updateStatus(reportId, Report.Status.REJECTED, safeReason, now);
+            reports.updateStatus(reportId, outcome, reason, now);
             reports.markReviewed(reportId, adminId, now);
-            audit.record(adminId, "REPORT_REJECTED", "REPORT", reportId, safeReason, now);
-            if (suspectedFalseReport) {
-                // Pending only: it counts after a separate administrator decision on the warning.
-                warnings.insertReportWarning(reportId, report.reporterId(), "SUSPECTED_FALSE_REPORT", now);
-            }
+            audit.record(adminId, "REPORT_" + outcome, "REPORT", reportId, reason, now);
             schedules.findById(report.scheduleId())
-                    .ifPresent(schedule -> events.publishAfterCommit(schedule.date(), "rejected"));
+                    .ifPresent(schedule -> events.publishAfterCommit(schedule.date(), outcome.name().toLowerCase(Locale.ROOT)));
         });
     }
 }
