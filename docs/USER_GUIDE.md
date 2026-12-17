@@ -158,7 +158,7 @@ Add or edit a venue: name, address, location, how close players must be, number 
 
 ## Questions
 
-**Where are the emails?** Without a mail account, the demo writes every email, with its codes and links, to the window where the server runs. The [README](../README.md#accounts) explains how to send real ones.
+**Where are the emails?** The demo players' addresses are made up, so their emails are not sent. When you run the demo yourself, every email, with its codes and links, is written to the window where the server runs. The [README](../README.md#accounts) explains how to send real ones.
 
 **Why was my report not accepted?** The photo has no readable QR code, shows another day's or another venue's sheet, or you were not at the courts. The reason is under **My reports**.
 

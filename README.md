@@ -89,6 +89,8 @@ COURTWATCH_MAIL_PASSWORD=your-app-password
 
 Other providers work the same way (for QQ Mail: `smtp.qq.com`, port 465, and the SMTP authorization code from QQ Mail settings).
 
+The demo players' addresses are made up, so set `COURTWATCH_MAIL_ONLY_TO` to the addresses that should get real email (comma separated); every other email is only written to the server log, and the pages say so. The live demo works this way.
+
 Without a mail host, the demo profile prints the code in the server log and the page says so; outside the demo profile, registration is refused rather than left unverified.
 
 ### Five-minute demo path
@@ -123,7 +125,7 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
 | Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → To do**, and that decision is final |
 
-Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log. For testing, `COURTWATCH_MAIL_REDIRECT_TO` in `.env` sends every email to one inbox you own and names the real recipient at the top, so demo players' made-up addresses never receive mail.
+Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log. `COURTWATCH_MAIL_ONLY_TO` limits real email to the addresses you list.
 
 Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours (only today: these courts are booked on the day, at the courts), and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, directions, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. An administrator sees **Publish this sheet** on a day that has none yet. **Usually busy** (the proposal's historical filling trends) shows, per hour, the average number of confirmed courts on the same weekday over the previous eight weeks of published sheets; only finished days count, and bookings nobody reported are not counted, which the page says. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
 
@@ -157,7 +159,7 @@ Add `-Dspring-boot.run.profiles=demo` for the demo profile. Venues, their courts
 ./mvnw test
 ```
 
-All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 103 tests, 0 failures. Tests use a recording mailer; no email is sent.
+All tests run against a real PostgreSQL started by the test suite; no Docker is needed. Current result: 104 tests, 0 failures. Tests use a recording mailer; no email is sent.
 
 | Test class | What it proves |
 |---|---|
@@ -178,6 +180,7 @@ All tests run against a real PostgreSQL started by the test suite; no Docker is 
 | `WebApiTest` | Peppered BCrypt login with email or permit number; 401/403 instead of redirects; CSRF required; multipart upload through the HTTP endpoint; unknown addresses are a 404 (JSON for the API), not a server error; pages carry the browser security headers; the live-update stream delivers a `schedule` event over HTTP after a committed change |
 | `LastSessionTest`, `schedule/VenueHoursTest` | Venues close at 22:00 (7a to 9p on the sheet): the 21:00 session is reported and confirmed at 21:10, and nothing starts at 22:00; a venue open until midnight ends its 23:00 session at 24:00; closing times that are not on the hour never schedule past closing |
 | `evidence/EvidenceOrientationTest` | A phone photo stored sideways with an EXIF orientation tag is turned upright before it is checked; a photo without the tag is left alone |
+| `MailConfigTest` | With a list of allowed addresses, only those get real email; the rest is logged, and the app knows which is which |
 | `CourtWatchNycApplicationTests` | All 26 migrations apply; Fort Greene's seeded address and point are its courts' corner (V11) |
 
 ## Where each advanced concept lives

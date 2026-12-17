@@ -49,7 +49,7 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 103 个测试
+./mvnw test                   # 104 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
@@ -65,12 +65,16 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`。部署（先自己跑测试）：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`。指南 `docs/DEPLOY_LIGHTSAIL.md`。
 - 服务器设置 `/etc/courtwatch/courtwatch.env`（root）：数据库密码、pepper、`COURTWATCH_SHEET_SECRET`。密钥永远不显示、不经过聊天。
 - 线上最新部署：**2026-12-17，新版（V26），数据库已按用户确认清空重建**：只有 1 个管理员、50 个球员、3 个场地和当天签到表；Home Test 已去掉。重建前的数据库、图片、旧程序备份在服务器 `~/backups/2026-12-17-before-v26/` 和本机 `../courtwatch-live-backup-2026-12-17/`。
-- **线上账号**：和代码里的演示账号一样（见上面"演示账号"），只有管理员和 test1 的邮箱是直接在线上数据库里设的真实地址。线上没配发信，邮件只写在服务器日志里。
+- **线上账号**：和代码里的演示账号一样（见上面"演示账号"），只有管理员和 test1 的邮箱是直接在线上数据库里设的真实地址。线上也能发信，只发给这两个邮箱（见"邮件现状"）。
 - 打印材料在 `docs/print/`：按天的签到表在 `sign sheet/<场地名>/`（四个场地各一个文件夹，不进 git，印着能用的当天码；12-10、12-11、12-12 是新版，12-12 起有 370 Jay Street），演示流程单 `courtwatch-demo-flow.pdf`，测试指南 `courtwatch-test-guide.pdf`。生成脚本在 scratchpad `sheetgen/`。
 
-## 邮件现状（本地已能发真邮件，线上还没配）
+## 邮件现状（本地和线上都能发真邮件，12-17）
 
-- **12-17 更新**：本地所有邮件（验证码、设置/忘记密码、预约通知、签到提醒、警告）都用用户的学校邮箱发，应用专用密码已由用户填进 `.env`，地址和密码只在本地 `.env`。实测 Gmail 都接收了：忘记密码、换邮箱验证码、预约确认（两位球员各一封）、开场前 5 分钟提醒（各一封）。所有邮件仍转到 `COURTWATCH_MAIL_REDIRECT_TO` 的测试邮箱，因为 test2–test50 的地址是编的。忘记密码**只给球员**，管理员收不到。**线上还是只写日志**，部署时再决定要不要配；课程结束后提醒用户删掉应用专用密码。下面是之前的情况：
+- 发件人 `CourtWatch NYC`，用用户的学校邮箱和应用专用密码。设置只在本地 `.env` 和服务器 `/etc/courtwatch/courtwatch.env`，不进 git、不经过聊天。
+- `COURTWATCH_MAIL_ONLY_TO`（代替了原来的 REDIRECT_TO）：**只有管理员和 test1 的两个真实邮箱会真的收到**，其他账号的邮件只写在日志里，因为 `@player.com` 是编的。网页也会如实显示"没有真的发出"。
+- 忘记密码只给球员。线上实测：TEST1 真发、TEST5 只写日志、ADMIN1 不触发。
+- 关掉线上发信：把 `/etc/courtwatch/courtwatch.env.before-mail-2026-12-17` 复制回 `courtwatch.env` 再重启。课程结束后提醒用户删掉应用专用密码，并清掉服务器上的 `COURTWATCH_MAIL_*`（还有旧的 `courtwatch.env.with-mail`）。
+- 下面是之前的情况：
 
 - Gmail 拒绝了原来 `.env` 里的应用专用密码（日志里 `MailAuthenticationException`）。
 - **线上**：12-10 展示前改回"只写日志"（`courtwatch.env` 恢复成 `courtwatch.env.before-mail` 的内容；带 Gmail 的版本另存为 `/etc/courtwatch/courtwatch.env.with-mail`，换回去就 `sudo cp` 再重启）。现在线上发不出邮件，管理员"发邮件链接"会显示链接在服务器日志里。

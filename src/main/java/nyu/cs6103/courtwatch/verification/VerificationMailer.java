@@ -7,7 +7,7 @@ public interface VerificationMailer {
         EMAIL, SERVER_LOG
     }
 
-    Delivery delivery();
+    Delivery delivery(String email);
 
     /**
      * @throws nyu.cs6103.courtwatch.web.ApiException when the code cannot be delivered

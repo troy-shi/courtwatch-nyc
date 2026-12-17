@@ -1,5 +1,7 @@
 package nyu.cs6103.courtwatch.config;
 
+import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "courtwatch")
@@ -26,10 +28,12 @@ public record CourtWatchProperties(
     public record Jobs(boolean autoPoll, long pollMillis, int maxAttempts, long leaseSeconds, long retryDelaySeconds) {
     }
 
-    /** SMTP settings; an empty host means no email is sent. */
-    /** {@code redirectTo}: when set, every email goes to this one test inbox instead of the real recipient. */
+    /**
+     * SMTP settings; an empty host means no email is sent. {@code onlyTo}: when set, only these addresses get real
+     * email and the rest is logged, because the demo players' addresses are made up and may belong to strangers.
+     */
     public record Mail(String host, int port, boolean ssl, String username, String password, String from,
-            String redirectTo) {
+            List<String> onlyTo) {
     }
 
     public record Verification(int codeTtlMinutes, int resendCooldownSeconds, int maxSendsPerHour, int maxAttempts) {

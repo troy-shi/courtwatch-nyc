@@ -1,6 +1,10 @@
 package nyu.cs6103.courtwatch.notification;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import nyu.cs6103.courtwatch.config.CourtWatchProperties;
@@ -30,49 +35,51 @@ public class MailConfig {
     @Bean
     Mailer mailer(CourtWatchProperties properties) {
         CourtWatchProperties.Mail mail = properties.mail();
-        Mailer channel = channel(mail, properties.demoMode());
-        if (mail != null && StringUtils.hasText(mail.redirectTo())) {
-            log.warn("Testing: every email goes to the inbox set in COURTWATCH_MAIL_REDIRECT_TO");
-            return redirected(channel, mail.redirectTo().trim());
+        Mailer logged = logOnly(properties.demoMode());
+        if (mail == null || !StringUtils.hasText(mail.host())) {
+            log.warn("No mail server configured; emails are written to this log{}", properties.demoMode() ? " (demo profile)" : " without content");
+            return logged;
         }
-        return channel;
+        if (CollectionUtils.isEmpty(mail.onlyTo())) {
+            return smtp(mail);
+        }
+        log.warn("Only the {} addresses in COURTWATCH_MAIL_ONLY_TO get real email; the rest is written to this log", mail.onlyTo().size());
+        return limited(smtp(mail), logged, mail.onlyTo());
     }
 
-    /**
-     * Sends everything to one test inbox, naming the real recipient at the top. Demo players have made-up
-     * addresses, so with a real mail server this keeps test mail away from strangers.
-     */
-    static Mailer redirected(Mailer channel, String inbox) {
+    /** Real email for the listed addresses only; everything else goes to the log channel. */
+    static Mailer limited(Mailer channel, Mailer logged, List<String> onlyTo) {
+        Set<String> allowed = onlyTo.stream().map(MailConfig::normalize).collect(Collectors.toSet());
         return new Mailer() {
             @Override
-            public boolean delivers() {
-                return channel.delivers();
+            public boolean delivers(String to) {
+                return allowed.contains(normalize(to)) && channel.delivers(to);
             }
 
             @Override
             public void send(String to, String subject, String text) {
-                channel.send(inbox, subject, "(Test copy. Meant for " + to + ".)\n\n" + text);
+                (allowed.contains(normalize(to)) ? channel : logged).send(to, subject, text);
             }
         };
     }
 
-    private static Mailer channel(CourtWatchProperties.Mail mail, boolean demo) {
-        if (mail != null && StringUtils.hasText(mail.host())) {
-            return smtp(mail);
-        }
-        log.warn("No mail server configured; emails are written to this log{}", demo ? " (demo profile)" : " without content");
+    private static String normalize(String address) {
+        return address.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static Mailer logOnly(boolean demo) {
         return new Mailer() {
             @Override
-            public boolean delivers() {
+            public boolean delivers(String to) {
                 return false;
             }
 
             @Override
             public void send(String to, String subject, String text) {
                 if (demo) {
-                    log.warn("DEMO ONLY (no mail server): email to {}: {} | {}", to, subject, text.replace('\n', ' '));
+                    log.warn("DEMO ONLY (not sent): email to {}: {} | {}", to, subject, text.replace('\n', ' '));
                 } else {
-                    log.info("Email not sent (no mail server): {}", subject);
+                    log.info("Email not sent: {}", subject);
                 }
             }
         };
@@ -82,13 +89,13 @@ public class MailConfig {
     VerificationMailer verificationMailer(Mailer mailer, CourtWatchProperties properties) {
         return new VerificationMailer() {
             @Override
-            public Delivery delivery() {
-                return mailer.delivers() ? Delivery.EMAIL : Delivery.SERVER_LOG;
+            public Delivery delivery(String email) {
+                return mailer.delivers(email) ? Delivery.EMAIL : Delivery.SERVER_LOG;
             }
 
             @Override
             public void send(String email, String code, int validMinutes) {
-                if (!mailer.delivers() && !properties.demoMode()) {
+                if (!mailer.delivers(email) && !properties.demoMode()) {
                     throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
                             "Email delivery is not set up on this server, so a new email address cannot be verified.");
                 }
@@ -116,7 +123,7 @@ public class MailConfig {
 
         return new Mailer() {
             @Override
-            public boolean delivers() {
+            public boolean delivers(String to) {
                 return true;
             }
 
