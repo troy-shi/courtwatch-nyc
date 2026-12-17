@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper sheet · CourtWatch NYC</title>
+  <link rel="icon" href="img/icon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/sheet.css">
+</head>
+<body>
+<div class="sheet-tools">
+  <p class="back"><a href="index.html" id="back">← Back</a></p>
+  <h1>Paper sign-up sheet</h1>
+  <p class="muted" id="note">Loading…</p>
+  <div class="actions" id="tools" hidden><button type="button" id="print">Print or save as PDF</button></div>
+</div>
+<main id="pages"></main>
+<script src="js/app.js"></script>
+<script>
+  // The sheet an administrator prints and puts up at the courts. Its QR code proves that a photo shows this sheet on this
+  // day, so only administrators get it: the server refuses the code to everyone else, whatever this page shows.
+  const note = document.getElementById('note');
+  const ROWS_PER_PAGE = 48;
+
+  const label = (hour) => (hour % 12 || 12) + (hour < 12 || hour === 24 ? 'a' : 'p');
+
+  function page(venue, date, hours, number, host) {
+    const day = new Date(date + 'T12:00:00');
+    const rows = hours.map((hour, i) => Array.from({ length: venue.courtCount }, (_, c) => '<tr class="line' + (c ? '' : ' first')
+      + (i % 2 ? ' shade' : '') + '">' + (c ? '' : '<td class="hour" rowspan="' + venue.courtCount + '">' + label(hour) + '</td>')
+      + '<td class="court">' + (c + 1) + '</td><td></td><td></td></tr>').join('')).join('');
+    return '<section class="paper" style="--row:' + (7.7 / (hours.length * venue.courtCount)).toFixed(4) + 'in"><table>'
+      + '<colgroup><col style="width:13%"><col style="width:8%"><col style="width:56%"><col style="width:23%"></colgroup>'
+      + '<tr class="top"><td class="brand"><img alt="" src="img/icon.svg">CourtWatch</td><td colspan="2"><h1>COURTWATCH NYC SIGN-UP SHEET</h1>'
+      + '<div class="rule"><strong>' + CW.escape(venue.name) + '</strong> · <em>Only sign up for 1 session per day: 1 hr of singles or 2 hrs of doubles.</em></div></td>'
+      + '<td class="day">' + day.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase() + '<br>'
+      + day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase() + '</td></tr>'
+      + '<tr class="labels"><td></td><td>COURT #</td><td>NAMES OF PLAYERS</td><td>PERMIT #</td></tr>' + rows + '</table>'
+      + '<div class="foot"><img alt="QR code of this sheet" src="/api/admin/venues/' + encodeURIComponent(venue.slug) + '/sheet-qr.svg?date=' + date + '">'
+      + '<p><strong>Report your booking:</strong> scan this code, then send a photo of this sheet with the <strong>whole QR code</strong> in view.<br>'
+      + 'This code is for this date only. See which courts are signed up: <strong>' + CW.escape(host) + '</strong></p><span>' + number + '</span></div></section>';
+  }
+
+  (async () => {
+    const user = await CW.me();
+    if (user.role !== 'ADMIN') {
+      note.textContent = 'Only an administrator can print the paper sheet.';
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    const venue = await CW.api('/api/public/venues/' + encodeURIComponent(params.get('v') || ''));
+    const date = /^\d{4}-\d\d-\d\d$/.test(params.get('d') || '') ? params.get('d') : (await CW.config()).today;
+    const host = new URL((await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url).host;
+    const open = Number(venue.opens.slice(0, 2));
+    const hours = Array.from({ length: CW.endHour(venue.closes) - open }, (_, i) => open + i);
+    // As many pages as the rows need, with the hours shared out evenly.
+    const pages = Math.ceil(hours.length / Math.max(1, Math.floor(ROWS_PER_PAGE / venue.courtCount)));
+    document.getElementById('pages').innerHTML = Array.from({ length: pages }, (_, p) => page(venue, date,
+      hours.slice(Math.floor(p * hours.length / pages), Math.floor((p + 1) * hours.length / pages)), p + 1, host)).join('');
+    document.getElementById('back').href = 'venue.html?v=' + encodeURIComponent(venue.slug);
+    document.title = venue.slug + '-' + date; // the browser's suggested name for the PDF
+    note.textContent = venue.name + ', ' + date + '. Print it and put it up at the courts. To keep a file, choose “Save as PDF” in the print '
+      + 'window. Do not share it: the QR code at the bottom is what proves a photo was taken of this sheet.';
+    document.getElementById('tools').hidden = false;
+    document.getElementById('print').onclick = () => window.print();
+  })().catch((e) => { note.textContent = e.message; });
+</script>
+</body>
+</html>

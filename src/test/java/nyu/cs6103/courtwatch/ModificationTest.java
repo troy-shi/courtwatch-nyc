@@ -195,7 +195,8 @@ class ModificationTest extends PostgresIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM confirmed_slots")).isZero();
         // Decided already: it counts toward a pause, and only the reporter is warned, not the partner.
         assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + avery.id()
-                + " AND warning_type = 'SUSPECTED_FALSE_REPORT' AND status = 'CONFIRMED' AND decided_by = " + admin.id()))
+                + " AND warning_type = 'SHEET_MISMATCH' AND comment = 'The sheet shows another name.'"
+                + " AND status = 'CONFIRMED' AND decided_by = " + admin.id()))
                 .isOne();
         assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + blair.id())).isZero();
     }

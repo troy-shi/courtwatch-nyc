@@ -39,6 +39,7 @@ public class NotificationHandler implements JobHandler {
     public Set<String> jobTypes() {
         return Set.of(BackgroundJob.NOTIFY_WARNING_DECISION, BackgroundJob.NOTIFY_SESSION_CONFIRMED,
                 BackgroundJob.NOTIFY_SESSION_CANCELLED, BackgroundJob.NOTIFY_SESSION_REVOKED,
+                BackgroundJob.NOTIFY_SESSION_MOVED,
                 BackgroundJob.NOTIFY_CHECK_IN_SOON, BackgroundJob.NOTIFY_CHECK_IN_OPEN);
     }
 
@@ -87,6 +88,11 @@ public class NotificationHandler implements JobHandler {
                 text = "Your " + booking + " has started. Check in before " + end + "." + howTo
                         + " A missed check-in creates a warning.";
             }
+            case BackgroundJob.NOTIFY_SESSION_MOVED -> {
+                subject = "CourtWatch NYC: booking moved";
+                text = "An administrator moved your booking to the line you signed on the paper sheet. It is now your "
+                        + booking + ".";
+            }
             case BackgroundJob.NOTIFY_SESSION_CANCELLED -> {
                 subject = "CourtWatch NYC: booking cancelled";
                 text = "The " + booking + " was cancelled by the player who reported it. Reason: " + session.endReason();
@@ -112,9 +118,11 @@ public class NotificationHandler implements JobHandler {
         }
         warnings.findAccountId(warningId).flatMap(accounts::findById).ifPresent(account -> mailer.send(account.email(),
                 "CourtWatch NYC: warning " + warning.status().toLowerCase(),
-                "Your " + warning.type().replace('_', ' ').toLowerCase() + " warning for " + warning.date()
+                "Your " + warning.type().replace('_', ' ').toLowerCase() + " warning"
+                        + (warning.date() != null ? " for " + warning.date() : "")
                         + (warning.court() != null ? ", court " + warning.court() + " at " + warning.startTime() : "")
                         + " was " + warning.status().toLowerCase() + " by an administrator"
-                        + (warning.appealedAt() != null ? " after your appeal. This decision is final." : ".")));
+                        + (warning.appealedAt() != null ? " after your appeal. This decision is final." : ".")
+                        + (warning.comment() != null ? "\n\nComment from the administrator: " + warning.comment() : "")));
     }
 }

@@ -4,16 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalTime;
+import java.util.List;
+import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.admin.ReviewService;
+import nyu.cs6103.courtwatch.attendance.AttendanceRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
+import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.report.Report;
+import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
+import nyu.cs6103.courtwatch.warning.WarningService;
+import nyu.cs6103.courtwatch.web.ApiException;
 import nyu.cs6103.courtwatch.web.ConflictException;
 
 /** A player at the courts says the paper sheet and the app disagree; an administrator makes the app match the sheet. */
@@ -22,15 +29,50 @@ class SheetCheckTest extends PostgresIntegrationTest {
     @Autowired
     private ReviewService reviews;
 
-    private ReportService.SubmitResult sheetCheck(Account reporter, int court, String time, Report.Source kind,
-            double latitude, byte[] photo) {
+    @Autowired
+    private AttendanceRepository attendance;
+
+    @Autowired
+    private ConfirmationService confirmations;
+
+    private ReportService.SubmitResult sheetCheck(Account reporter, int court, String time, double latitude, byte[] photo) {
         return reportService.reportSheetCheck(reporter, new ReportService.SheetCheckCommand(venue().id(), court,
-                LocalTime.parse(time), kind, latitude, INSIDE_LON), photo(photo));
+                LocalTime.parse(time), "Please look at this line.", latitude, INSIDE_LON), photo(photo));
+    }
+
+    /** A check that passed the location and QR checks and now waits for the administrator. */
+    private long waitingCheck(Account reporter, int court, String time) {
+        long id = sheetCheck(reporter, court, time, INSIDE_LAT, sheetPhoto(DAY)).reportId();
+        drainJobs();
+        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        return id;
+    }
+
+    private long confirmedBooking(Account booker, int court, String time) {
+        long id = submitMatchingSingles(booker, guest("Guest", "GUEST-" + court), court, time).reportId();
+        drainJobs();
+        assertThat(reportStatus(id)).isEqualTo("CONFIRMED");
+        return id;
+    }
+
+    /** What the administrator sees next to the photo: who holds the hour in the app now. */
+    private ReportRepository.Booking shownBooking(long checkId) {
+        return reviews.list(Report.Status.PENDING_REVIEW).stream().filter(item -> item.report().id() == checkId)
+                .findFirst().orElseThrow().booking();
     }
 
     private int activeSessionsAt(int court, String time) {
         return count("SELECT COUNT(*) FROM confirmed_slots s JOIN confirmed_sessions c ON c.id = s.session_id "
                 + "WHERE c.status = 'ACTIVE' AND s.court_number = " + court + " AND s.slot_time = '" + time + "'");
+    }
+
+    private static WarningService.NewWarning warn(Account account, WarningService.Reason reason) {
+        return new WarningService.NewWarning(account.id(), reason, "Please read the sheet first.");
+    }
+
+    private int confirmedWarnings(Account account, WarningService.Reason reason) {
+        return count("SELECT COUNT(*) FROM warnings WHERE account_id = " + account.id() + " AND warning_type = '" + reason
+                + "' AND status = 'CONFIRMED' AND comment = 'Please read the sheet first.'");
     }
 
     @Test
@@ -39,88 +81,188 @@ class SheetCheckTest extends PostgresIntegrationTest {
         publishDay(admin);
         Account reporter = player("Rae Reporter", "SC-1");
 
-        long id = sheetCheck(reporter, 2, "10:00", Report.Source.SHEET_SHOWS_BOOKED, INSIDE_LAT, sheetPhoto(DAY)).reportId();
-        drainJobs();
-        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        long id = waitingCheck(reporter, 2, "10:00");
         assertThat(activeSessionsAt(2, "10:00")).isZero();
+        assertThat(shownBooking(id)).isNull();
         // The administrator is told: it is counted on its own and in the total on the Admin link.
         assertThat(reviews.inbox()).isEqualTo(new ReviewService.Inbox(1, 0, 0, 0, 1));
 
-        ConfirmationService.Result result = reviews.approve(id, admin.id());
-        assertThat(reviews.inbox().total()).isZero();
+        reviews.markBooked(id, admin.id());
 
-        assertThat(result.outcome()).isEqualTo(ConfirmationService.Outcome.CONFIRMED);
+        assertThat(reviews.inbox().total()).isZero();
         assertThat(reportStatus(id)).isEqualTo("RESOLVED");
         assertThat(activeSessionsAt(2, "10:00")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM reports WHERE source = 'ADMIN_TRANSCRIPTION' AND status = 'CONFIRMED'")).isEqualTo(1);
         // Now the hour is taken in the app too, so nobody can book it on top of the sheet.
         assertThatThrownBy(() -> submitMatchingSingles(reporter, guest("Guest", "GUEST-1"), 2, "10:00"))
                 .isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> reviews.approve(id, admin.id())).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> reviews.markBooked(id, admin.id()))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test
-    void anHourEmptyOnTheSheetFreesTheWrongBookingAndWarnsItsReporter() {
+    void aMismatchWarnsTheChosenPlayerAndKeepsTheBooking() {
         Account admin = admin();
         publishDay(admin);
         Account booker = player("Wren Wrongtime", "SC-2");
-        Account reporter = player("Rae Reporter", "SC-3");
-        long booking = submitMatchingSingles(booker, guest("Guest", "GUEST-2"), 1, "11:00").reportId();
-        drainJobs();
+        long booking = confirmedBooking(booker, 1, "11:00");
+        long id = waitingCheck(player("Rae Reporter", "SC-3"), 1, "11:00");
+
+        ReportRepository.Booking shown = shownBooking(id);
+        assertThat(shown.reporterId()).isEqualTo(booker.id());
+        assertThat(shown.reporterPermit()).isEqualTo("SC-2");
+        assertThat(shown.byPlayer()).isTrue();
+        // The hour is taken already, so there is nothing to mark booked.
+        assertThatThrownBy(() -> reviews.markBooked(id, admin.id())).isInstanceOf(ConflictException.class);
+        reviews.warn(id, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), shown.sessionId(), null);
+
+        // The check was right; the booking stays, because the app cannot read which line the player really signed.
+        assertThat(reportStatus(id)).isEqualTo("RESOLVED");
         assertThat(reportStatus(booking)).isEqualTo("CONFIRMED");
+        assertThat(activeSessionsAt(1, "11:00")).isEqualTo(1);
+        // The warning counts at once, nothing is left to decide, and the player is told.
+        assertThat(confirmedWarnings(booker, WarningService.Reason.SHEET_MISMATCH)).isEqualTo(1);
+        assertThat(reviews.inbox().total()).isZero();
+        assertThat(count("SELECT COUNT(*) FROM background_jobs WHERE job_type = 'NOTIFY_WARNING_DECISION'")).isEqualTo(1);
+        // A second click warns nobody twice.
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), shown.sessionId(), null))
+                .isInstanceOf(ConflictException.class);
+    }
 
-        long id = sheetCheck(reporter, 1, "11:00", Report.Source.SHEET_SHOWS_EMPTY, INSIDE_LAT, sheetPhoto(DAY)).reportId();
-        drainJobs();
-        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
-        reviews.approve(id, admin.id());
-
-        assertThat(reportStatus(id)).isEqualTo("RESOLVED");
-        assertThat(reportStatus(booking)).isEqualTo("REVOKED");
-        assertThat(activeSessionsAt(1, "11:00")).isZero();
-        // Pending only: it counts after a separate administrator decision, like every other warning.
-        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + booker.id()
-                + " AND warning_type = 'SUSPECTED_FALSE_REPORT' AND status = 'PENDING'")).isEqualTo(1);
+    private static SessionChangeService.MoveTo to(int court, String time) {
+        return new SessionChangeService.MoveTo(court, LocalTime.parse(time));
     }
 
     @Test
-    void aBookedHourSignedByOtherPlayersOnTheSheetGoesToTheSheetsBooking() {
+    void anAdministratorWhoSeesTheRightLineMovesTheBookingThere() {
         Account admin = admin();
         publishDay(admin);
-        Account booker = player("Wren Wrongtime", "SC-7");
-        Account reporter = player("Rae Reporter", "SC-8");
-        long booking = submitMatchingSingles(booker, guest("Guest", "GUEST-4"), 5, "13:00").reportId();
+        Account booker = player("Wren Wrongtime", "SC-20");
+        Account partner = player("Pat Partner", "SC-21");
+        long booking = submitMatchingSingles(booker, participant(partner), 6, "10:00").reportId();
         drainJobs();
+        long id = waitingCheck(player("Rae Reporter", "SC-22"), 6, "10:00");
+        assertThat(attendance.sessionsFor(booker.id(), DAY).get(0).sheetMismatch()).isFalse();
 
-        long id = sheetCheck(reporter, 5, "13:00", Report.Source.SHEET_SHOWS_OTHER, INSIDE_LAT, sheetPhoto(DAY)).reportId();
-        drainJobs();
-        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
-        assertThat(reviews.inbox().sheetChecks()).isEqualTo(1);
-        reviews.approve(id, admin.id());
+        reviews.warn(id, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), shownBooking(id).sessionId(), to(1, "11:00"));
 
+        assertThat(activeSessionsAt(6, "10:00")).isZero();
+        assertThat(activeSessionsAt(1, "11:00")).isEqualTo(1);
+        assertThat(reportStatus(booking)).isEqualTo("CONFIRMED");
         assertThat(reportStatus(id)).isEqualTo("RESOLVED");
-        assertThat(reportStatus(booking)).isEqualTo("REVOKED");
-        // Still taken, now by the sheet's line, so nobody can book it on top of the sheet.
-        assertThat(activeSessionsAt(5, "13:00")).isEqualTo(1);
-        assertThat(count("SELECT COUNT(*) FROM reports WHERE source = 'ADMIN_TRANSCRIPTION' AND status = 'CONFIRMED'")).isEqualTo(1);
-        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + booker.id()
-                + " AND warning_type = 'SUSPECTED_FALSE_REPORT' AND status = 'PENDING'")).isEqualTo(1);
-        // Signed by others only makes sense where the app shows a booking.
-        assertThatThrownBy(() -> sheetCheck(reporter, 6, "13:00", Report.Source.SHEET_SHOWS_OTHER, INSIDE_LAT, sheetPhoto(DAY)))
-                .isInstanceOf(ConflictException.class).hasMessageContaining("already shows as free");
+        assertThat(confirmedWarnings(booker, WarningService.Reason.SHEET_MISMATCH)).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM background_jobs WHERE job_type = 'NOTIFY_SESSION_MOVED'")).isEqualTo(1);
+        // Both players are told at check-in where to go; only the one the administrator chose has a warning.
+        for (Account player : List.of(booker, partner)) {
+            AttendanceRepository.MySession mine = attendance.sessionsFor(player.id(), DAY).get(0);
+            assertThat(mine.court()).isEqualTo(1);
+            assertThat(mine.startTime()).isEqualTo("11:00");
+            assertThat(mine.movedFrom()).isEqualTo("Court 6 at 10:00");
+            assertThat(mine.sheetMismatch()).isTrue();
+        }
+        assertThat(count("SELECT COUNT(*) FROM warnings WHERE account_id = " + partner.id())).isZero();
+        // The hour it left can really be booked again.
+        confirmedBooking(player("Nia Next", "SC-23"), 6, "10:00");
     }
 
     @Test
-    void aSheetCheckMustSayTheOppositeOfTheApp() {
+    void keepingTheBookingStillTellsThePlayerAtCheckIn() {
         Account admin = admin();
         publishDay(admin);
-        Account reporter = player("Rae Reporter", "SC-4");
-        submitMatchingSingles(player("Bo Booked", "SC-5"), guest("Guest", "GUEST-3"), 3, "12:00");
-        drainJobs();
+        Account booker = player("Wren Wrongtime", "SC-24");
+        confirmedBooking(booker, 6, "10:00");
+        long first = waitingCheck(player("Rae Reporter", "SC-25"), 6, "10:00");
+        long second = waitingCheck(player("Sam Second", "SC-26"), 6, "10:00");
+        long session = shownBooking(first).sessionId();
 
-        assertThatThrownBy(() -> sheetCheck(reporter, 3, "12:00", Report.Source.SHEET_SHOWS_BOOKED, INSIDE_LAT, sheetPhoto(DAY)))
-                .isInstanceOf(ConflictException.class).hasMessageContaining("already shows as booked");
-        assertThatThrownBy(() -> sheetCheck(reporter, 4, "12:00", Report.Source.SHEET_SHOWS_EMPTY, INSIDE_LAT, sheetPhoto(DAY)))
-                .isInstanceOf(ConflictException.class).hasMessageContaining("already shows as free");
+        reviews.warn(first, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), session, null);
+
+        AttendanceRepository.MySession mine = attendance.sessionsFor(booker.id(), DAY).get(0);
+        assertThat(mine.court()).isEqualTo(6);
+        assertThat(mine.sheetMismatch()).isTrue();
+        assertThat(mine.movedFrom()).isNull();
+        // Two players saw the same mistake: it is one mistake, so one warning.
+        assertThatThrownBy(() -> reviews.warn(second, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), session, null))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already has a warning");
+        assertThat(confirmedWarnings(booker, WarningService.Reason.SHEET_MISMATCH)).isEqualTo(1);
+        assertThat(reportStatus(second)).isEqualTo("PENDING_REVIEW");
+    }
+
+    @Test
+    void aMoveThatCannotHappenChangesNothingAndWarnsNobody() {
+        Account admin = admin();
+        publishDay(admin);
+        Account booker = player("Wren Wrongtime", "SC-30");
+        confirmedBooking(booker, 6, "10:00");
+        confirmedBooking(player("Tia Taken", "SC-31"), 1, "10:00");
+        long id = waitingCheck(player("Rae Reporter", "SC-32"), 6, "10:00");
+        long session = shownBooking(id).sessionId();
+        WarningService.NewWarning warning = warn(booker, WarningService.Reason.SHEET_MISMATCH);
+
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session, to(1, "10:00")))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already booked");
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session, to(99, "10:00"))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session, to(6, "10:00"))).isInstanceOf(ApiException.class);
+        // The administrator was looking at another booking than the one there now.
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session + 1000, to(2, "10:00")))
+                .isInstanceOf(ConflictException.class);
+        setTime(LocalTime.of(10, 30));
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session, to(2, "09:00"))).isInstanceOf(ApiException.class);
+        setTime(LocalTime.of(11, 1));
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warning, session, to(2, "12:00"))).isInstanceOf(ApiException.class);
+
+        assertThat(activeSessionsAt(6, "10:00")).isEqualTo(1);
+        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        assertThat(count("SELECT COUNT(*) FROM warnings")).isZero();
+        // Too late to move, but a warning alone is still possible.
+        reviews.warn(id, admin.id(), warning, session, null);
+        assertThat(confirmedWarnings(booker, WarningService.Reason.SHEET_MISMATCH)).isEqualTo(1);
+    }
+
+    @Test
+    void aMoveAndANewBookingForTheSameHourNeverBothGetIt() throws Exception {
+        Account admin = admin();
+        publishDay(admin);
+        Account booker = player("Wren Wrongtime", "SC-40");
+        confirmedBooking(booker, 6, "10:00");
+        long id = waitingCheck(player("Rae Reporter", "SC-41"), 6, "10:00");
+        long session = shownBooking(id).sessionId();
+        long rival = submitMatchingSingles(player("Rory Rival", "SC-42"), guest("Guest", "GUEST-42"), 1, "10:00").reportId();
+
+        boolean moved = runTogether(List.<Callable<Boolean>>of(() -> {
+            try {
+                reviews.warn(id, admin.id(), warn(booker, WarningService.Reason.SHEET_MISMATCH), session, to(1, "10:00"));
+                return true;
+            } catch (ConflictException lost) {
+                return false;
+            }
+        }, () -> {
+            confirmations.confirm(rival, null);
+            return true;
+        })).get(0);
+
+        assertThat(activeSessionsAt(1, "10:00")).isEqualTo(1);
+        assertThat(reportStatus(rival)).isEqualTo(moved ? "CONFLICT" : "CONFIRMED");
+        // Losing the race leaves the booking where it was, without a warning.
+        assertThat(activeSessionsAt(6, "10:00")).isEqualTo(moved ? 0 : 1);
+        assertThat(confirmedWarnings(booker, WarningService.Reason.SHEET_MISMATCH)).isEqualTo(moved ? 1 : 0);
+    }
+
+    @Test
+    void aWrongCheckIsTurnedDownAndItsSenderWarned() {
+        Account admin = admin();
+        publishDay(admin);
+        Account reporter = player("Rae Reporter", "SC-12");
+        long id = waitingCheck(reporter, 4, "12:00");
+
+        assertThatThrownBy(() -> reviews.warn(id, admin.id(), warn(admin, WarningService.Reason.SUSPECTED_FALSE_REPORT), null, null))
+                .isInstanceOf(ApiException.class);
+        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        reviews.warn(id, admin.id(), warn(reporter, WarningService.Reason.SUSPECTED_FALSE_REPORT), null, null);
+
+        assertThat(reportStatus(id)).isEqualTo("REJECTED");
+        assertThat(confirmedWarnings(reporter, WarningService.Reason.SUSPECTED_FALSE_REPORT)).isEqualTo(1);
+        assertThat(reviews.inbox().total()).isZero();
     }
 
     @Test
@@ -129,12 +271,10 @@ class SheetCheckTest extends PostgresIntegrationTest {
         publishDay(admin);
         Account reporter = player("Rae Reporter", "SC-6");
 
-        ReportService.SubmitResult away = sheetCheck(reporter, 2, "10:00", Report.Source.SHEET_SHOWS_BOOKED, OUTSIDE_LAT,
-                sheetPhoto(DAY));
+        ReportService.SubmitResult away = sheetCheck(reporter, 2, "10:00", OUTSIDE_LAT, sheetPhoto(DAY));
         assertThat(away.status()).isEqualTo(Report.Status.REJECTED);
 
-        long tomorrow = sheetCheck(reporter, 2, "10:00", Report.Source.SHEET_SHOWS_BOOKED, INSIDE_LAT,
-                sheetPhoto(DAY.plusDays(1))).reportId();
+        long tomorrow = sheetCheck(reporter, 2, "10:00", INSIDE_LAT, sheetPhoto(DAY.plusDays(1))).reportId();
         drainJobs();
         assertThat(reportStatus(tomorrow)).isEqualTo("REJECTED");
     }

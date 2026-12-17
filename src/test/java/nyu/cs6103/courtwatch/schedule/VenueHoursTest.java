@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class VenueHoursTest {
 
     private static Venue venue(String opens, String closes) {
-        return new Venue(1, "v", "V", "addr", "", 40.7, -73.9, 250, 6, LocalTime.parse(opens), LocalTime.parse(closes), null);
+        return new Venue(1, "v", "V", "addr", "", 40.7, -73.9, 250, 6, LocalTime.parse(opens), LocalTime.parse(closes), null, false);
     }
 
     @Test

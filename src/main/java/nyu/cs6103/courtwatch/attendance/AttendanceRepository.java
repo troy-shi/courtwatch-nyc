@@ -13,15 +13,19 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AttendanceRepository {
 
-    public record SessionInfo(long id, long venueId, LocalDate date, int court, LocalTime startTime, int durationHours,
-            String playType, boolean attendanceTracked, OffsetDateTime evaluatedAt, boolean active) {
+    public record SessionInfo(long id, long venueId, LocalDate date, LocalTime startTime, int durationHours,
+            boolean attendanceTracked, OffsetDateTime evaluatedAt, boolean active) {
     }
 
     public record EvaluationLock(OffsetDateTime evaluatedAt, boolean active) {
     }
 
+    /**
+     * sheetMismatch: an administrator found that the booking is not the line on the paper sheet (a warning that counts).
+     * movedFrom: where the player reported it, when an administrator has moved it since.
+     */
     public record MySession(long sessionId, String venue, String venueName, LocalDate date, int court, String startTime, int durationHours,
-            String playType, boolean attendanceTracked, boolean checkedIn) {
+            String playType, boolean attendanceTracked, boolean checkedIn, boolean sheetMismatch, String movedFrom) {
     }
 
     private final JdbcClient jdbc;
@@ -32,8 +36,8 @@ public class AttendanceRepository {
 
     public Optional<SessionInfo> findSession(long sessionId) {
         return jdbc.sql("""
-                SELECT cs.id, ps.venue_id, ps.schedule_date, cs.court_number, cs.start_time, cs.duration_hours,
-                       cs.play_type, cs.attendance_tracked, cs.attendance_evaluated_at, cs.status
+                SELECT cs.id, ps.venue_id, ps.schedule_date, cs.start_time, cs.duration_hours, cs.attendance_tracked,
+                       cs.attendance_evaluated_at, cs.status
                 FROM confirmed_sessions cs JOIN published_schedules ps ON ps.id = cs.schedule_id
                 WHERE cs.id = :id
                 """)
@@ -42,10 +46,8 @@ public class AttendanceRepository {
                         rs.getLong("id"),
                         rs.getLong("venue_id"),
                         rs.getObject("schedule_date", LocalDate.class),
-                        rs.getInt("court_number"),
                         rs.getObject("start_time", LocalTime.class),
                         rs.getInt("duration_hours"),
-                        rs.getString("play_type"),
                         rs.getBoolean("attendance_tracked"),
                         rs.getObject("attendance_evaluated_at", OffsetDateTime.class),
                         "ACTIVE".equals(rs.getString("status"))))
@@ -65,11 +67,16 @@ public class AttendanceRepository {
                 SELECT cs.id, v.slug AS venue_slug, v.name AS venue_name, ps.schedule_date, cs.court_number, cs.start_time,
                        cs.duration_hours, cs.play_type, cs.attendance_tracked,
                        EXISTS (SELECT 1 FROM check_ins c
-                               WHERE c.session_id = cs.id AND c.account_id = :accountId AND c.accepted) AS checked_in
+                               WHERE c.session_id = cs.id AND c.account_id = :accountId AND c.accepted) AS checked_in,
+                       EXISTS (SELECT 1 FROM warnings w WHERE w.session_id = cs.id AND w.warning_type = 'SHEET_MISMATCH'
+                               AND w.status IN ('CONFIRMED', 'APPEALED')) AS sheet_mismatch,
+                       CASE WHEN (r.court_number, r.start_time) <> (cs.court_number, cs.start_time)
+                            THEN 'Court ' || r.court_number || ' at ' || to_char(r.start_time, 'HH24:MI') END AS moved_from
                 FROM session_participants sp
                 JOIN confirmed_sessions cs ON cs.id = sp.session_id
                 JOIN published_schedules ps ON ps.id = cs.schedule_id
                 JOIN venues v ON v.id = ps.venue_id
+                JOIN reports r ON r.id = cs.source_report_id
                 WHERE sp.account_id = :accountId AND ps.schedule_date = :date AND cs.status = 'ACTIVE'
                 ORDER BY cs.start_time
                 """)
@@ -85,7 +92,9 @@ public class AttendanceRepository {
                         rs.getInt("duration_hours"),
                         rs.getString("play_type"),
                         rs.getBoolean("attendance_tracked"),
-                        rs.getBoolean("checked_in")))
+                        rs.getBoolean("checked_in"),
+                        rs.getBoolean("sheet_mismatch"),
+                        rs.getString("moved_from")))
                 .list();
     }
 

@@ -4,12 +4,14 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -69,6 +71,13 @@ public class WarningController {
     public List<WarningRepository.WarningView> open(
             @RequestParam(defaultValue = "PENDING,EXPLAINED,APPEALED") List<String> status) {
         return warnings.listByStatuses(status);
+    }
+
+    /** A warning on its own; one that comes with a report's decision is sent with that decision. */
+    @PostMapping("/api/admin/warnings")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Long> warn(@Valid @RequestBody WarningService.NewWarning request, Authentication authentication) {
+        return Map.of("id", warningService.warn(request, null, null, currentAccounts.require(authentication).id()));
     }
 
     @PostMapping("/api/admin/warnings/{id}/decision")

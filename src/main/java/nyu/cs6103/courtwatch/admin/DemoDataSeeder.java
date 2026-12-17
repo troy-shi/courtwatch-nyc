@@ -1,12 +1,7 @@
 package nyu.cs6103.courtwatch.admin;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Random;
 import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
@@ -16,23 +11,17 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import nyu.cs6103.courtwatch.account.Account;
 import nyu.cs6103.courtwatch.account.AccountRepository;
 import nyu.cs6103.courtwatch.account.RegistrationService;
-import nyu.cs6103.courtwatch.confirmation.ConfirmationRepository;
-import nyu.cs6103.courtwatch.report.Report;
-import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
-import nyu.cs6103.courtwatch.schedule.Venue;
 import nyu.cs6103.courtwatch.schedule.VenueRepository;
 
 /**
- * Synthetic demo accounts, today's published sheet, and a few weeks of past sheets. All names, permits, emails,
- * passwords, and past bookings here are invented test values.
+ * Synthetic demo accounts (one administrator and 50 players) and today's published sheet: no bookings, reports, or
+ * warnings. All names, permits, emails, and passwords here are invented test values.
  */
 @Component
 @Profile("demo")
@@ -43,8 +32,6 @@ public class DemoDataSeeder implements ApplicationRunner {
     public static final String ADMIN_EMAIL = "admin@courtwatch.test";
     public static final String ADMIN_PASSWORD = "demo-admin-2026";
     public static final String PLAYER_PASSWORD = "demo-player-2026";
-    /** Six weeks of past sheets give every weekday enough history for the "usually busy" chart. */
-    private static final int HISTORY_DAYS = 42;
 
     private record DemoPlayer(String name, String permit, String email) {
     }
@@ -59,23 +46,14 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final ScheduleRepository schedules;
     private final ScheduleService scheduleService;
     private final VenueRepository venues;
-    private final ReportRepository reports;
-    private final ConfirmationRepository confirmations;
-    private final TransactionTemplate transactions;
-    private final ZoneId venueZone;
 
     public DemoDataSeeder(AccountRepository accounts, RegistrationService registration, ScheduleRepository schedules,
-            ScheduleService scheduleService, VenueRepository venues, ReportRepository reports,
-            ConfirmationRepository confirmations, PlatformTransactionManager transactionManager, ZoneId venueZone) {
+            ScheduleService scheduleService, VenueRepository venues) {
         this.accounts = accounts;
         this.registration = registration;
         this.schedules = schedules;
         this.scheduleService = scheduleService;
         this.venues = venues;
-        this.reports = reports;
-        this.confirmations = confirmations;
-        this.transactions = new TransactionTemplate(transactionManager);
-        this.venueZone = venueZone;
     }
 
     @Override
@@ -90,7 +68,6 @@ public class DemoDataSeeder implements ApplicationRunner {
                     () -> registration.register(player.name(), player.permit(), player.email(), PLAYER_PASSWORD));
             accounts.setDisplayNameIfMissing(id, player.name());
         }
-        seedPastSheets();
         publishToday();
         log.info("Demo data ready: an administrator and {} synthetic players", PLAYERS.size());
     }
@@ -103,55 +80,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     void publishToday() {
         LocalDate today = scheduleService.today();
         long adminId = adminId();
-        venues.findAll().stream()
+        venues.findVisible().stream()
                 .filter(venue -> schedules.findByDate(venue.id(), today).isEmpty())
                 .forEach(venue -> scheduleService.publish(venue.id(), today, adminId));
-    }
-
-    /**
-     * Past days without a sheet get one with invented bookings, recorded as if an administrator had transcribed
-     * the paper sheet. Days that already have a sheet are never touched, so real demo activity stays as it was.
-     */
-    private void seedPastSheets() {
-        LocalDate today = scheduleService.today();
-        long adminId = adminId();
-        for (Venue venue : venues.findAll()) {
-            for (LocalDate day = today.minusDays(HISTORY_DAYS); day.isBefore(today); day = day.plusDays(1)) {
-                LocalDate date = day;
-                if (schedules.findByDate(venue.id(), date).isEmpty()) {
-                    transactions.executeWithoutResult(status -> seedPastSheet(venue, date, adminId));
-                }
-            }
-        }
-    }
-
-    private void seedPastSheet(Venue venue, LocalDate date, long adminId) {
-        OffsetDateTime at = date.atTime(venue.opens()).atZone(venueZone).toOffsetDateTime();
-        long scheduleId = schedules.insert(venue.id(), date, adminId, at).orElseThrow();
-        Random random = new Random(venue.id() * 1_000_000 + date.toEpochDay());
-        for (LocalTime hour : venue.hours()) {
-            double share = typicalShare(date.getDayOfWeek(), hour.getHour());
-            for (int court : venue.courts()) {
-                if (random.nextDouble() < share) {
-                    long reportId = reports.insert(new ReportRepository.NewReport(scheduleId, adminId, court, hour,
-                            Report.PlayType.SINGLES, 1, null, null, false, null, Report.Status.CONFIRMED, null,
-                            Report.Source.ADMIN_TRANSCRIPTION, at));
-                    long sessionId = confirmations.insertSession(reports.findById(reportId).orElseThrow(), at);
-                    confirmations.insertSlot(sessionId, scheduleId, court, hour);
-                }
-            }
-        }
-    }
-
-    /** An invented but plausible pattern: weekday evenings and weekend daytime are busy, weekday middays quiet. */
-    private static double typicalShare(DayOfWeek day, int hour) {
-        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) {
-            return hour >= 9 && hour < 18 ? 0.8 : 0.3;
-        }
-        if (hour >= 17 && hour < 21) {
-            return 0.85;
-        }
-        return hour < 9 ? 0.5 : 0.2;
     }
 
     private long adminId() {

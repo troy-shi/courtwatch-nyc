@@ -54,6 +54,9 @@ public class ScheduleService {
     public Schedule publish(long venueId, LocalDate date, long adminId) {
         Venue venue = venues.require(venueId);
         OffsetDateTime now = OffsetDateTime.now(clock);
+        if (venue.hidden()) {
+            throw new ConflictException(venue.name() + " is hidden from players. Show it again before publishing a sheet.");
+        }
         if (date.isBefore(today())) {
             throw ApiException.badRequest("A past date cannot be published.");
         }
@@ -73,10 +76,6 @@ public class ScheduleService {
         if (schedules.anyBooked(schedule.id(), court, covered)) {
             throw new ConflictException("Court " + court + " at " + start + " is already booked. Choose another court or time.");
         }
-    }
-
-    public boolean isBooked(Schedule schedule, int court, LocalTime hour) {
-        return schedules.anyBooked(schedule.id(), court, List.of(hour));
     }
 
     public Schedule requirePublished(Venue venue, LocalDate date) {

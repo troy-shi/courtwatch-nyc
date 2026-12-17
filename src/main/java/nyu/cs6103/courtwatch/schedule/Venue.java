@@ -6,10 +6,12 @@ import java.util.List;
 
 /**
  * One tennis venue: its courts, opening hours, and the circular area players must be inside to
- * report or check in. Sessions are whole hours between opening and closing time.
+ * report or check in. Sessions are whole hours between opening and closing time. A hidden venue is
+ * kept with its history but is not shown to players.
  */
 public record Venue(long id, String slug, String name, String address, String description, double latitude,
-        double longitude, int radiusMeters, int courtCount, LocalTime opens, LocalTime closes, String coverImage) {
+        double longitude, int radiusMeters, int courtCount, LocalTime opens, LocalTime closes, String coverImage,
+        boolean hidden) {
 
     private static final double EARTH_RADIUS_METERS = 6_371_000;
 

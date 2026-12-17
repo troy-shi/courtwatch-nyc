@@ -23,7 +23,7 @@ import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.warning.WarningService;
 
-/** Slot details, calendar export, notifications, and request ids. */
+/** Slot details, notifications, and request ids. */
 @AutoConfigureMockMvc
 class SchedulingFeaturesTest extends PostgresIntegrationTest {
 
@@ -71,24 +71,6 @@ class SchedulingFeaturesTest extends PostgresIntegrationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("TEST-100"))));
         mvc.perform(get(slot + "11:00").with(user(casey.email())))
                 .andExpect(jsonPath("$.booked").value(false));
-    }
-
-    @Test
-    void playersExportTheirOwnSessionToACalendar() throws Exception {
-        publishDay(admin());
-        Account avery = player("Avery Test", "TEST-1001");
-        Account blair = player("Blair Sample", "TEST-1002");
-        Account casey = player("Casey Demo", "TEST-1003");
-        long sessionId = confirmedSession(avery, blair, 3, "14:00");
-
-        String ics = mvc.perform(get("/api/sessions/" + sessionId + "/calendar.ics").with(user(blair.email())))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("text/calendar")))
-                .andReturn().getResponse().getContentAsString();
-        // 14:00 in New York on 2026-11-16 is 19:00 UTC (standard time).
-        assertThat(ics).contains("BEGIN:VEVENT", "DTSTART:20261116T190000Z", "DTEND:20261116T200000Z", "\r\n");
-        mvc.perform(get("/api/sessions/" + sessionId + "/calendar.ics").with(user(casey.email())))
-                .andExpect(status().isNotFound());
     }
 
     @Test

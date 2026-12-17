@@ -24,6 +24,7 @@
   let venues = {};
   let sessions = [];
   let nowMinutes; // CW.serverClock
+  const told = new Set(); // mismatches already shown in a window since the page was opened
 
   const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
   const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -41,10 +42,30 @@
       + ' <span class="muted">until ' + hhmm(end) + '</span>';
   }
 
+  const ended = (s) => nowMinutes() >= minutes(s.startTime) + s.durationHours * 60;
+
+  /** An administrator found that the booking is not the line on the paper sheet: where to play now. */
+  function mismatchText(s) {
+    return s.movedFrom ? 'You reported ' + s.movedFrom + '. An administrator looked at the paper sheet and moved your booking to Court '
+        + s.court + ' at ' + s.startTime + '. Please go to Court ' + s.court + '.'
+      : 'Your booking here does not match the paper sheet. Please go to the court you wrote on the paper sheet.';
+  }
+
+  /** Opens by itself, once for each mismatch, so a player who comes to check in cannot miss it. */
+  async function tellMismatches() {
+    for (const s of sessions) {
+      const key = s.sessionId + ' ' + s.court + ' ' + s.startTime;
+      if (!s.sheetMismatch || ended(s) || told.has(key)) continue;
+      told.add(key);
+      await CW.dialog('<h2>Go to the court on your paper sheet</h2><p><strong>' + CW.escape(s.venueName) + '</strong></p><p>'
+        + CW.escape(mismatchText(s)) + '</p>', [['ok', 'I understand']]);
+    }
+  }
+
   function render() {
     list.innerHTML = sessions.length ? sessions.map((s) => '<li><strong>' + CW.escape(s.venueName) + ' · Court ' + s.court + ' · ' + s.startTime
-      + '</strong> ' + s.playType.toLowerCase() + ' (' + s.durationHours + 'h) '
-      + '<a href="/api/sessions/' + s.sessionId + '/calendar.ics">Add to calendar</a><br>' + checkInPart(s)
+      + '</strong> ' + s.playType.toLowerCase() + ' (' + s.durationHours + 'h)<br>' + (s.sheetMismatch ? '<p class="message show error">' + CW.escape(mismatchText(s)) + '</p>' : '')
+      + checkInPart(s)
       + '</li>').join('') : '<li class="muted">You have no confirmed session today. Signed the paper sheet? <a href="report.html">Report your booking</a> first; '
         + 'check-in opens here once it is confirmed and the start time has passed.</li>';
   }
@@ -52,6 +73,7 @@
   async function load() {
     sessions = await CW.api('/api/sessions/mine');
     render();
+    tellMismatches();
   }
 
   list.addEventListener('click', async (event) => {
@@ -77,8 +99,9 @@
     nowMinutes = CW.serverClock((await CW.config()).now);
     for (const card of await CW.api('/api/public/venues')) venues[card.venue.slug] = card.venue;
     await load();
-    // The window opens and closes while the page is open; a pressed button keeps its state until the answer arrives.
-    setInterval(() => { if (!list.querySelector('button:disabled')) render(); }, 30000);
+    // Check-in opens and closes, and an administrator may act, while the page is open; a pressed button keeps its
+    // state until the answer arrives.
+    setInterval(() => { if (!list.querySelector('button:disabled')) load().catch(render); }, 30000);
   })().catch((e) => CW.show(message, e.message, false));
 </script>
 </body>

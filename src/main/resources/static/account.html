@@ -13,6 +13,7 @@
   <section class="panel">
     <h1>My account</h1>
     <p id="summary" class="muted"></p>
+    <div class="actions"><button type="button" class="secondary" id="signOut">Sign out</button></div>
     <div id="message" class="message" role="status"></div>
   </section>
 
@@ -127,6 +128,11 @@
       await load();
       ok('Name saved.');
     } catch (e) { fail(e); }
+  });
+
+  $('signOut').addEventListener('click', async () => {
+    await CW.api('/api/auth/logout', { method: 'POST' });
+    location.href = 'index.html';
   });
 
   $('sendCode').addEventListener('click', async () => {

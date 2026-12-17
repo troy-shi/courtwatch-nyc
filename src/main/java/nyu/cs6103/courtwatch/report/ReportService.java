@@ -43,8 +43,8 @@ public class ReportService {
             int durationHours, Double latitude, Double longitude, List<Report.Participant> participants) {
     }
 
-    /** A player at the courts says the paper sheet shows something else than the app for one court hour today. */
-    public record SheetCheckCommand(long venueId, int court, LocalTime startTime, Report.Source kind, Double latitude,
+    /** A player at the courts says the paper sheet and the app disagree about one court hour today; the note is optional. */
+    public record SheetCheckCommand(long venueId, int court, LocalTime startTime, String note, Double latitude,
             Double longitude) {
     }
 
@@ -92,39 +92,33 @@ public class ReportService {
         Schedule schedule = schedules.requirePublished(venue, receivedAt.toLocalDate());
         List<Report.Participant> participants = validate(reporter, venue, command, receivedAt.toLocalTime());
         schedules.requireFree(schedule, command.court(), command.startTime(), command.durationHours());
-        return store(reporter, venue, schedule, command, Report.Source.PLAYER, participants, photo, receivedAt);
+        return store(reporter, venue, schedule, command, Report.Source.PLAYER, null, participants, photo, receivedAt);
     }
 
     /**
-     * A sheet check passes the same location and QR checks as a report, then waits for an administrator, who makes
-     * the app match the sheet. It is refused at once where the app already says what the sheet says.
+     * A sheet check passes the same location and QR checks as a report, then waits for an administrator, who compares
+     * the photo with the app and decides what to fix.
      */
     public SubmitResult reportSheetCheck(Account reporter, SheetCheckCommand command, MultipartFile photo) {
         warnings.requireReportingAllowed(reporter.id());
         OffsetDateTime receivedAt = OffsetDateTime.now(clock);
         Venue venue = venues.require(command.venueId());
         Schedule schedule = schedules.requirePublished(venue, receivedAt.toLocalDate());
-        if (command.kind() == null || !command.kind().isSheetCheck()) {
-            throw ApiException.badRequest("Choose what the sheet shows for this hour.");
-        }
         validateSlot(venue, command.court(), command.startTime(), 1, receivedAt.toLocalTime());
         requireLocation(command.latitude(), command.longitude());
-        boolean booked = schedules.isBooked(schedule, command.court(), command.startTime());
-        String where = "Court " + command.court() + " at " + command.startTime();
-        if (command.kind() == Report.Source.SHEET_SHOWS_BOOKED && booked) {
-            throw new ConflictException(where + " already shows as booked in the app.");
-        }
-        if (command.kind() != Report.Source.SHEET_SHOWS_BOOKED && !booked) {
-            throw new ConflictException(where + " already shows as free in the app.");
+        String note = command.note() == null || command.note().isBlank() ? null : command.note().trim();
+        if (note != null && note.length() > 300) {
+            throw ApiException.badRequest("Write up to 300 characters.");
         }
         SubmitCommand slot = new SubmitCommand(venue.id(), command.court(), command.startTime(), Report.PlayType.SINGLES,
                 1, command.latitude(), command.longitude(), List.of());
-        return store(reporter, venue, schedule, slot, command.kind(), List.of(), photo, receivedAt);
+        return store(reporter, venue, schedule, slot, Report.Source.SHEET_CHECK, note, List.of(), photo, receivedAt);
     }
 
     /** Stores the report and its photo; inside the venue area a background job then reads the photo's QR code. */
     private SubmitResult store(Account reporter, Venue venue, Schedule schedule, SubmitCommand command,
-            Report.Source source, List<Report.Participant> participants, MultipartFile photo, OffsetDateTime receivedAt) {
+            Report.Source source, String note, List<Report.Participant> participants, MultipartFile photo,
+            OffsetDateTime receivedAt) {
         if (!executor.hasCapacity()) {
             throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
         }
@@ -141,7 +135,7 @@ public class ReportService {
                 long reportId = reports.insert(new ReportRepository.NewReport(schedule.id(), reporter.id(),
                         command.court(), command.startTime(), command.playType(), command.durationHours(), command.latitude(),
                         command.longitude(), inside, Math.round(distance * 10) / 10.0, initial, reason,
-                        source, receivedAt));
+                        source, receivedAt, note));
                 for (Report.Participant participant : participants) {
                     reports.insertParticipant(reportId, participant);
                 }
@@ -150,7 +144,7 @@ public class ReportService {
                     jobs.enqueue(BackgroundJob.PROCESS_REPORT, "REPORT", reportId, "process-report:" + reportId);
                     dispatcher.wakeAfterCommit();
                 }
-                audit.record(reporter.id(), source.isSheetCheck() ? "SHEET_CHECK_SUBMITTED" : "REPORT_SUBMITTED",
+                audit.record(reporter.id(), source == Report.Source.SHEET_CHECK ? "SHEET_CHECK_SUBMITTED" : "REPORT_SUBMITTED",
                         "REPORT", reportId, initial.name(), receivedAt);
                 events.publishAfterCommit(schedule.date(), "report");
                 return new SubmitResult(reportId, initial, reason);

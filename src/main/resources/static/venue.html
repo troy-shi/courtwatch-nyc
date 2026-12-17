@@ -30,15 +30,17 @@
       <span class="live" id="status" role="status">Loading…</span>
     </div>
     <p id="reportRow" hidden><a class="button" id="reportLink" href="report.html">Report a booking here</a></p>
+    <p id="printRow" hidden><a class="button" id="printLink" href="sheet.html">Print the paper sheet</a></p>
     <p class="muted">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
     <p class="muted" id="hint" hidden>Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.</p>
+    <p id="empty" hidden>No bookings reported here yet today. A dot means nobody has reported that slot; it may still be taken on the paper sheet.</p>
     <div class="grid-wrap scroll" id="grid"></div>
     <p id="publishRow" hidden><button type="button" id="publish">Publish this sheet</button> <span class="message" id="publishMessage"></span></p>
     <div class="legend">
       <span style="--swatch: var(--confirmed)">Confirmed booking</span>
       <span style="--swatch: var(--free-mark)">Available (seen blank)</span>
       <span style="--swatch: var(--conflict)">Conflict</span>
-      <span style="--swatch: var(--accent)">Checking photo (a report is being checked)</span>
+      <span class="checking" style="--swatch: var(--accent)">Checking photo (a report is being checked)</span>
       <span style="--swatch: var(--unknown-mark)">Unknown (no report yet)</span>
     </div>
   </section>
@@ -58,6 +60,7 @@
   const slug = params.get('v') || 'fort-greene-park';
   const details = document.getElementById('details');
   let today;
+  let admin = false; // reporting is for players; an administrator prints the paper sheet instead
 
   function showDetails(html) {
     details.innerHTML = html + '<div class="actions"><button type="button" class="secondary" data-close>Close</button></div>';
@@ -84,6 +87,8 @@
         + '<ul class="people">' + people + '</ul>'
         + (slot.signedIn ? '' : '<p class="muted"><a href="login.html">Sign in</a> to see the names written on the sheet.</p>'));
     }
+    if (admin) return showDetails(title + '<p class="muted">Nobody has reported this slot. Players report their own bookings; to enter one from the paper sheet, '
+      + 'use <a href="admin.html#tab-bookings">Admin → Bookings</a>.</p>');
     showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?v=' + encodeURIComponent(slug)
       + '&court=' + court + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
   }
@@ -118,18 +123,20 @@
 
   (async () => {
     const user = await CW.renderHeader('index.html');
+    admin = user.role === 'ADMIN';
     const venue = await CW.api('/api/public/venues/' + encodeURIComponent(slug));
     document.title = venue.name + ' · CourtWatch NYC';
     document.getElementById('name').textContent = venue.name;
     const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + venue.latitude + ',' + venue.longitude;
     document.getElementById('facts').innerHTML = ['<li>' + CW.escape(venue.address) + '</li>', '<li>' + venue.courtCount + ' courts</li>',
-      '<li>' + venue.opens.slice(0, 5) + '–' + CW.clock(venue.closes) + '</li>', '<li>NYC Parks permit required</li>',
+      '<li>' + venue.opens.slice(0, 5) + '–' + CW.clock(venue.closes) + '</li>', '<li>Permit required</li>',
       '<li><a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></li>'].join('');
     document.getElementById('description').textContent = venue.description;
     if (venue.coverImage) document.getElementById('cover').src = venue.coverImage;
     document.getElementById('hero').hidden = false;
     document.getElementById('kiosk').href = 'kiosk.html?v=' + encodeURIComponent(slug);
     document.getElementById('reportLink').href = 'report.html?v=' + encodeURIComponent(slug);
+    document.getElementById('printLink').href = 'sheet.html?v=' + encodeURIComponent(slug);
     const cfg = await CW.config();
     today = cfg.today;
     CW.reloadOnNewDay(today);
@@ -148,8 +155,11 @@
     CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
       venue: slug, date: () => today, now: () => String(Math.floor(minutes() / 60)).padStart(2, '0') + ':00', clickable: true, onLoad: (grid) => {
         document.getElementById('hint').hidden = !grid.published;
-        document.getElementById('reportRow').hidden = !grid.published;
-        publishRow.hidden = grid.published || user.role !== 'ADMIN';
+        document.getElementById('empty').hidden = !grid.published
+          || grid.cells.some((c) => c.state !== 'UNKNOWN' || c.pendingReports || c.conflictingReports);
+        document.getElementById('reportRow').hidden = !grid.published || admin;
+        document.getElementById('printRow').hidden = !admin;
+        publishRow.hidden = grid.published || !admin;
       } });
     const busy = () => loadBusy(cfg.now).catch(() => { document.getElementById('busy').hidden = true; });
     busy();

@@ -133,6 +133,28 @@ public class AdminVenueController {
         return venues.require(id);
     }
 
+    /**
+     * Hiding takes a venue off the court list and stops new reports and sheets there; its sheets, bookings, and
+     * history stay, and it can be shown again. Nothing is deleted.
+     */
+    @PostMapping("/{id}/hide")
+    public Venue hide(@PathVariable long id, Authentication authentication) {
+        return setHidden(id, true, authentication);
+    }
+
+    @PostMapping("/{id}/show")
+    public Venue show(@PathVariable long id, Authentication authentication) {
+        return setHidden(id, false, authentication);
+    }
+
+    private Venue setHidden(long id, boolean hidden, Authentication authentication) {
+        long adminId = currentAccounts.require(authentication).id();
+        Venue venue = venues.require(id);
+        venues.setHidden(id, hidden);
+        audit.record(adminId, hidden ? "VENUE_HIDDEN" : "VENUE_SHOWN", "VENUE", id, venue.name(), OffsetDateTime.now(clock));
+        return venues.require(id);
+    }
+
     /** Court count changes apply to sheets published afterwards; existing bookings are never moved. */
     @PutMapping("/{id}")
     public Venue update(@PathVariable long id, @Valid @RequestBody VenueRequest request, Authentication authentication) {

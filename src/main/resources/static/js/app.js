@@ -88,11 +88,13 @@ const CW = (() => {
     "Only today's sheet is shown: these courts are booked on the day, at the courts.": '只显示今天的签到表：这些球场只能当天在现场预约。',
     'Booked': '已预约', 'Seen free by an administrator': '管理员看到是空的', 'No report yet (not necessarily free)': '还没人上报（不一定空）',
     'What the bars mean': '颜色条的含义', 'Loading…': '加载中…', 'No sheet published for today yet.': '今天的签到表还没有发布。',
-    'No more hours today.': '今天已经没有剩余时段。', 'All booked': '已约满', 'No reports': '没人上报', 'Permit required': '需要许可证',
+    'No more hours today.': '今天已经没有剩余时段。', 'All booked': '已约满', 'No reports': '没人上报', 'No bookings reported for the rest of today yet.': '今天剩下的时段还没有人上报预约。',
+    'Permit required': '需要许可证',
     'Open the court sheet': '查看场地表', 'Search': '搜索', 'Show all courts': '显示全部场地', 'Clear search': '清除搜索',
     'No courts to show. Try another word, or show all courts.': '没有可显示的场地。换个词试试，或者显示全部场地。', 'Sorted by distance from you.': '已按离你的距离排序。',
     'How it works': '使用步骤', 'Get your account': '拿到账号',
-    'Use your own NYC Parks permit number, the name you write on the sheet, and your email.': '填写你自己的纽约公园许可证号、你在签到表上写的名字和邮箱。',
+    'An administrator adds you with your permit number, the name you write on the sheet, and your email. You sign in with the permit number or the email.':
+      '管理员用你的许可证号、你在签到表上写的名字和邮箱给你开账号。登录时用许可证号或邮箱都可以。',
     'Sign the paper sheet': '在纸质签到表上签名',
     'At the courts, write your name and permit number on the sheet, as you always do.': '到了球场，像平常一样在签到表上写下名字和许可证号。',
     'Report it with a photo': '拍照上报',
@@ -106,9 +108,12 @@ const CW = (() => {
     'Court sheet': '场地表', 'Live updates on': '实时更新中', 'Reconnecting…': '正在重新连接…',
     'Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.':
       '点一个时段可以上报，或查看是谁预约的。用键盘时，方向键可以在时段之间移动。',
+    'Print the paper sheet': '打印纸质签到表', 'Paper sign-up sheet': '纸质签到表', 'Print or save as PDF': '打印或存成 PDF', '← Back': '← 返回',
+    'Only an administrator can print the paper sheet.': '只有管理员可以打印纸质签到表。',
     'Confirmed booking': '已确认的预约', 'Available (seen blank)': '空闲（管理员看到是空的）', 'Conflict': '冲突', 'Unknown (no report yet)': '未知（还没人上报）',
     'Open the kiosk view': '打开展示屏视图', 'Time': '时间', 'Available': '空闲', 'Unknown': '未知', 'Singles': '单打', 'Doubles': '双打',
-    'NYC Parks permit required': '需要纽约公园许可证',
+    'No bookings reported here yet today. A dot means nobody has reported that slot; it may still be taken on the paper sheet.':
+      '今天这里还没有人上报预约。圆点表示这个时段没人上报，纸质表上可能已经有人签了。',
     'Confirmed bookings come from players\' photos of the paper sheet. "Available" means an administrator saw the row blank; a slot without any report is unknown, not free.':
       '已确认的预约来自球员拍的签到表照片。"空闲"表示管理员看到这一行是空的；没有任何上报的时段是"未知"，不代表空闲。',
     'Report it': '去上报',
@@ -124,15 +129,15 @@ const CW = (() => {
     'Use a synthetic test photo instead': '改用合成测试照片',
     'You have no confirmed session today. Signed the paper sheet?': '你今天没有已确认的场次。已经在纸质表上签名了？',
     'Report your booking': '先上报预约', 'first; check-in opens here once it is confirmed and the start time has passed.': '；预约确认并且到了开始时间后，就可以在这里签到。',
-    'No warnings. A warning appears here only if you miss a check-in or an administrator rejects a report as suspected false, and it counts only after an administrator confirms it.':
-      '没有警告。只有错过签到，或者管理员认定某条上报疑似虚假时，才会出现警告，并且要管理员确认后才算数。',
-    'Warnings start as pending. Only warnings an administrator confirms count against you. Three confirmed warnings pause reporting for seven days after the latest one.':
-      '警告一开始是待处理。只有管理员确认的警告才算数。确认的警告满 3 条后，从最近一条起 7 天内不能上报。',
+    'No warnings. A warning appears here only if you miss a check-in or an administrator finds that a booking or report you sent is false.':
+      '没有警告。只有错过签到，或者管理员认定你发的预约或上报是假的，才会出现警告。',
+    'A warning counts only after an administrator decides it, and you can appeal it once. Three confirmed warnings pause reporting for seven days after the latest one.':
+      '警告要管理员决定后才算数，你可以申诉一次。确认的警告满 3 条后，从最近一条起 7 天内不能上报。',
     'Check in with your location after your session starts and before it ends.': '在场次开始后、结束前，用你的位置签到。',
     "Today's sessions": '今天的场次', 'My warnings': '我的警告', 'My account': '我的账户',
     'Permit number or email': '许可证号或邮箱', 'Password': '密码', 'First time here?': '第一次来？',
     'Administration': '管理', 'Check in here': '在这里签到', '← All courts': '← 所有场地', 'Report a booking here': '在这里上报预约',
-    "Today's sheet for these courts has not been published yet, so reports cannot be sent.": '今天这个场地的签到表还没有发布，暂时不能上报。', 'This session has ended.': '这个场次已经结束。', 'Add to calendar': '加到日历',
+    "Today's sheet for these courts has not been published yet, so reports cannot be sent.": '今天这个场地的签到表还没有发布，暂时不能上报。', 'This session has ended.': '这个场次已经结束。',
     'Cannot reach CourtWatch right now. Check your connection and try again.': '现在连不上 CourtWatch。请检查网络后再试。',
     'Your sign-in has ended. Please sign in again.': '登录已失效，请重新登录。',
     'Check that the QR code at the bottom of the sheet is sharp before you send.': '发送前确认签到表底部的二维码拍得清楚。',
@@ -151,33 +156,49 @@ const CW = (() => {
     'Checking your photo': '正在核对你的照片', 'Sending the photo': '正在上传照片', 'The photo you sent': '你上传的照片',
     "Finding today's QR code on the sheet": '正在找签到表上当天的二维码',
     'Booking confirmed or sent to an administrator': '确认预约，或转交管理员', 'Booking confirmed': '预约已确认',
-    'Photo checked': '照片已核对', 'An administrator will check it': '管理员会核对', 'Not confirmed': '未确认',
-    'You get an email when it is decided.': '处理结果会发邮件通知你。', 'Checking photo': '核对照片中', 'Checking photo (a report is being checked)': '核对照片中（有人的上报正在核对）',
+    'Photo checked': '照片已核对', 'Not confirmed': '未确认',
+    'Checking photo': '核对照片中', 'Checking photo (a report is being checked)': '核对照片中（有人的上报正在核对）',
     'Still checking. The result will appear under My reports.': '还在核对，结果会显示在"我的上报"里。',
     'My booking': '我的预约', "The sheet doesn't match the app": '签到表和网站对不上',
-    'On the paper sheet, this hour is': '这个时段在纸质签到表上是',
-    'Signed (the app shows it free)': '有人签了（网站显示空着）', 'Empty (the app shows it booked)': '空着（网站显示已约）',
-    "The paper sheet and the app disagree? Choose the court and hour, say what the sheet shows, and send a photo of today's sheet from the courts. An administrator compares it with the app and fixes the app.":
-      '纸质签到表和网站对不上？选好场号和时段，说明签到表上是什么情况，在球场拍一张当天签到表的照片发过来。管理员会对照照片修正网站。',
+    "The paper sheet and the app disagree? Choose the court and hour and send a photo of today's sheet from the courts. An administrator compares it with the app and fixes the app.":
+      '纸质签到表和网站对不上？选好场号和时段，在球场拍一张当天签到表的照片发过来。管理员会对照照片修正网站。',
+    'What is wrong? (optional)': '哪里不对？（可不填）', 'Sheet check': '签到表核对', 'The app shows:': '网站显示：', 'free': '空着',
+    'booked, entered by an administrator': '已约，由管理员录入',
+    'It is signed: mark booked': '纸上有人签：标成已约', 'Nothing to fix': '不用改', 'Warn': '警告', 'Warn a player': '警告一个球员',
+    'Nothing to fix: the app already matches the sheet.': '不用改：网站和签到表一致。',
+    'You were right: an administrator acted on it. The booking stays in the app.': '你说得对，管理员已经处理。网站上的预约先保留。',
+    'Not accepted after an administrator compared it with the sheet.': '管理员对照签到表后没有受理。',
+    'Send a warning': '发送警告', 'Send warning': '发送警告', 'Who gets the warning?': '警告谁？',
+    'The player sees it on the Warnings page and can appeal it once.': '球员会在警告页看到，可以申诉一次。',
+    'Type a name, email, or permit': '输入名字、邮箱或许可证号', 'No player found.': '没有找到球员。', 'Change': '重选',
+    'Reason': '理由', 'Choose a reason': '请选择理由',
+    'Mismatch: the booking is not what the paper sheet says': '对不上：预约和纸质签到表不一样',
+    'Wrong report: what they reported is not true': '乱上报：上报的内容不是真的',
+    'If you can read the right line on the photo, you can move the booking there. Otherwise leave it.': '如果照片上看得清他签在哪一行，可以把预约改过去；看不清就不用管。',
+    'Move the booking to (optional)': '把预约改到（可不选）', "Don't move it": '不改',
+    'Go to the court on your paper sheet': '请去你在纸质签到表上写的场地', 'I understand': '知道了',
+    'Your booking here does not match the paper sheet. Please go to the court you wrote on the paper sheet.':
+      '你在网站上的预约和纸质签到表不一样。请去你在纸质签到表上写的那个场地。',
+    'You were right: an administrator moved the booking to the line on the paper sheet.': '你说得对，管理员已经把预约改到签到表上的那一行。',
+    'Comment for the player (optional)': '给球员的备注（可不填）', 'sheet mismatch': '和签到表对不上', 'Sheet mismatch': '和签到表对不上',
     'Send to an administrator': '发给管理员', 'Sent to an administrator': '已发给管理员', 'Choose a court hour first.': '请先选一个时段。',
     'Is this the line you signed?': '这是你签的那一行吗？', 'Send this to an administrator?': '把这条发给管理员？',
     'Choose the same court and time you wrote on the paper sheet. A booking that does not match the sheet can be revoked.':
       '要选你在纸质签到表上写的同一个场号和时间。和签到表对不上的预约可能会被撤销。',
-    'Yes, send it': '是的，发送', 'Send it': '发送', 'Go back': '返回修改', "Today's sheet found": '找到了当天的签到表',
-    'Thanks: an administrator will check it': '谢谢，管理员会核对',
-    'They compare your photo with the app and fix the app. The result appears under My reports.': '管理员会对照你的照片修正网站，结果会显示在"我的上报"里。',
+    'Yes, send it': '是的，发送', 'Send it': '发送', 'Go back': '返回修改',
+    'They compare your photo with the app. The result appears under My reports.': '管理员会对照你的照片核对网站，结果会显示在"我的上报"里。',
     "Today's sheet: compare the photo with the app.": '是当天的签到表：请对照照片和网站。',
     'Needs your attention': '需要你处理', 'Sheet checks': '签到表核对', 'No sheet checks.': '没有签到表核对。',
-    "Players at the courts say the paper sheet and the app disagree about one hour. Compare their photo of today's sheet with the app, then make the app match the sheet, or reject the check.":
-      '球员在球场报告某个时段纸质签到表和网站对不上。对照他们拍的当天签到表，把网站改成和签到表一致，或者驳回。',
+    "Players at the courts say the paper sheet and the app disagree about one hour. Compare their photo of today's sheet with the app. If somebody did something wrong, press Warn.":
+      '球员在球场报告某个时段纸质签到表和网站对不上。对照他们拍的当天签到表。有人做错了，就点警告。',
     'Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.':
       '没有待处理的事项。有新的会显示在这里，每个页面顶部的「管理」旁边也会出现数字。',
     'the paper sheet and the app disagree': '纸质签到表和网站对不上',
     'Forgot your password?': '忘记密码？',
-    'Enter your permit number or email. We email the account a link to choose a new password; it works once, within 24 hours.': '输入许可证号或邮箱。我们会给这个账号的邮箱发一个设置新密码的链接，24 小时内有效，只能用一次。',
+    'Enter your permit number or email. We email the account a link to choose a new password; it works once, within 24 hours. This is for players; administrators cannot reset a password by email.': '输入许可证号或邮箱。我们会给这个账号的邮箱发一个设置新密码的链接，24 小时内有效，只能用一次。只有球员可以用；管理员不能用邮件重置密码。',
     'Email me a link': '给我发链接',
     'Back to sign in': '返回登录',
-    'If there is an account with that permit number or email, a link is on its way to its email. Check your inbox (and spam) in a minute.': '如果有这个许可证号或邮箱的账号，链接已经发到它的邮箱。请一分钟后查看收件箱（和垃圾邮件）。',
+    'If there is a player account with that permit number or email, a link is on its way to its email. Check your inbox (and spam) in a minute.': '如果有这个许可证号或邮箱的球员账号，链接已经发到它的邮箱。请一分钟后查看收件箱（和垃圾邮件）。',
     'Set your password': '设置密码',
     'Choose a password with at least 8 characters. Afterwards you sign in with your permit number or your email.': '设置一个至少 8 位的密码。之后用许可证号或邮箱登录。',
     'New password': '新密码',
@@ -213,12 +234,8 @@ const CW = (() => {
     'Change password': '修改密码',
     'Password changed.': '密码已修改。',
     'Choose a picture first.': '请先选择一张图片。',
-    'What is on this line of the paper sheet?': '纸质签到表上这一行是什么情况？',
     'What are you sending?': '你要发送什么？',
-    'Someone signed it': '有人签了',
-    'Nobody signed it': '没有人签',
-    'Different players signed it': '签的是别的球员',
-    'Back to start': '回到开始',
+    'Done': '完成',
     "See today's sheet": '查看今天的场地表',
     'RESOLVED': '已处理',
     'Accounts': '账号',
@@ -253,6 +270,22 @@ const CW = (() => {
     'No cover picture.': '没有封面图片。',
     'Revoke the booking and mark it booked from the sheet': '撤销这条预约，按签到表标成已约',
     'Sign the sheet. Send a photo. Play.': '在签到表上签名，拍照上报，然后打球。',
+    'Hidden from players': '对球员隐藏', 'Shown to players': '对球员显示', 'Hide from players': '对球员隐藏',
+    'Show to players': '重新对球员显示',
+    'Open its page': '打开场地页面',
+    'Waiting for your decision': '等你决定', 'Explained by the player': '球员已解释', 'Appealed': '已申诉',
+    'Revoked': '已撤销',
+    'Checking the photo': '正在核对照片',
+    'Waiting for an administrator': '等管理员处理',
+    'Confirmed': '已确认',
+    'Disputed': '有争议',
+    'Not accepted': '未通过',
+    'Cancelled': '已取消',
+    'Revoked by an administrator': '被管理员撤销',
+    'Fixed by an administrator': '管理员已修正',
+    'To do': '待办',
+    'Bookings': '预约',
+    'Test clock': '测试时钟',
     'Demo test clock': '演示测试时钟',
     "Publish a day's sheet": '发布某一天的签到表',
     'Reports waiting for review': '待审核的上报',
@@ -275,7 +308,6 @@ const CW = (() => {
     'Approve': '批准',
     'Approve instead': '改为批准',
     'Reject': '驳回',
-    'Reject as suspected false report': '当作虚假上报驳回',
     'Show sessions': '显示场次',
     'No confirmed sessions on this date.': '这一天没有已确认的场次。',
     'Add bookings by people who do not use the app, and rows observed blank.': '录入不用网站的人的预约，以及看到是空着的行。',
@@ -318,9 +350,6 @@ const CW = (() => {
     'from sheet transcription': '来自录入整张表',
     'Players:': '球员：',
   };
-  const SHEET_KIND_ZH = { 'signed on the paper sheet, free in the app': '纸上有人签了，网站显示空着',
-    'empty on the paper sheet, booked in the app': '纸上空着，网站显示已约',
-    'signed by other players on the paper sheet, booked by someone else in the app': '纸上签的是别的球员，网站显示别人约了' };
   const WEEKDAY_ZH = { Mon: '周一', Tues: '周二', Wednes: '周三', Thurs: '周四', Fri: '周五', Satur: '周六', Sun: '周日' };
   const ZH_PATTERNS = [
     [/^(\d+) of (\d+) booked$/, '已约 $1/$2'], [/^(\d+)\/(\d+) booked$/, '已约 $1/$2'],
@@ -356,23 +385,38 @@ const CW = (() => {
     [/^Page (\d+) of (\d+) · (\d+) accounts$/, '第 $1/$2 页 · 共 $3 个账号'],
     [/^(Active|Disabled|Deleted) · added (.+)$/, (m, st, d) => ({ Active: '正常', Disabled: '已停用', Deleted: '已删除' })[st] + ' · 添加于 ' + d],
     [/^Players: (.+)$/, '球员：$1'],
+    [/^(.+): (Missed check-in|Suspected false report|appeal of a missed check-in|appeal of a suspected false report)$/, (m, who, w) => who + '：'
+      + ({ 'Missed check-in': '没有签到', 'Suspected false report': '疑似虚假上报', 'appeal of a missed check-in': '对"没有签到"的申诉',
+        'appeal of a suspected false report': '对"疑似虚假上报"的申诉' })[w]],
+    [/^(.+) is hidden from players\.$/, '$1 已对球员隐藏。'], [/^(.+) is shown to players again\.$/, '$1 已重新对球员显示。'],
+    [/^Report #(\d+) from (.+?)(, (\d+(?:\.\d+)?) m from the courts)?$/, (m, id, who, x, d) => '上报 #' + id + '，来自 ' + who + (d ? '，离球场 ' + d + ' 米' : '')],
+    [/^(Singles|Doubles), (\d) hours?( · from sheet transcription)?$/, (m, t, h, tr) => (t === 'Singles' ? '单打' : '双打') + '，' + h + ' 小时' + (tr ? ' · 来自录入整张表' : '')],
+    [/^(\d{4}-\d\d-\d\d) · (.+)$/, (m, d, rest) => d + ' · ' + (zh(rest) || rest)],
     [/^Server time: (.+) \((test clock|real time)\)$/, (m, t, k) => '服务器时间：' + t + (k === 'test clock' ? '（测试时钟）' : '（真实时间）')],
     [/^(singles|doubles), (\d) h by (.+)$/, (m, t, h, who) => (t === 'singles' ? '单打' : '双打') + '，' + h + ' 小时，上报人 ' + who],
     [/^Appeal: (.+)$/, (m, t) => '申诉：' + (t === 'missed check in' ? '没有签到' : t === 'suspected false report' ? '疑似虚假上报' : t)],
     [/^Another confirmed session already holds this court and time\.$/, '另一个已确认的场次已经占了这个场地和时间。'],
-    [/^Court (\d+) at (\d\d:\d\d) is (booked|free) in the app\.( If nobody signed it on paper either, there is nothing to fix\.)?$/,
-      (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上显示' + (s === 'booked' ? '已约。' : '空着。如果纸上也没人签，就不用核对。')],
+    [/^Court (\d+) at (\d\d:\d\d) is (booked|free) in the app\.$/,
+      (m, c, t, s) => c + ' 号场 ' + t + ' 在网站上显示' + (s === 'booked' ? '已约。' : '空着。')],
     [/^Court (\d+) at (\d\d:\d\d) is already booked; the next free hour is selected\. If the paper sheet disagrees, choose “The sheet doesn't match the app”\.$/,
       '$1 号场 $2 已经被约了，已改选下一个空着的时段。如果纸质签到表不一样，请选「签到表和网站对不上」。'],
     [/^Court (\d+) at (\d\d:\d\d) now shows as booked, as on the sheet\.$/, '$1 号场 $2 现在显示已约，和签到表一致。'],
     [/^Court (\d+) at (\d\d:\d\d) is free again: the booking that did not match the sheet was revoked\.$/, '$1 号场 $2 已空出：和签到表不一致的预约已被撤销。'],
     [/^Court (\d+) at (\d\d:\d\d) now shows the sheet's booking: the booking that did not match the sheet was revoked\.$/, '$1 号场 $2 现在按签到表显示已约：和签到表不一致的预约已被撤销。'],
-    [/^Sheet check: (.+)$/, (m, kind) => '签到表核对：' + (SHEET_KIND_ZH[kind] || kind)],
-    [/^Court (\d+), (\d\d:\d\d)–(\d\d:\d\d), (.+?)(: (signed on the paper sheet, free in the app|empty on the paper sheet, booked in the app|signed by other players on the paper sheet, booked by someone else in the app))?\.$/,
-      (m, c, from, to, place, x, kind) => place + ' ' + c + ' 号场 ' + from + '–' + to + (kind ? '：' + SHEET_KIND_ZH[kind] : '') + '。'],
+    [/^Sheet check: (.+)$/, '签到表核对：$1'],
+    [/^Court (\d+), (\d\d:\d\d)–(\d\d:\d\d), (.+?)\.$/, '$4 $1 号场 $2–$3。'],
+    [/^booked by (.+)$/, '已约，上报人 $1'],
+    [/^(.+) gets a warning that counts at once and can be appealed once\.( This report is then closed(?:, and the booking moves to Court (\d+) at (\d\d:\d\d)\.|\. The booking in the app does not change\.))?$/,
+      (m, who, closes, c, t) => who + ' 会收到一条警告，马上算数，可以申诉一次。' + (!closes ? '' : c ? '这条上报会关闭，预约会改到 ' + c + ' 号场 ' + t + '。' : '这条上报会关闭，网站上的预约不变。')],
+    [/^You reported Court (\d+) at (\d\d:\d\d)\. An administrator looked at the paper sheet and moved your booking to Court (\d+) at (\d\d:\d\d)\. Please go to Court \d+\.$/,
+      '你上报的是 $1 号场 $2。管理员看了纸质签到表，把你的预约改到了 $3 号场 $4，请去 $3 号场。'],
+    [/^Moved by an administrator to Court (\d+) at (\d\d:\d\d), as on the paper sheet\.$/, '管理员已按纸质签到表改到 $1 号场 $2。'],
+    [/^Comment from the administrator: (.+)$/, '管理员的备注：$1'], [/^Warning sent to (.+?)\.( The booking is now on Court (\d+) at (\d\d:\d\d)\.)?$/, (m, who, moved, c, t) => '已向 ' + who + ' 发送警告。' + (moved ? '预约已改到 ' + c + ' 号场 ' + t + '。' : '')],
     [/^Confirmed warnings: (\d+)$/, '已确认的警告：$1'],
     [/^Checking the QR code… (\d+) s$/, '正在核对二维码… $1 秒'],
     [/^Photo received \(report (\d+)\)(, sent with the demo venue location)?$/, (m, id, demo) => '照片已收到（上报 ' + id + '）' + (demo ? '，使用演示场地位置' : '')],
+    [/^(.+) · Court (\d+) · (\d\d:\d\d)–(\d\d:\d\d) today\.( It now shows as booked on every open page\.)?$/,
+      (m, place, c, from, to, ok) => place + ' ' + c + ' 号场，今天 ' + from + '–' + to + '。' + (ok ? '所有打开的页面上都已显示为已约。' : '')],
     [/^Booking confirmed: court (\d+) at (\d\d:\d\d) now shows as booked on every open page$/, '预约已确认：所有打开的页面上 $1 号场 $2 都显示为已预约'],
     [/^Sent to an administrator: (.+)$/, '已转交管理员：$1'], [/^Not confirmed: (.+)$/, '未确认：$1'], [/^Not accepted: (.+)$/, '未受理：$1'], [/^Reporting is paused until ([A-Z][a-z]{2} \d+, \d+:\d\d [AP]M)\.$/, '暂停上报，直到 $1。'],
   ];
@@ -538,7 +582,7 @@ const CW = (() => {
         + escape(user.displayName || user.fullName) + ' · ' + escape(user.permitNumber) + '</span>';
       header.appendChild(who);
       const out = document.createElement('button');
-      out.className = 'link';
+      out.className = 'link signout';
       out.textContent = 'Sign out';
       out.onclick = async () => {
         await api('/api/auth/logout', { method: 'POST' });
@@ -562,6 +606,17 @@ const CW = (() => {
     }
     renderFooter();
     return playerPage ? new Promise(() => {}) : user;
+  }
+
+  /** What a report's status means, in words a player understands; the badge color follows how it ended. */
+  const STATUS = {
+    PENDING_PROCESSING: ['Checking the photo', 'wait'], PENDING_REVIEW: ['Waiting for an administrator', 'wait'],
+    CONFIRMED: ['Confirmed', 'good'], CONFLICT: ['Disputed', 'bad'], REJECTED: ['Not accepted', 'bad'],
+    CANCELLED: ['Cancelled', 'off'], REVOKED: ['Revoked by an administrator', 'bad'], RESOLVED: ['Fixed by an administrator', 'good'],
+  };
+  function statusBadge(status) {
+    const [text, tone] = STATUS[status] || [String(status).replaceAll('_', ' ').toLowerCase(), 'off'];
+    return '<span class="badge ' + tone + '">' + escape(text) + '</span>';
   }
 
   async function requireSignIn() {
@@ -741,5 +796,5 @@ const CW = (() => {
     return endHour(time) === 24 && time.startsWith('23:59') ? '24:00' : time.slice(0, 5);
   }
 
-  return { api, me, config, renderHeader, inbox, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
+  return { api, me, config, statusBadge, renderHeader, inbox, requireSignIn, show, showErrors, escape, avatar, dialog, confirmAction, askLocation, miles, rememberLogin, serverClock, reloadOnNewDay, endHour, clock };
 })();

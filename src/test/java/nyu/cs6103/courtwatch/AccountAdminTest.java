@@ -196,8 +196,10 @@ class AccountAdminTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("REMOVED"));
         assertThat(accounts.findById(unused.id())).isEmpty();
 
+        jdbc.sql("UPDATE reports SET note = 'Avery Test signed this line.' WHERE id = :id").param("id", reportId).update();
         mvc.perform(as(admin, delete("/api/admin/accounts/" + used.id())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("ERASED"));
+        assertThat(count("SELECT count(*) FROM reports WHERE note IS NOT NULL")).isZero();
         Account erased = accounts.findById(used.id()).orElseThrow();
         assertThat(erased.status()).isEqualTo(Account.Status.DELETED);
         assertThat(erased.fullName()).isEqualTo("Deleted player");
@@ -264,14 +266,39 @@ class AccountAdminTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anAdministratorFindsAPlayerByNameAndWarnsThem() throws Exception {
+        Account admin = admin();
+        Account target = player("test1", "PICK-1");
+        for (int i = 10; i < 15; i++) {
+            player("test" + i, "PICK-" + i);
+        }
+        // The exact name comes first, although the other matches are newer.
+        mvc.perform(as(admin, get("/api/admin/accounts?q=TEST1")))
+                .andExpect(jsonPath("$.total").value(6)).andExpect(jsonPath("$.items[0].id").value(target.id()));
+
+        String warning = "{\"accountId\":%d,\"reason\":\"SUSPECTED_FALSE_REPORT\",\"comment\":\"The sheet was right.\"}";
+        mvc.perform(post("/api/admin/warnings").with(csrf()).with(user(target.email()).roles("PLAYER"))
+                .contentType(MediaType.APPLICATION_JSON).content(warning.formatted(target.id()))).andExpect(status().isForbidden());
+        mvc.perform(as(admin, post("/api/admin/warnings")).content(warning.formatted(admin.id())))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(admin, post("/api/admin/warnings")).content(warning.formatted(target.id())))
+                .andExpect(status().isCreated());
+
+        mvc.perform(as(target, get("/api/warnings/mine"))).andExpect(jsonPath("$.confirmedCount").value(1))
+                .andExpect(jsonPath("$.warnings[0].comment").value("The sheet was right."));
+    }
+
+    @Test
     void aForgottenPasswordIsResetFromAnEmailedLinkAtMostOnceAMinute() throws Exception {
         Account dana = player("Dana Example", "NYC-9100");
         Account disabled = player("Gone Away", "NYC-9101");
         accounts.setStatus(disabled.id(), Account.Status.DISABLED);
 
-        // The same answer for an unknown login, a disabled account, and a real one: nobody learns who has an account.
+        // The same answer for an unknown login, a disabled account, an administrator, and a player: nobody learns who has an account.
         forgot("nobody@courtwatch.test").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
         forgot("NYC-9101").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
+        // Nor does an administrator get a link: resetting by email is for players only.
+        forgot(admin().email()).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));
         assertThat(mailer.messages()).isEmpty();
 
         forgot("nyc-9100").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT_IF_FOUND"));

@@ -33,7 +33,14 @@ public class ReportRepository {
 
     public record NewReport(long scheduleId, long reporterId, int court, LocalTime startTime, Report.PlayType playType,
             int durationHours, Double latitude, Double longitude, boolean locationValid, Double distanceMeters, Report.Status status,
-            String rejectionReason, Report.Source source, OffsetDateTime receivedAt) {
+            String rejectionReason, Report.Source source, OffsetDateTime receivedAt, String note) {
+
+        public NewReport(long scheduleId, long reporterId, int court, LocalTime startTime, Report.PlayType playType,
+                int durationHours, Double latitude, Double longitude, boolean locationValid, Double distanceMeters,
+                Report.Status status, String rejectionReason, Report.Source source, OffsetDateTime receivedAt) {
+            this(scheduleId, reporterId, court, startTime, playType, durationHours, latitude, longitude, locationValid,
+                    distanceMeters, status, rejectionReason, source, receivedAt, null);
+        }
     }
 
     /** Reports are append-only evidence: they are inserted, then only their status moves. */
@@ -41,10 +48,10 @@ public class ReportRepository {
         return jdbc.sql("""
                 INSERT INTO reports (schedule_id, reporter_id, court_number, start_time, duration_hours, play_type,
                                      latitude, longitude, location_valid, distance_meters, status, rejection_reason,
-                                     source, received_at, status_changed_at)
+                                     source, received_at, status_changed_at, note)
                 VALUES (:scheduleId, :reporterId, :court, :startTime, :duration, :playType,
                         :latitude, :longitude, :locationValid, :distance, :status, :reason,
-                        :source, :receivedAt, :receivedAt)
+                        :source, :receivedAt, :receivedAt, :note)
                 RETURNING id
                 """)
                 .param("scheduleId", report.scheduleId())
@@ -61,6 +68,7 @@ public class ReportRepository {
                 .param("reason", report.rejectionReason())
                 .param("source", report.source().name())
                 .param("receivedAt", report.receivedAt())
+                .param("note", report.note())
                 .query(Long.class)
                 .single();
     }
@@ -134,13 +142,13 @@ public class ReportRepository {
     }
 
     public record ReportSummary(long id, String venue, String venueName, LocalDate date, int court, String startTime,
-            int durationHours, String playType, String status, String reason, String source, OffsetDateTime receivedAt) {
+            int durationHours, String playType, String status, String reason, String source, OffsetDateTime receivedAt, String note) {
     }
 
     public List<ReportSummary> listByReporter(long reporterId) {
         return jdbc.sql("""
                 SELECT r.id, v.slug AS venue_slug, v.name AS venue_name, p.schedule_date, r.court_number,
-                       r.start_time, r.duration_hours, r.play_type, r.status, r.rejection_reason, r.source, r.received_at
+                       r.start_time, r.duration_hours, r.play_type, r.status, r.rejection_reason, r.source, r.received_at, r.note
                 FROM reports r JOIN published_schedules p ON p.id = r.schedule_id JOIN venues v ON v.id = p.venue_id
                 WHERE r.reporter_id = :reporterId
                 ORDER BY r.received_at DESC, r.id DESC
@@ -177,8 +185,8 @@ public class ReportRepository {
     /** What waits for an administrator, counted in one query: sheet checks, other reports to review, disputed reports. */
     public Waiting countWaiting() {
         return jdbc.sql("""
-                SELECT COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source IN ('SHEET_SHOWS_BOOKED', 'SHEET_SHOWS_EMPTY', 'SHEET_SHOWS_OTHER')) AS checks,
-                       COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source IN ('PLAYER', 'ADMIN_TRANSCRIPTION')) AS reviews,
+                SELECT COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source = 'SHEET_CHECK') AS checks,
+                       COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW' AND source <> 'SHEET_CHECK') AS reviews,
                        COUNT(*) FILTER (WHERE status = 'CONFLICT') AS disputes
                 FROM reports WHERE status IN ('PENDING_REVIEW', 'CONFLICT')
                 """)
@@ -186,8 +194,12 @@ public class ReportRepository {
                 .single();
     }
 
-    public record ReviewRow(ReportSummary summary, String reporterName, String reporterPermit, BigDecimal distanceMeters,
-            boolean locationValid, boolean evidenceReady) {
+    /** The booking the app shows for a report's court hour; byPlayer is false when an administrator entered it. */
+    public record Booking(long sessionId, long reporterId, String reporterName, String reporterPermit, boolean byPlayer) {
+    }
+
+    public record ReviewRow(ReportSummary summary, long reporterId, String reporterName, String reporterPermit, BigDecimal distanceMeters,
+            boolean locationValid, boolean evidenceReady, Booking booking) {
     }
 
     /** Everything the review page shows except the players, in one query instead of several per report. */
@@ -195,23 +207,36 @@ public class ReportRepository {
         return jdbc.sql("""
                 SELECT r.id, v.slug AS venue_slug, v.name AS venue_name, p.schedule_date, r.court_number,
                        r.start_time, r.duration_hours, r.play_type, r.status, r.rejection_reason, r.source,
-                       r.received_at, r.distance_meters, r.location_valid,
-                       a.full_name AS reporter_name, a.permit_number AS reporter_permit,
+                       r.received_at, r.note, r.distance_meters, r.location_valid,
+                       a.id AS reporter_id, a.full_name AS reporter_name, a.permit_number AS reporter_permit,
                        EXISTS (SELECT 1 FROM evidence_files e WHERE e.report_id = r.id AND e.processing_status = 'READY')
-                           AS evidence_ready
+                           AS evidence_ready,
+                       s.id AS booking_id, b.source AS booking_source,
+                       ba.id AS booking_reporter, ba.full_name AS booking_name, ba.permit_number AS booking_permit
                 FROM reports r
                 JOIN published_schedules p ON p.id = r.schedule_id
                 JOIN venues v ON v.id = p.venue_id
                 JOIN accounts a ON a.id = r.reporter_id
+                LEFT JOIN confirmed_slots cs ON cs.schedule_id = r.schedule_id AND cs.court_number = r.court_number
+                    AND cs.slot_time = r.start_time
+                LEFT JOIN confirmed_sessions s ON s.id = cs.session_id
+                LEFT JOIN reports b ON b.id = s.source_report_id
+                LEFT JOIN accounts ba ON ba.id = b.reporter_id
                 WHERE r.status = :status
                 ORDER BY r.received_at, r.id
                 LIMIT 200
                 """)
                 .param("status", status.name())
-                .query((rs, row) -> new ReviewRow(mapSummary(rs, row), rs.getString("reporter_name"),
+                .query((rs, row) -> new ReviewRow(mapSummary(rs, row), rs.getLong("reporter_id"), rs.getString("reporter_name"),
                         rs.getString("reporter_permit"), rs.getBigDecimal("distance_meters"),
-                        rs.getBoolean("location_valid"), rs.getBoolean("evidence_ready")))
+                        rs.getBoolean("location_valid"), rs.getBoolean("evidence_ready"), mapBooking(rs)))
                 .list();
+    }
+
+    private static Booking mapBooking(ResultSet rs) throws SQLException {
+        long sessionId = rs.getLong("booking_id");
+        return rs.wasNull() ? null : new Booking(sessionId, rs.getLong("booking_reporter"), rs.getString("booking_name"), rs.getString("booking_permit"),
+                Report.Source.PLAYER.name().equals(rs.getString("booking_source")));
     }
 
     private ReportSummary mapSummary(ResultSet rs, int row) throws SQLException {
@@ -227,7 +252,8 @@ public class ReportRepository {
                 rs.getString("status"),
                 rs.getString("rejection_reason"),
                 rs.getString("source"),
-                rs.getObject("received_at", OffsetDateTime.class));
+                rs.getObject("received_at", OffsetDateTime.class),
+                rs.getString("note"));
     }
 
     private Report map(ResultSet rs, int row) throws SQLException {

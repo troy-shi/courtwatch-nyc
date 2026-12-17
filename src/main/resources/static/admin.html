@@ -11,12 +11,13 @@
 <header></header>
 <main>
   <h1>Administration</h1>
-  <section class="panel" id="attentionPanel">
+  <div id="message" class="message toast" role="status"></div>
+  <section class="panel" data-tab="todo" id="attentionPanel">
     <h2>Needs your attention</h2>
     <ul class="list" id="inbox"></ul>
   </section>
 
-  <section class="panel" id="demoPanel" hidden>
+  <section class="panel" data-tab="demo" id="demoPanel" hidden>
     <h2>Demo test clock</h2>
     <p class="muted" id="clockNow"></p>
     <div class="row">
@@ -28,35 +29,35 @@
     </div>
   </section>
 
-  <section class="panel">
+  <section class="panel" data-tab="bookings">
     <h2>Publish a day's sheet</h2>
     <div class="row">
       <div><label for="pubVenue">Courts</label><select id="pubVenue" class="venue-select"></select></div>
       <div><label for="publishDate">Date</label><input id="publishDate" type="date"></div>
     </div>
-    <button id="publish">Publish</button>
+    <div class="actions"><button id="publish">Publish</button><button type="button" class="secondary" id="printSheet">Print the paper sheet</button></div>
   </section>
 
-  <section class="panel" id="checksPanel">
+  <section class="panel" data-tab="todo" id="checksPanel">
     <h2>Sheet checks</h2>
     <p class="muted">Players at the courts say the paper sheet and the app disagree about one hour. Compare their photo of
-      today's sheet with the app, then make the app match the sheet, or reject the check.</p>
+      today's sheet with the app. If somebody did something wrong, press Warn.</p>
     <ul class="list" id="sheetChecks"></ul>
   </section>
 
-  <section class="panel" id="reviewsPanel">
+  <section class="panel" data-tab="todo" id="reviewsPanel">
     <h2>Reports waiting for review</h2>
     <ul class="list" id="reviews"></ul>
   </section>
 
-  <section class="panel" id="disputesPanel">
+  <section class="panel" data-tab="todo" id="disputesPanel">
     <h2>Disputed reports</h2>
     <p class="muted">Reports that lost a slot or broke the one-session-per-day rule. After the session holding the slot is
       cancelled or revoked, you can approve one of these instead.</p>
     <ul class="list" id="disputes"></ul>
   </section>
 
-  <section class="panel">
+  <section class="panel" data-tab="bookings">
     <h2>Confirmed sessions</h2>
     <div class="row">
       <div><label for="sDate">Date</label><input id="sDate" type="date"></div>
@@ -65,7 +66,7 @@
     <ul class="list" id="sessions"></ul>
   </section>
 
-  <section class="panel">
+  <section class="panel" data-tab="bookings">
     <h2>Transcribe the whole sheet</h2>
     <p class="muted">Add bookings by people who do not use the app, and rows observed blank.</p>
     <div class="row">
@@ -85,11 +86,12 @@
     <button id="transcribe">Record row</button>
   </section>
 
-  <section class="panel" id="warningsPanel">
+  <section class="panel" data-tab="todo" id="warningsPanel">
     <h2>Warnings and appeals to decide</h2>
+    <p><button type="button" class="secondary" data-warn-open="">Warn a player</button></p>
     <ul class="list" id="warnings"></ul>
   </section>
-  <section class="panel" id="accountsPanel">
+  <section class="panel" data-tab="accounts" id="accountsPanel">
     <h2>Accounts</h2>
     <form id="accountSearch">
       <label for="accountQuery">Search by name, email, or permit</label>
@@ -144,7 +146,7 @@
     </form>
   </dialog>
 
-  <section class="panel">
+  <section class="panel" data-tab="venues">
     <h2>Venues</h2>
     <p class="muted">Courts players can choose. A new court count or opening time applies to sheets published afterwards.</p>
     <ul class="list" id="venueList"></ul>
@@ -176,20 +178,55 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" data-tab="log">
     <h2>Change log</h2>
     <p class="muted">Every decision and change, newest first.</p>
     <button class="secondary" id="loadAudit">Refresh</button>
     <ul class="list" id="audit"></ul>
   </section>
-  <div id="message" class="message" role="status"></div>
+  <dialog class="dialog wide" id="warnDialog" aria-labelledby="warnTitle">
+    <form id="warnForm">
+      <h2 id="warnTitle">Send a warning</h2>
+      <p class="muted" id="warnAbout"></p>
+      <label for="warnQuery">Who gets the warning?</label>
+      <input id="warnQuery" type="search" placeholder="Type a name, email, or permit" autocomplete="off">
+      <ul class="picker" id="warnMatches" aria-label="Matching players"></ul>
+      <label for="warnReason">Reason</label>
+      <select id="warnReason" required>
+        <option value="">Choose a reason</option>
+        <option value="SHEET_MISMATCH">Mismatch: the booking is not what the paper sheet says</option>
+        <option value="SUSPECTED_FALSE_REPORT">Wrong report: what they reported is not true</option>
+      </select>
+      <div id="moveBox" hidden>
+        <p class="muted">If you can read the right line on the photo, you can move the booking there. Otherwise leave it.</p>
+        <div class="row">
+          <div><label for="moveCourt">Move the booking to (optional)</label><select id="moveCourt"></select></div>
+          <div id="moveTimeBox" hidden><label for="moveTime">Start time</label><select id="moveTime"></select></div>
+        </div>
+      </div>
+      <label for="warnComment">Comment for the player (optional)</label>
+      <textarea id="warnComment" rows="3" maxlength="300"></textarea>
+      <p class="muted" id="warnEffect" role="status"></p>
+      <div class="message" id="warnMessage" role="alert"></div>
+      <div class="actions"><button type="submit" class="danger" id="warnSend">Send warning</button>
+        <button type="button" class="secondary" id="warnCancel">Cancel</button></div>
+    </form>
+  </dialog>
 </main>
 <script src="js/app.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const message = $('message');
-  const ok = (text) => CW.show(message, text);
-  const fail = (e) => CW.show(message, e.message, false);
+  // Results show as a pop-up at the bottom of the screen, wherever the administrator is on the page.
+  let toastTimer;
+  const toast = (text, good) => {
+    CW.show(message, text, good);
+    message.classList.add('toast'); // show() resets the classes
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { message.className = 'message toast'; }, good ? 6000 : 12000);
+  };
+  const ok = (text) => toast(text, true);
+  const fail = (e) => toast(e.message, false);
 
   let venues = [];
 
@@ -210,15 +247,20 @@
     venues = await CW.api('/api/admin/venues');
     for (const select of document.querySelectorAll('.venue-select')) {
       const keep = select.value;
-      select.innerHTML = venues.map((v) => '<option value="' + v.id + '">' + CW.escape(v.name) + '</option>').join('');
+      // Publishing and transcribing only offer courts players can see.
+      select.innerHTML = venues.filter((v) => !v.hidden).map((v) => '<option value="' + v.id + '">' + CW.escape(v.name) + '</option>').join('');
       if (keep && venues.some((v) => String(v.id) === keep)) select.value = keep;
     }
     fillTranscription();
-    $('venueList').innerHTML = venues.map((v) => '<li><strong>' + CW.escape(v.name) + '</strong> · ' + v.courtCount + ' courts · '
-      + v.opens.slice(0, 5) + '–' + CW.clock(v.closes) + ' · area ' + v.radiusMeters + ' m'
-      + '<br><span class="muted">' + CW.escape(v.address) + '</span>'
+    $('venueList').innerHTML = venues.map((v) => '<li><div class="item-head"><strong>' + CW.escape(v.name) + '</strong>'
+      + '<span class="badge ' + (v.hidden ? 'off">Hidden from players' : 'good">Shown to players') + '</span></div>'
+      + '<div class="muted">' + v.courtCount + ' courts · ' + v.opens.slice(0, 5) + '–' + CW.clock(v.closes) + ' · area ' + v.radiusMeters + ' m</div>'
+      + '<div class="muted">' + CW.escape(v.address) + '</div>'
       + '<div class="actions"><button class="secondary" data-venue-edit="' + v.id + '">Edit</button>'
-      + '<a class="button" href="venue.html?v=' + encodeURIComponent(v.slug) + '">Open page</a></div></li>').join('');
+      + (v.hidden ? '<button class="secondary" data-venue-show="' + v.id + '">Show to players</button>'
+        : '<a href="venue.html?v=' + encodeURIComponent(v.slug) + '">Open its page</a>'
+          + '<button class="danger" data-venue-hide="' + v.id + '">Hide from players</button>')
+      + '</div></li>').join('');
   }
 
   function editVenue(v) {
@@ -243,8 +285,8 @@
 
   async function loadReviews() {
     const waiting = await CW.api('/api/admin/reports?status=PENDING_REVIEW');
-    renderReports(waiting.filter((item) => SHEET_CHECKS[item.report.source]), 'sheetChecks', '', 'No sheet checks.');
-    renderReports(waiting.filter((item) => !SHEET_CHECKS[item.report.source]), 'reviews', 'Approve', 'Nothing to review.');
+    renderReports(waiting.filter((item) => item.report.source === 'SHEET_CHECK'), 'sheetChecks', '', 'No sheet checks.');
+    renderReports(waiting.filter((item) => item.report.source !== 'SHEET_CHECK'), 'reviews', 'Approve', 'Nothing to review.');
     renderReports(await CW.api('/api/admin/reports?status=CONFLICT'), 'disputes', 'Approve instead', 'No disputed reports.');
     await loadInbox();
   }
@@ -252,6 +294,8 @@
   /** Everything waiting, by kind, each a link to its section; the same total is on the Admin link of every page. */
   async function loadInbox() {
     const c = await CW.inbox();
+    const todo = document.querySelector('.jump a[data-tab="todo"]');
+    if (todo) todo.dataset.count = c.total || '';
     const rows = [[c.sheetChecks, 'sheet check', 'sheet checks', 'checksPanel', 'the paper sheet and the app disagree'],
       [c.reviews, 'report waiting for review', 'reports waiting for review', 'reviewsPanel'],
       [c.disputes, 'disputed report', 'disputed reports', 'disputesPanel'],
@@ -261,40 +305,77 @@
       : '<li class="muted">Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.</li>';
   }
 
-  /** How many items wait in a section, shown on its jump link like the counts on GitHub's tabs. */
-  function showCount(listId, count) {
-    const link = document.querySelector('.jump a[href="#' + $(listId).closest('section').id + '"]');
-    if (link) link.dataset.count = count || '';
+  /**
+   * One group of tools at a time, like tabs: what waits for a decision, the day's bookings, accounts, courts, and the
+   * change log. The address keeps the open tab (#tab-accounts), and a link to a section (#checksPanel) opens its tab.
+   */
+  const TABS = [['todo', 'To do'], ['bookings', 'Bookings'], ['accounts', 'Accounts'], ['venues', 'Venues'],
+    ['log', 'Change log'], ['demo', 'Test clock']];
+  function showTab(name, section) {
+    if (!TABS.some(([key]) => key === name)) name = 'todo';
+    document.querySelectorAll('main > section[data-tab]').forEach((s) => s.classList.toggle('off', s.dataset.tab !== name));
+    document.querySelectorAll('.jump a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === name ? 'page' : 'false'));
+    if (section) section.scrollIntoView({ block: 'start' });
+  }
+  function route() {
+    const target = location.hash.slice(1);
+    const section = target && document.getElementById(target);
+    if (section && section.dataset.tab) showTab(section.dataset.tab, section);
+    else showTab(target.replace(/^tab-/, ''));
+  }
+  function buildTabs(demo) {
+    const nav = document.createElement('nav');
+    nav.className = 'jump tabs';
+    nav.setAttribute('aria-label', 'Admin sections');
+    for (const [key, label] of TABS) {
+      if (key === 'demo' && !demo) continue;
+      const link = document.createElement('a');
+      link.href = '#tab-' + key;
+      link.dataset.tab = key;
+      link.textContent = label;
+      nav.appendChild(link);
+    }
+    document.querySelector('main > h1').after(nav);
+    window.addEventListener('hashchange', route);
+    route();
   }
 
-  const SHEET_CHECKS = {
-    SHEET_SHOWS_BOOKED: { text: 'signed on the paper sheet, free in the app', approve: 'Mark booked' },
-    SHEET_SHOWS_EMPTY: { text: 'empty on the paper sheet, booked in the app', approve: 'Free the hour (revoke the booking)' },
-    SHEET_SHOWS_OTHER: { text: 'signed by other players on the paper sheet, booked by someone else in the app',
-      approve: 'Revoke the booking and mark it booked from the sheet' },
-  };
+  /** How many items wait in a section, shown next to its heading like the counts on GitHub's tabs. */
+  function showCount(listId, count) {
+    $(listId).closest('section').querySelector('h2').dataset.count = count || '';
+  }
+
+  /** The reports on the page by id, so the warn window knows which one it was opened from. */
+  const shown = new Map();
 
   function renderReports(items, listId, approveLabel, emptyText) {
+    for (const item of items) shown.set(String(item.report.id), item);
     showCount(listId, items.length);
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
-      // A sheet check is approved by making the app match the photo of the sheet.
-      const check = SHEET_CHECKS[r.source];
-      return '<li><strong>#' + r.id + ' ' + CW.escape(r.venueName) + ' · ' + r.date + ' · Court ' + r.court + ' · ' + r.startTime
-        + '</strong> ' + (check ? 'Sheet check: ' + check.text : r.playType.toLowerCase() + ', ' + r.durationHours + ' h')
-        + ' by ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
-        + '<br><span class="muted">' + CW.escape(r.reason || '') + '</span>'
-        + '<br><span class="muted">' + (check ? '' : 'Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', '))
-        + (item.distanceMeters != null ? (check ? '' : ' · ') + item.distanceMeters + ' m from venue center' : '') + '</span>'
-        + (item.replacedParticipants.length ? '<br><span class="muted">Changed by the player; earlier players: '
-          + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</span>' : '')
+      const check = r.source === 'SHEET_CHECK';
+      const held = item.booking;
+      // Title and status first; then who sent it, what it says, the photo, and the buttons, each on its own line.
+      return '<li><div class="item-head"><strong>' + CW.escape(r.venueName) + ' · Court ' + r.court + ' · ' + r.startTime
+        + '</strong>' + CW.statusBadge(r.status) + '</div>'
+        + '<div class="muted">' + r.date + ' · ' + (check ? 'Sheet check' + (r.note ? ': ' + CW.escape(r.note) : '')
+          : (r.playType === 'SINGLES' ? 'Singles' : 'Doubles') + ', ' + r.durationHours + (r.durationHours > 1 ? ' hours' : ' hour')) + '</div>'
+        + '<div class="muted">Report #' + r.id + ' from ' + CW.escape(item.reporterName) + ' (' + CW.escape(item.reporterPermit) + ')'
+        + (item.distanceMeters != null ? ', ' + item.distanceMeters + ' m from the courts' : '') + '</div>'
+        + (check ? '<p>The app shows: <strong>' + (!held ? 'free' : held.byPlayer ? CW.escape('booked by ' + held.reporterName + ' ('
+          + held.reporterPermit + ')') : 'booked, entered by an administrator') + '</strong></p>' : '')
+        + (check || !item.participants.length ? '' : '<div class="muted">Players: ' + item.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</div>')
+        + (item.replacedParticipants.length ? '<div class="muted">Changed by the player; earlier players: '
+          + item.replacedParticipants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)).join(', ') + '</div>' : '')
+        + (r.reason ? '<p class="reason">' + CW.escape(r.reason) + '</p>' : '')
         // Handwriting is hard to read in a thumbnail: it links to the full processed photo.
         + (item.evidenceReady ? '<a href="/api/admin/reports/' + r.id + '/evidence" target="_blank" rel="noopener" title="Open the full photo">'
           + '<img class="thumb" alt="Processed photo of the sheet entry (opens the full photo)" src="/api/admin/reports/' + r.id
           + '/evidence?thumbnail=true"></a>' : '')
-        + '<div class="actions"><button data-approve="' + r.id + '">' + (check ? check.approve : approveLabel) + '</button>'
-        + '<button class="secondary" data-reject="' + r.id + '">Reject</button>'
-        + '<button class="danger" data-flag="' + r.id + '">Reject as suspected false report</button></div></li>';
+        + '<div class="actions">' + (!check ? '<button data-approve="' + r.id + '">' + approveLabel + '</button>'
+          : held ? '' : '<button data-mark="' + r.id + '">It is signed: mark booked</button>')
+        + '<button class="secondary" data-reject="' + r.id + '"' + (check ? ' data-check="1">Nothing to fix' : '>Reject') + '</button>'
+        + '<button class="danger" data-warn-open="' + r.id + '">Warn</button></div></li>';
     }).join('') : '<li class="muted">' + emptyText + '</li>';
   }
 
@@ -302,12 +383,15 @@
     const date = $('sDate').value;
     if (!date) return;
     const items = await CW.api('/api/admin/sessions?date=' + date);
-    $('sessions').innerHTML = items.length ? items.map((s) => '<li><strong>' + CW.escape(s.venueName) + ' · Court ' + s.court + ' · ' + s.startTime
-      + '</strong> ' + s.playType.toLowerCase() + ' <span class="badge">' + s.status + '</span>'
-      + (s.source === 'ADMIN_TRANSCRIPTION' ? ' <span class="muted">from sheet transcription</span>' : '')
-      + '<br><span class="muted">Players: ' + s.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)
-        + (p.checkedIn ? ' (checked in)' : '')).join(', ') + '</span>'
-      + (s.endReason ? '<br><span class="muted">' + CW.escape(s.endReason) + '</span>' : '')
+    const SESSION = { ACTIVE: ['Active', 'good'], CANCELLED: ['Cancelled', 'off'], REVOKED: ['Revoked', 'bad'] };
+    $('sessions').innerHTML = items.length ? items.map((s) => '<li><div class="item-head"><strong>' + CW.escape(s.venueName)
+      + ' · Court ' + s.court + ' · ' + s.startTime + '</strong><span class="badge ' + (SESSION[s.status] || ['', 'off'])[1] + '">'
+      + (SESSION[s.status] || [s.status])[0] + '</span></div>'
+      + '<div class="muted">' + (s.playType === 'SINGLES' ? 'Singles' : 'Doubles') + ', ' + s.durationHours
+        + (s.durationHours > 1 ? ' hours' : ' hour') + (s.source === 'ADMIN_TRANSCRIPTION' ? ' · from sheet transcription' : '') + '</div>'
+      + (s.participants.length ? '<div class="muted">Players: ' + s.participants.map((p) => CW.escape(p.fullName + ' ' + p.permitNumber)
+        + (p.checkedIn ? ' (checked in)' : '')).join(', ') + '</div>' : '')
+      + (s.endReason ? '<p class="reason">' + CW.escape(s.endReason) + '</p>' : '')
       + (s.status === 'ACTIVE' ? '<div class="actions"><button class="danger" data-revoke="' + s.id + '">Revoke session</button>'
         + (s.source === 'ADMIN_TRANSCRIPTION' ? '' : '<button class="danger" data-revoke="' + s.id + '" data-warn="1">Revoke and warn the reporter</button>')
         + '</div>' : '')
@@ -355,7 +439,7 @@
       : a.status === 'DELETED' ? 'Deleted: its reports, sessions, and warnings stay without personal details.'
       : a.role === 'ADMIN' ? 'Administrator accounts cannot be changed here.'
       : STATUS_TEXT[a.status] + (a.status === 'DISABLED' ? ': cannot sign in' : '') + ' · added '
-        + new Date(a.createdAt).toLocaleDateString();
+        + new Date(a.createdAt).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
     $('aName').value = a ? a.fullName : '';
     $('aPermit').value = a && a.status !== 'DELETED' ? a.permitNumber : '';
     $('aEmail').value = a && a.status !== 'DELETED' ? a.email : '';
@@ -394,7 +478,7 @@
     const items = await CW.api('/api/admin/audit?limit=50');
     $('audit').innerHTML = items.length ? items.map((e) => '<li><strong>' + e.eventType.replaceAll('_', ' ').toLowerCase()
       + '</strong> · ' + CW.escape(e.aggregateType.toLowerCase() + (e.aggregateId != null ? ' #' + e.aggregateId : ''))
-      + '<br><span class="muted">' + new Date(e.at).toLocaleString('en-US') + ' · '
+      + '<br><span class="muted">' + new Date(e.at).toLocaleString('en-US', { timeZone: 'America/New_York' }) + ' · '
       + CW.escape(e.actorName ? e.actorName + ' (' + e.actorRole.toLowerCase() + ')' : 'system')
       + (e.details ? ' · ' + CW.escape(e.details) : '') + '</span></li>').join('') : '<li class="muted">No changes yet.</li>';
   }
@@ -405,15 +489,147 @@
     // An appeal is decided with the same two buttons: upholding confirms the warning again, overturning dismisses it.
     $('warnings').innerHTML = items.length ? items.map((w) => {
       const appeal = w.status === 'APPEALED';
-      return '<li><strong>' + (appeal ? 'Appeal: ' : '') + w.type.replaceAll('_', ' ').toLowerCase()
-        + '</strong> · ' + CW.escape(w.accountName) + ' · ' + CW.escape(w.date || '') + (w.court ? ' court ' + w.court + ' ' + w.startTime : '')
-        + ' <span class="badge">' + w.status + '</span>'
-        + (w.latestExplanation ? '<br><span class="muted">' + (appeal ? 'Reason for the appeal: ' : 'Explanation: ')
-          + CW.escape(w.latestExplanation) + '</span>' : '')
+      const what = { MISSED_CHECK_IN: 'Missed check-in', SHEET_MISMATCH: 'Sheet mismatch' }[w.type] || 'Suspected false report';
+      const state = { PENDING: 'Waiting for your decision', EXPLAINED: 'Explained by the player', APPEALED: 'Appealed' }[w.status] || w.status;
+      return '<li><div class="item-head"><strong>' + CW.escape(w.accountName) + ': ' + (appeal ? 'appeal of a ' + what.toLowerCase() : what)
+        + '</strong><span class="badge wait">' + state + '</span></div>'
+        + '<div class="muted">' + CW.escape(w.date || '') + (w.court ? ' · Court ' + w.court + ' · ' + w.startTime : '') + '</div>'
+        + (w.comment ? '<p class="reason">Comment: ' + CW.escape(w.comment) + '</p>' : '')
+        + (w.latestExplanation ? '<p class="reason">' + (appeal ? 'Reason for the appeal: ' : 'Explanation: ')
+          + CW.escape(w.latestExplanation) + '</p>' : '')
         + '<div class="actions"><button class="danger" data-confirm="' + w.id + '"' + (appeal ? ' data-appeal="1">Uphold warning' : '>Confirm warning')
         + '</button><button class="secondary" data-dismiss="' + w.id + '">' + (appeal ? 'Overturn' : 'Dismiss') + '</button></div></li>';
     }).join('') : '<li class="muted">No open warnings or appeals.</li>';
   }
+
+  /** The report the warn window was opened from (undefined for a warning on its own) and the chosen player. */
+  let warnItem;
+  let warnTarget;
+  /** Today's sheet of the report's venue, or null when the booking can no longer be moved. */
+  let moveGrid = null;
+
+  const isCheck = () => warnItem && warnItem.report.source === 'SHEET_CHECK';
+
+  function openWarn(item) {
+    warnItem = item;
+    warnTarget = null;
+    $('warnForm').reset();
+    $('warnMessage').className = 'message';
+    const r = item && item.report;
+    $('warnAbout').textContent = r ? r.venueName + ' · Court ' + r.court + ' · ' + r.startTime
+      : 'The player sees it on the Warnings page and can appeal it once.';
+    moveGrid = null;
+    $('moveTime').innerHTML = '';
+    $('moveTimeBox').hidden = true;
+    findPlayers();
+    describeWarn();
+    $('warnDialog').showModal();
+    loadMoves(item).catch(() => {}); // without the sheet, the warning can still be sent
+  }
+
+  /** The people this report is about come first; typing searches every player account. */
+  async function findPlayers() {
+    const query = $('warnQuery').value.trim();
+    let players = [];
+    if (query) {
+      const data = await CW.api('/api/admin/accounts?q=' + encodeURIComponent(query));
+      if (warnTarget || query !== $('warnQuery').value.trim()) return; // already chosen, or a newer search is on its way
+      players = data.items.filter((a) => a.role === 'PLAYER' && a.status !== 'DELETED').slice(0, 8)
+        .map((a) => ({ id: a.id, name: a.fullName, permit: a.permitNumber }));
+    } else if (warnItem) {
+      const held = isCheck() && warnItem.booking && warnItem.booking.byPlayer ? warnItem.booking : null;
+      if (held) players.push({ id: held.reporterId, name: held.reporterName, permit: held.reporterPermit, role: 'booked this hour' });
+      if (!held || held.reporterId !== warnItem.reporterId) {
+        players.push({ id: warnItem.reporterId, name: warnItem.reporterName, permit: warnItem.reporterPermit, role: 'sent this report' });
+      }
+    }
+    $('warnMatches').innerHTML = players.map((p) => '<li><button type="button" data-id="' + p.id + '" data-name="' + CW.escape(p.name)
+      + '" aria-pressed="false"><strong>' + CW.escape(p.name) + '</strong> <span class="muted">'
+      + CW.escape(p.permit) + (p.role ? ' · ' + p.role : '') + '</span></button></li>').join('')
+      || (query ? '<li class="muted">No player found.</li>' : '');
+  }
+
+  /** The lines a booking can move to: any court and hour of today's sheet that is free and has not ended. */
+  async function loadMoves(item) {
+    if (!isCheck() || !item.booking) return;
+    const [now, grid] = await Promise.all([CW.api('/api/public/config'),
+      CW.api('/api/public/venues/' + encodeURIComponent(item.report.venue) + '/schedules/' + item.report.date)]);
+    const open = (time) => Number(time.slice(0, 2)) >= Number(now.now.slice(0, 2));
+    if (item !== warnItem || item.report.date !== now.today || !open(item.report.startTime)) return;
+    moveGrid = { ...grid, hours: grid.hours.filter(open) };
+    $('moveCourt').innerHTML = '<option value="">Don\'t move it</option>' + grid.courts.map((c) => '<option value="' + c + '">Court ' + c + '</option>').join('');
+    describeWarn();
+  }
+
+  function fillMoveTimes() {
+    const court = Number($('moveCourt').value);
+    $('moveTimeBox').hidden = !court;
+    if (!court) return;
+    const wanted = $('moveTime').value || warnItem.report.startTime;
+    const held = new Set(moveGrid.cells.filter((c) => c.court === court && (c.state === 'CONFIRMED' || c.state === 'CONFLICT')).map((c) => c.time));
+    $('moveTime').innerHTML = moveGrid.hours.map((h) => '<option value="' + h + '"' + (held.has(h) ? ' disabled' : '') + '>' + h
+      + (held.has(h) ? ' (booked)' : '') + '</option>').join('');
+    $('moveTime').value = held.has(wanted) ? moveGrid.hours.find((h) => !held.has(h)) || '' : wanted;
+  }
+
+  /** Where the booking goes, or null to leave it. */
+  const moveTo = () => (!$('moveBox').hidden && $('moveCourt').value && $('moveTime').value
+    ? { court: Number($('moveCourt').value), startTime: $('moveTime').value } : null);
+
+  /** Says what sending does, before it is sent. */
+  function describeWarn() {
+    $('moveBox').hidden = !moveGrid || $('warnReason').value !== 'SHEET_MISMATCH';
+    const to = moveTo();
+    $('warnEffect').textContent = !warnTarget ? '' : warnTarget.name + ' gets a warning that counts at once and can be appealed once.'
+      + (!warnItem ? '' : to ? ' This report is then closed, and the booking moves to Court ' + to.court + ' at ' + to.startTime + '.'
+        : ' This report is then closed. The booking in the app does not change.');
+    $('warnSend').disabled = !warnTarget || !$('warnReason').value;
+  }
+
+  $('warnQuery').addEventListener('input', () => {
+    warnTarget = null;
+    describeWarn();
+    findPlayers().catch((e) => CW.show($('warnMessage'), e.message, false));
+  });
+  $('warnMatches').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    // Choosing a player leaves only them; pressing the chosen one again brings the list back.
+    if (warnTarget) {
+      warnTarget = null;
+      findPlayers().catch((e) => CW.show($('warnMessage'), e.message, false));
+    } else {
+      warnTarget = { id: Number(button.dataset.id), name: button.dataset.name };
+      button.setAttribute('aria-pressed', 'true');
+      button.insertAdjacentHTML('beforeend', '<span class="change">Change</span>');
+      for (const row of [...$('warnMatches').children]) if (!row.contains(button)) row.remove();
+    }
+    describeWarn();
+  });
+  $('warnReason').addEventListener('change', describeWarn);
+  $('moveCourt').addEventListener('change', () => { fillMoveTimes(); describeWarn(); });
+  $('moveTime').addEventListener('change', describeWarn);
+  $('warnCancel').addEventListener('click', () => $('warnDialog').close());
+  $('warnForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const warning = { accountId: warnTarget.id, reason: $('warnReason').value, comment: $('warnComment').value };
+    $('warnSend').disabled = true;
+    try {
+      const to = moveTo();
+      if (warnItem) {
+        await CW.api('/api/admin/reports/' + warnItem.report.id + '/warn', { method: 'POST',
+          json: { warning, sessionId: isCheck() && warnItem.booking ? warnItem.booking.sessionId : null, moveTo: to } });
+      } else {
+        await CW.api('/api/admin/warnings', { method: 'POST', json: warning });
+      }
+      $('warnDialog').close();
+      ok('Warning sent to ' + warnTarget.name + '.' + (to ? ' The booking is now on Court ' + to.court + ' at ' + to.startTime + '.' : ''));
+      await Promise.all([loadReviews(), loadWarnings(), loadSessions(), loadAudit()]);
+    } catch (e) {
+      $('warnSend').disabled = false;
+      CW.show($('warnMessage'), e.message, false);
+    }
+  });
 
   async function loadClock() {
     const clock = await CW.api('/api/admin/demo/clock');
@@ -423,20 +639,31 @@
   document.body.addEventListener('click', async (event) => {
     const d = event.target.dataset || {};
     try {
-      if (d.venueEdit) {
+      if (d.venueHide || d.venueShow) {
+        const v = venues.find((x) => String(x.id) === (d.venueHide || d.venueShow));
+        if (d.venueHide && !await CW.confirmAction('Hide ' + v.name + ' from players?', 'It leaves the court list and takes no new '
+          + 'reports or sheets. Its bookings and history stay, and you can show it again at any time.', 'Hide from players', 'Cancel')) return;
+        await CW.api('/api/admin/venues/' + v.id + (d.venueHide ? '/hide' : '/show'), { method: 'POST' });
+        ok(v.name + (d.venueHide ? ' is hidden from players.' : ' is shown to players again.'));
+        await loadVenues();
+      } else if (d.venueEdit) {
         editVenue(venues.find((v) => String(v.id) === d.venueEdit));
         return;
       } else if (d.approve) {
         const result = await CW.api('/api/admin/reports/' + d.approve + '/approve', { method: 'POST' });
         ok('Report ' + d.approve + ': ' + result.outcome + (result.reason ? ' — ' + result.reason : ''));
         await loadSessions();
-      } else if (d.reject || d.flag) {
-        const id = d.reject || d.flag;
-        if (d.flag && !await CW.confirmAction('Reject report ' + id + ' as a suspected false report?',
-          'The report is rejected and the player gets a pending warning.', 'Reject as false report')) return;
-        await CW.api('/api/admin/reports/' + id + '/reject', { method: 'POST',
-          json: { reason: d.flag ? 'Suspected false report.' : 'Rejected after review.', suspectedFalseReport: !!d.flag } });
-        ok('Report ' + id + ' rejected.');
+      } else if (d.mark) {
+        await CW.api('/api/admin/reports/' + d.mark + '/mark-booked', { method: 'POST' });
+        ok('Sheet check ' + d.mark + ' done: the hour now shows as booked.');
+        await loadSessions();
+      } else if (d.reject) {
+        await CW.api('/api/admin/reports/' + d.reject + '/reject', { method: 'POST',
+          json: { reason: d.check ? 'Nothing to fix: the app already matches the sheet.' : 'Rejected after review.' } });
+        ok('Report ' + d.reject + (d.check ? ' closed: nothing to fix.' : ' rejected.'));
+      } else if (d.warnOpen !== undefined) {
+        openWarn(shown.get(d.warnOpen));
+        return;
       } else if (d.revoke) {
         const warn = Boolean(d.warn);
         const reason = await CW.confirmAction((warn ? 'Revoke session ' + d.revoke + ' and warn its reporter?' : 'Revoke session ' + d.revoke + '?'),
@@ -536,6 +763,11 @@
     catch (e) { fail(e); }
   };
 
+  $('printSheet').onclick = () => {
+    const venue = venues.find((v) => String(v.id) === $('pubVenue').value);
+    location.href = 'sheet.html?v=' + encodeURIComponent(venue.slug) + '&d=' + $('publishDate').value;
+  };
+
   $('transcribe').onclick = async () => {
     const [state, playType, hours] = $('tState').value.split('|');
     try {
@@ -593,20 +825,7 @@
     $('tDate').value = cfg.today;
     $('sDate').value = cfg.today;
     if (cfg.demoMode) { $('demoPanel').hidden = false; await loadClock(); }
-    // Jump links to every tool, so the administrator reaches any section without scrolling past the others.
-    const nav = document.createElement('nav');
-    nav.className = 'jump';
-    nav.setAttribute('aria-label', 'Admin sections');
-    document.querySelectorAll('main > section.panel:not([hidden])').forEach((section, i) => {
-      const heading = section.querySelector('h2');
-      if (!heading) return;
-      section.id = section.id || 'tool' + i;
-      const link = document.createElement('a');
-      link.href = '#' + section.id;
-      link.textContent = heading.textContent;
-      nav.appendChild(link);
-    });
-    document.querySelector('main > section.panel:not([hidden])').before(nav);
+    buildTabs(cfg.demoMode);
     await loadVenues();
     await Promise.all([loadReviews(), loadWarnings(), loadSessions(), loadAccounts(), loadAudit()]);
     setInterval(() => { loadReviews(); loadWarnings(); }, 10000);
