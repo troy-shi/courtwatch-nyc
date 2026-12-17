@@ -29,16 +29,17 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
 
-    public static final String ADMIN_EMAIL = "admin@courtwatch.test";
-    public static final String ADMIN_PASSWORD = "demo-admin-2026";
-    public static final String PLAYER_PASSWORD = "demo-player-2026";
+    private static final String ADMIN_PERMIT = "ADMIN1";
+    private static final String ADMIN_EMAIL = "admin@courtwatch.test";
+    /** Short on purpose, for trying the demo; a password a person chooses needs at least 8 characters. */
+    private static final String DEMO_PASSWORD = "1";
 
     private record DemoPlayer(String name, String permit, String email) {
     }
 
-    /** test1 … test50: name testN, permit TESTN, email testN@gmail.com. */
+    /** test1 … test50: name testN, permit TESTN, email testN@player.com. */
     private static final List<DemoPlayer> PLAYERS = IntStream.rangeClosed(1, 50)
-            .mapToObj(n -> new DemoPlayer("test" + n, "TEST" + n, "test" + n + "@gmail.com"))
+            .mapToObj(n -> new DemoPlayer("test" + n, "TEST" + n, "test" + n + "@player.com"))
             .toList();
 
     private final AccountRepository accounts;
@@ -60,12 +61,12 @@ public class DemoDataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         // Found by role: the demo administrator's email and permit may be changed by hand on a running site.
         if (accounts.findFirstAdminId().isEmpty()) {
-            registration.createAdministrator("Demo Administrator", "ADMIN-DEMO-001", ADMIN_EMAIL, ADMIN_PASSWORD);
+            registration.createAdministrator("Demo Administrator", ADMIN_PERMIT, ADMIN_EMAIL, DEMO_PASSWORD);
         }
         for (DemoPlayer player : PLAYERS) {
             // Found by permit, the account's lasting identity: a test account's email may be changed by hand.
             long id = accounts.findByLogin(player.permit()).map(Account::id).orElseGet(
-                    () -> registration.register(player.name(), player.permit(), player.email(), PLAYER_PASSWORD));
+                    () -> registration.register(player.name(), player.permit(), player.email(), DEMO_PASSWORD));
             accounts.setDisplayNameIfMissing(id, player.name());
         }
         publishToday();

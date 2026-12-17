@@ -2,7 +2,7 @@
 
 Tennis court schedule synchronization and attendance reporting for NYC permit courts, starting with Fort Greene Park. Final project for Introduction to Java (CS6103). The proposal is in [docs/proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx); [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md) maps every assignment requirement and proposal promise to its code, test, and status.
 
-**Live demo:** <https://77-113-144-116.sslip.io> (AWS Lightsail, HTTPS; demo profile with synthetic data and a test clock). Its accounts and passwords differ from the local demo below and are given out separately. Deployment: [docs/DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md).
+**Live demo:** <https://77-113-144-116.sslip.io> (AWS Lightsail, HTTPS; demo profile with synthetic data and a test clock). Sign in with the demo accounts below. Deployment: [docs/DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md).
 
 ## User guide
 
@@ -55,12 +55,12 @@ rm -rf .courtwatch-demo
 
 ### Local demo accounts (synthetic test values)
 
-Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. The live demo uses other passwords.
+Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. Sign in with the permit number; the live demo has the same permit numbers and passwords.
 
 | Role | Email | Password | Permit |
 |---|---|---|---|
-| Administrator | `admin@courtwatch.test` | `demo-admin-2026` | ADMIN-DEMO-001 |
-| Players | `test1@gmail.com` … `test50@gmail.com` (name `testN`) | `demo-player-2026` | TEST1 … TEST50 |
+| Administrator | `admin@courtwatch.test` | `1` | ADMIN1 |
+| Players | `test1@player.com` … `test50@player.com` (name `testN`) | `1` | TEST1 … TEST50 |
 
 Today's sheet is published automatically for every venue in the demo profile. There are three venues: Fort Greene Park, 6 MetroTech Center, and 370 Jay Street; a report or check-in can be tried in person from inside either NYU building (within 150 m), or from anywhere with **Use the venue location (demo only)**. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
 

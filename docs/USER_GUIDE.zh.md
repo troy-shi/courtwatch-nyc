@@ -15,12 +15,12 @@
 
 ## 登录
 
-启动后打开 <http://localhost:8080>（启动方法见 [README](../README.md#run-the-demo-no-database-install-needed)），点 **Sign in**，用许可证号或邮箱登录。
+打开线上网站 <https://77-113-144-116.sslip.io>，或者自己启动后打开 <http://localhost:8080>（启动方法见 [README](../README.md#run-the-demo-no-database-install-needed)），点 **Sign in**，用许可证号或邮箱登录。
 
 | 角色 | 许可证号 | 密码 |
 |---|---|---|
-| 管理员 | `ADMIN-DEMO-001` | `demo-admin-2026` |
-| 球员 | `TEST1` 到 `TEST50` | `demo-player-2026` |
+| 管理员 | `ADMIN1` | `1` |
+| 球员 | `TEST1` 到 `TEST50` | `1` |
 
 没有注册页，球员账号由管理员添加。想同时用两个角色，就用另一个浏览器或无痕窗口登录管理员。
 

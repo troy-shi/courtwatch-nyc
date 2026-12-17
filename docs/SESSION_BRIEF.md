@@ -42,7 +42,7 @@
 - 每人每个场地每天一场。单打 2 人 1 小时；双打 4–8 人，1 或连续 2 小时。两个场地都开放 07:00–22:00，最后一场 21:00。
 - 上报：手机定位在场地半径（统一 150 m）内，照片里有**当天、这个场地**签到表上的签名二维码（`schedule/DailySheetCode`，HMAC(`COURTWATCH_SHEET_SECRET`)，ZXing 解码）。对上就确认，不对就 REJECTED 并写原因，照片坏了才转人工。不识别手写，不用 AI。签到表和 app 不一致时可发"签到表核对"给管理员，管理员看照片决定怎么改、要不要警告。
 - 只有开场前确认的场次要签到。开场前取消不记警告；没签到记待处理警告；确认的警告满 3 条暂停上报 7 天；每条可申诉一次。
-- 场地：Fort Greene Park、**6 MetroTech Center**（教室所在楼，V15，永久保留）和 **370 Jay Street**（V23）。线上另有 Home Test（用户住处附近，坐标不进项目；给老师看之前在 Admin → Venues 隐藏；它的封面是通用插画，只放在服务器 `/var/lib/courtwatch/uploads/covers/test-venue-cover.jpg`，不在仓库里）。
+- 场地：Fort Greene Park、**6 MetroTech Center**（教室所在楼，V15，永久保留）和 **370 Jay Street**（V23）。（线上原来的 Home Test 已在 12-17 重建时去掉。）
 - 最终设计：Night Court。
 
 ## 运行
@@ -53,7 +53,7 @@
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
-- 代码里的演示账号：管理员 `admin@courtwatch.test` / `demo-admin-2026`（permit `ADMIN-DEMO-001`）；球员 `test1`–`test50`（permit `TESTN` 或 `testN@gmail.com`）/ `demo-player-2026`。
+- 演示账号（12-17 起代码、本地、线上统一，用户定的）：管理员 permit `ADMIN1`，球员 `TEST1`–`TEST50`（邮箱 `testN@player.com`），密码都是 `1`。管理员和 test1 的真实邮箱只设在本地和线上数据库里，不写进代码。
 - **本地现状（12-17 重置过）**：旧的测试记录全部清掉，重建了全新的演示数据（用户决定：数据库里只有 1 个管理员、50 个 test 账号、3 个场地和当天的签到表，没有任何预约、上报、警告；`DemoDataSeeder` 也不再自动生成六周的假历史，所以 "Usually busy" 暂时显示历史不够）。为了方便测试，登录仍是管理员 permit `ADMIN1`、球员 `TEST1`–`TEST50`，密码都是 `1`（直接改的本地数据库）。旧数据备份在项目外面 `../courtwatch-demo-backup-2026-12-17`（61 MB，确认不要了可以删）。`.courtwatch-demo/` 不进 git，所以老师运行代码时本来就是全新数据，用的是代码里的演示账号。**线上的旧记录还没清**，部署时一起清，清之前要用户确认。
 - 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
 - Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦，改用 Bash 后台启动，再用 preview_start 打开 url。`./mvnw test` 会覆盖 `target/classes`，正在跑的旧服务器要重启才对得上。
@@ -64,8 +64,8 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - <https://77-113-144-116.sslip.io>：AWS Lightsail（Ohio，1 GB，Ubuntu 24.04，Caddy 自动 HTTPS，固定 IP `77.113.144.116`）。停止计费要删除实例和固定 IP。
 - SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`。部署（先自己跑测试）：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`。指南 `docs/DEPLOY_LIGHTSAIL.md`。
 - 服务器设置 `/etc/courtwatch/courtwatch.env`（root）：数据库密码、pepper、`COURTWATCH_SHEET_SECRET`。密钥永远不显示、不经过聊天。
-- 线上最新部署：2026-12-12，工作区未提交的版本（832142c 之后的审查改动 + V21–V23），数据库迁移到 V23。这次迁移前没有另做备份（四个迁移都只是加列、设封面、加场地）。更早的备份在服务器 `~/backups/`（`courtwatch-2026-12-10-before-v19.dump`）。
-- **线上账号**（直接改的线上数据库，代码里没有）：管理员 permit `ADMIN1` / 密码 `1`，邮箱是用户的测试邮箱；50 个球员密码都是 `1`；test1 的邮箱是用户自己的。网站公开，展示后要问用户要不要改密码。
+- 线上最新部署：**2026-12-17，新版（V26），数据库已按用户确认清空重建**：只有 1 个管理员、50 个球员、3 个场地和当天签到表；Home Test 已去掉。重建前的数据库、图片、旧程序备份在服务器 `~/backups/2026-12-17-before-v26/` 和本机 `../courtwatch-live-backup-2026-12-17/`。
+- **线上账号**：和代码里的演示账号一样（见上面"演示账号"），只有管理员和 test1 的邮箱是直接在线上数据库里设的真实地址。线上没配发信，邮件只写在服务器日志里。
 - 打印材料在 `docs/print/`：按天的签到表在 `sign sheet/<场地名>/`（四个场地各一个文件夹，不进 git，印着能用的当天码；12-10、12-11、12-12 是新版，12-12 起有 370 Jay Street），演示流程单 `courtwatch-demo-flow.pdf`，测试指南 `courtwatch-test-guide.pdf`。生成脚本在 scratchpad `sheetgen/`。
 
 ## 邮件现状（本地已能发真邮件，线上还没配）
@@ -109,6 +109,6 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - 还没做、要用户决定的：页脚的设计和语言切换器去不去。
 - 网站发信（见上面"邮件现状"）。
 - 最终提交前给老师准备测试账号（两个球员 + 管理员，用用户新注册的邮箱），交之前去掉线上邮件转发，先处理 test2–test50 的 @gmail.com 邮箱。
-- 线上密码都是 `1`：要不要改、线上保留多久；Home Test 场地删不删；本地演示数据要不要重置。
+- 线上密码都是 `1`（用户定的，方便老师登录）：老师看完后提醒用户改密码或关掉网站。
 - 等用户决定删不删：kiosk 页、改球员名单、清除空白行（日历导出 12-17 已按用户决定删掉）。改邮箱、个人简介等个人资料功能已决定保留。备用录屏还没做。
 - 以后（企业级）：ECS + RDS + S3、Redis 推送、Secrets Manager、自有域名、CI/CD、监控。
