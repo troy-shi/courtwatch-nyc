@@ -147,17 +147,17 @@ public class AccountService {
      * @return false when there is no mail server and the email was only written to the server log (demo profile)
      */
     public boolean sendPasswordLink(long accountId, String siteUrl, LinkPurpose purpose) {
-        if (!mailer.delivers() && !demoMode) {
+        Account account = accounts.findById(accountId).orElseThrow(() -> ApiException.notFound("Account not found."));
+        if (!mailer.delivers(account.email()) && !demoMode) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
                     "Email is not set up on this server. Give the player a password in person instead.");
         }
-        Account account = accounts.findById(accountId).orElseThrow(() -> ApiException.notFound("Account not found."));
         String token = randomSecret();
         OffsetDateTime expires = OffsetDateTime.now(clock).plusHours(LINK_HOURS);
         // A forgotten password gets at most one email a minute, so nobody can flood a player's inbox.
         OffsetDateTime cooldownEdge = purpose == LinkPurpose.FORGOTTEN ? expires.minusMinutes(1) : null;
         if (!accounts.storePasswordLink(accountId, sha256(token), expires, cooldownEdge)) {
-            return mailer.delivers();
+            return mailer.delivers(account.email());
         }
         String link = siteUrl + "/set-password.html#" + token;
         String text = purpose == LinkPurpose.NEW_ACCOUNT
@@ -181,7 +181,7 @@ public class AccountService {
         if (purpose == LinkPurpose.FORGOTTEN) {
             audit.record(account.id(), "PASSWORD_RESET_REQUESTED", "ACCOUNT", account.id(), null, OffsetDateTime.now(clock));
         }
-        return mailer.delivers();
+        return mailer.delivers(account.email());
     }
 
     /**

@@ -78,7 +78,7 @@ public class EmailVerificationService {
             verifications.deleteIfCode(email, codeHash);
             throw exception;
         }
-        return new CodeSent(email, limits.codeTtlMinutes(), limits.resendCooldownSeconds(), mailer.delivery());
+        return new CodeSent(email, limits.codeTtlMinutes(), limits.resendCooldownSeconds(), mailer.delivery(email));
     }
 
     private enum Outcome {

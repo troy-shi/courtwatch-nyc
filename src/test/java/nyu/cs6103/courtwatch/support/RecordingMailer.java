@@ -28,7 +28,7 @@ public class RecordingMailer implements VerificationMailer, Mailer {
     private final Map<String, Boolean> failOnceFor = new ConcurrentHashMap<>();
 
     @Override
-    public Delivery delivery() {
+    public Delivery delivery(String email) {
         return Delivery.EMAIL;
     }
 
@@ -42,7 +42,7 @@ public class RecordingMailer implements VerificationMailer, Mailer {
     }
 
     @Override
-    public boolean delivers() {
+    public boolean delivers(String to) {
         return true;
     }
 
