@@ -155,7 +155,9 @@
 
 ![场地](screenshots/guide/admin-venues.png)
 
-添加或修改场地：名字、地址、位置、要离多近、几片场、开放时间、封面图。**Hide from players** 让场地不再出现在列表里，历史记录还在。
+**Add a court（添加场地）**：想在自己的地方（比如办公室）测试网站，点 **Add a court**，像填快递地址一样，填一个完整的邮寄地址：带门牌号的街道、城市、州、5 位邮编。场地名称和封面图片都可以不填，不填名称就用街道地址。点 **Find and add court**，网站会在 OpenStreetMap 上查这个地址，建好一个 6 片场、07:00–22:00、范围 150 米的场地，并发布今天的签到表。然后点 **Print the paper sheet** 打印签到表，用球员账号上报；在演示网站上，选 **Use the venue location (demo only)** 就能在任何地方上报。地图上只查到街道这一级、或者邮编对不上的地址，会被拒绝。
+
+要修改某个场地，点它的 **Edit**，会打开完整表单：名字、地址、位置、要离多近、几片场、开放时间、封面图。**Hide from players** 让场地不再出现在列表里，历史记录还在。
 
 ### Change log 和 Test clock
 

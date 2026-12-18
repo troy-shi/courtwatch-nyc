@@ -155,7 +155,9 @@ Search, or select a name to open the account: edit its details, set a new passwo
 
 ![The Venues tab](screenshots/guide/admin-venues.png)
 
-Add or edit a venue: name, address, location, how close players must be, number of courts, opening hours, and cover picture. **Hide from players** takes a venue off the list and keeps its history.
+**Add a court**: to try the site at a place of your own, such as your office, press **Add a court** and type its full mailing address (street with house number, city, state, 5-digit ZIP code), as you would for a delivery. The court name and a cover picture are optional; without a name, the street address is used. **Find and add court** looks the address up on OpenStreetMap, adds a court with 6 courts, 07:00–22:00 and a 150 m area, and publishes today's sheet. Use **Print the paper sheet** and report from a player account; on the demo site, **Use the venue location (demo only)** lets you report from anywhere. An address the map finds only to the street, or in another ZIP code, is refused.
+
+To change a court, press its **Edit**: the full form opens with its name, address, location, how close players must be, number of courts, opening hours, and cover picture. **Hide from players** takes a venue off the list and keeps its history.
 
 ### Change log and Test clock
 

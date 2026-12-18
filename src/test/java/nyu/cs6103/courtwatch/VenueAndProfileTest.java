@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,9 +31,12 @@ import nyu.cs6103.courtwatch.admin.TranscriptionService.RowState;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
+import nyu.cs6103.courtwatch.schedule.VenueRepository;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
+import nyu.cs6103.courtwatch.support.SavedAddressAnswers;
 import nyu.cs6103.courtwatch.support.SyntheticPhotos;
 import nyu.cs6103.courtwatch.web.ApiException;
+import nyu.cs6103.courtwatch.web.ConflictException;
 
 /** Several venues, flexible doubles, and the public profile. */
 @AutoConfigureMockMvc
@@ -44,6 +48,8 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
     private ScheduleRepository scheduleRows;
     @Autowired
     private TranscriptionService transcriptions;
+    @Autowired
+    private SavedAddressAnswers addresses;
 
     private static final String NEW_VENUE = """
             {"slug":"test-park","name":"Test Park","address":"1 Test Ave","description":"Two courts.",
@@ -51,15 +57,17 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
              "coverImage":null}
             """;
 
+    /** Two courts, 08:00–12:00, a 200 m area: what NEW_VENUE describes. */
+    private long insertTestPark() {
+        return venues.insert(new VenueRepository.VenueInput("test-park", "Test Park", "1 Test Ave", "Two courts.", 40.7, -73.9,
+                200, 2, LocalTime.of(8, 0), LocalTime.of(12, 0), null));
+    }
+
     @Test
-    void administratorAddsAVenueWithItsOwnCourtsHoursAndArea() throws Exception {
+    void aVenueHasItsOwnCourtsHoursAndArea() throws Exception {
         Account admin = admin();
-        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
-                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.courtCount").value(2));
-        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
-                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE)).andExpect(status().isConflict());
-        long venueId = venues.requireSlug("test-park").id();
+        long venueId = insertTestPark();
+        assertThatThrownBy(this::insertTestPark).isInstanceOf(ConflictException.class);
         schedules.publish(venueId, DAY, admin.id());
 
         mvc.perform(get("/api/public/venues"))
@@ -80,6 +88,98 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
                 List.of(participant(avery), guest("G", "GUEST-1"))), photo(SyntheticPhotos.plainPng("x")));
         assertThat(outside.status()).isEqualTo(Report.Status.REJECTED);
         assertThat(outside.reason()).contains("Test Park");
+    }
+
+    /** What the map service replies for a house-number match and for a match on the street only. */
+    private static final String HOUSE_MATCH = """
+            [{"lat":"40.693012","lon":"-73.987104","display_name":"100, Example Street, Brooklyn, New York, 11201, United States",
+              "address":{"house_number":"100","road":"Example Street","postcode":"11201"}}]
+            """;
+    private static final String STREET_MATCH = """
+            [{"lat":"40.693500","lon":"-73.986000","display_name":"Example Street, Brooklyn, New York, 11201, United States",
+              "address":{"road":"Example Street","postcode":"11201"}}]
+            """;
+
+    private static String testCourt(String street, String zip, String name) {
+        return testCourt(street, zip, name, null);
+    }
+
+    private static String testCourt(String street, String zip, String name, String cover) {
+        return "{\"street\":\"" + street + "\",\"unit\":\"\",\"city\":\"Brooklyn\",\"state\":\"NY\",\"zip\":\"" + zip
+                + "\",\"name\":\"" + name + "\",\"coverImage\":" + (cover == null ? "null" : "\"" + cover + "\"") + "}";
+    }
+
+    @Test
+    void administratorAddsATestCourtFromAMailingAddressOnly() throws Exception {
+        Account admin = admin();
+        addresses.answer("100 Example St, Brooklyn, NY 11201", HOUSE_MATCH);
+
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(testCourt("100 Example St", "11201", "")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.venue.name").value("100 Example St"))
+                .andExpect(jsonPath("$.venue.slug").value("100-example-st"))
+                .andExpect(jsonPath("$.venue.address").value("100 Example St, Brooklyn, NY 11201"))
+                .andExpect(jsonPath("$.venue.latitude").value(40.693012))
+                .andExpect(jsonPath("$.venue.longitude").value(-73.987104))
+                .andExpect(jsonPath("$.venue.radiusMeters").value(150))
+                .andExpect(jsonPath("$.venue.courtCount").value(6))
+                .andExpect(jsonPath("$.foundAddress").value("100, Example Street, Brooklyn, New York, 11201, United States"));
+        // Today's sheet is published at once, so reports and check-ins can be tried right away.
+        long id = venues.requireSlug("100-example-st").id();
+        assertThat(scheduleRows.findByDate(id, DAY)).isPresent();
+
+        // A name typed in the form is used instead of the street, and an uploaded cover picture is kept.
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(testCourt("100 Example St", "11201", "Office Court", "/api/public/covers/office.jpg")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.venue.name").value("Office Court"))
+                .andExpect(jsonPath("$.venue.slug").value("office-court"))
+                .andExpect(jsonPath("$.venue.coverImage").value("/api/public/covers/office.jpg"));
+        // Only pictures stored by this site are accepted as covers.
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(testCourt("100 Example St", "11201", "Elsewhere", "https://example.com/a.jpg")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.coverImage").exists());
+    }
+
+    @Test
+    void anAddressThatIsNotAnExactMailingAddressAddsNothing() throws Exception {
+        Account admin = admin();
+        int before = venues.findAll().size();
+        addresses.answer("100 Example St, Brooklyn, NY 11201", STREET_MATCH);
+        addresses.answer("100 Example St, Brooklyn, NY 11205", HOUSE_MATCH);
+
+        // Only the street is known, not the house; a match in another ZIP code is not this address.
+        for (String zip : List.of("11201", "11205")) {
+            mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                    .contentType(MediaType.APPLICATION_JSON).content(testCourt("100 Example St", zip, "")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("exact address")));
+        }
+        // A 4-digit ZIP or a street without a house number is refused before asking the map service.
+        int asked = addresses.asked().size();
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(testCourt("100 Example St", "1120", "")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.zip").exists());
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(testCourt("Example St", "11201", "")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.street").exists());
+        assertThat(addresses.asked()).hasSize(asked);
+
+        addresses.down(true);
+        try {
+            mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                    .contentType(MediaType.APPLICATION_JSON).content(testCourt("100 Example St", "11201", "")))
+                    .andExpect(status().isServiceUnavailable());
+        } finally {
+            addresses.down(false);
+        }
+        mvc.perform(post("/api/admin/venues/from-address").with(csrf()).with(user(player("Avery Test", "TEST-1001").email()))
+                .contentType(MediaType.APPLICATION_JSON).content(testCourt("100 Example St", "11201", "")))
+                .andExpect(status().isForbidden());
+        assertThat(venues.findAll()).hasSize(before);
     }
 
     @Test
@@ -129,15 +229,16 @@ class VenueAndProfileTest extends PostgresIntegrationTest {
         assertThat(cover).startsWith("/api/public/covers/").endsWith(".jpg");
         mvc.perform(get(cover)).andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
 
-        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
+        long venueId = insertTestPark();
+        mvc.perform(put("/api/admin/venues/" + venueId).with(csrf()).with(user(admin.email()).roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("\"coverImage\":null", "\"coverImage\":\"" + cover + "\"")))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.coverImage").value(cover));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.coverImage").value(cover));
         // Players cannot upload, and an outside address is refused as a cover.
         mvc.perform(multipart("/api/admin/venues/covers").file(picture).with(csrf()).with(user(player("Avery Test", "TEST-1001").email())))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/admin/venues").with(csrf()).with(user(admin.email()).roles("ADMIN"))
-                .contentType(MediaType.APPLICATION_JSON).content(NEW_VENUE.replace("test-park", "other-park").replace("Test Park", "Other Park")
-                        .replace("\"coverImage\":null", "\"coverImage\":\"https://example.com/x.jpg\"")))
+        mvc.perform(put("/api/admin/venues/" + venueId).with(csrf()).with(user(admin.email()).roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(NEW_VENUE.replace("\"coverImage\":null", "\"coverImage\":\"https://example.com/x.jpg\"")))
                 .andExpect(status().isBadRequest());
     }
 

@@ -35,6 +35,8 @@ All application logic is written for this project; these libraries come from Mav
 | `io.zonky.test:embedded-postgres` (test scope) | Real PostgreSQL for tests and the local demo without installing a database |
 | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test (test scope) | Tests |
 
+One outside web service is used: administrators' **Add a court** asks OpenStreetMap's free address search (Nominatim, `schedule/AddressLookup`) where a mailing address is. Only the address is sent, with the site's name; tests use saved answers instead of the network.
+
 No front-end libraries, fonts, or CDNs are used: pages are plain HTML, CSS, and JavaScript written for this project. The photos in `static/img` (`courts-nyc.jpg`, `venues/fort-greene-park.jpg`) were taken by the author, and the icon was drawn for the project. The Maven wrapper (`mvnw`) comes from Apache Maven.
 
 ## Run the demo (no database install needed)

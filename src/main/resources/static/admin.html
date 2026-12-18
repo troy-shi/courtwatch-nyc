@@ -147,11 +147,46 @@
   </dialog>
 
   <section class="panel" data-tab="venues">
-    <h2>Venues</h2>
+    <div class="venues-head">
+      <h2>Venues</h2>
+      <button type="button" id="adOpen">Add a court</button>
+    </div>
     <p class="muted">Courts players can choose. A new court count or opening time applies to sheets published afterwards.</p>
+    <div id="adMessage" class="message" role="status"></div>
+    <!-- Opens from "Add a court": a mailing address is all a new court needs. -->
+    <form id="addressForm" class="address-form" hidden>
+      <h3>Add a court</h3>
+      <p class="muted">Type its mailing address, as you would for a delivery.</p>
+      <div class="address-grid">
+        <div class="street"><label for="adStreet">Street address</label>
+          <input id="adStreet" data-field="street" required maxlength="100" placeholder="370 Jay St" autocomplete="off"></div>
+        <div><label for="adUnit">Apt / Suite <span class="optional">optional</span></label>
+          <input id="adUnit" data-field="unit" maxlength="40" autocomplete="off"></div>
+        <div class="city"><label for="adCity">City</label>
+          <input id="adCity" data-field="city" required maxlength="60" placeholder="Brooklyn"></div>
+        <div><label for="adState">State</label><select id="adState" data-field="state" required></select></div>
+        <div><label for="adZip">ZIP code</label><input id="adZip" data-field="zip" required inputmode="numeric" pattern="\d{5}"
+          maxlength="5" placeholder="11201" title="5 digits"></div>
+        <div class="whole"><label for="adName">Court name <span class="optional">optional</span></label>
+          <input id="adName" data-field="name" maxlength="120" placeholder="Same as the street address"></div>
+      </div>
+      <input id="adCover" class="sr-only" data-field="coverImage" type="file" accept="image/jpeg,image/png">
+      <label for="adCover" class="cover-pick">
+        <span class="cover-thumb" id="adCoverThumb" aria-hidden="true"></span>
+        <span><strong id="adCoverName">Cover picture</strong> <span class="optional">optional</span><br>
+          <span class="muted">JPEG or PNG. Without one, a drawn court is shown.</span></span>
+      </label>
+      <p class="muted defaults">Adds 6 courts, 07:00–22:00, a 150 m area, and today's sheet. You can change them later with Edit.</p>
+      <div class="actions">
+        <button type="submit">Find and add court</button>
+        <button type="button" class="secondary" id="adCancel">Cancel</button>
+      </div>
+      <p class="muted osm-note">Addresses are found with OpenStreetMap. © OpenStreetMap contributors</p>
+    </form>
     <ul class="list" id="venueList"></ul>
-    <form id="venueForm">
-      <h2 id="venueFormTitle">Add a venue</h2>
+    <!-- Opens under a court when its Edit button is pressed: new courts come from the address form above. -->
+    <form id="venueForm" hidden>
+      <h2 id="venueFormTitle"></h2>
       <input type="hidden" id="vId">
       <div class="row">
         <div><label for="vName">Name</label><input id="vName" required maxlength="120"></div>
@@ -162,10 +197,10 @@
       <div class="row">
         <div><label for="vLat">Latitude</label><input id="vLat" type="number" step="0.000001" required></div>
         <div><label for="vLon">Longitude</label><input id="vLon" type="number" step="0.000001" required></div>
-        <div><label for="vRadius">Area radius (m)</label><input id="vRadius" type="number" min="20" max="2000" value="250" required></div>
-        <div><label for="vCourts">Courts</label><input id="vCourts" type="number" min="1" max="30" value="6" required></div>
-        <div><label for="vOpens">Opens</label><input id="vOpens" type="time" step="3600" value="07:00" required></div>
-        <div><label for="vCloses">Closes</label><input id="vCloses" type="text" placeholder="20:00 or 24:00" value="20:00" required></div>
+        <div><label for="vRadius">Area radius (m)</label><input id="vRadius" type="number" min="20" max="2000" required></div>
+        <div><label for="vCourts">Courts</label><input id="vCourts" type="number" min="1" max="30" required></div>
+        <div><label for="vOpens">Opens</label><input id="vOpens" type="time" step="3600" required></div>
+        <div><label for="vCloses">Closes</label><input id="vCloses" type="text" placeholder="20:00 or 24:00" required></div>
       </div>
       <label for="vCoverFile">Cover picture (optional, JPEG or PNG)</label>
       <input id="vCoverFile" type="file" accept="image/jpeg,image/png">
@@ -173,7 +208,7 @@
       <p class="muted" id="vCoverNote">No cover picture.</p>
       <div class="actions">
         <button type="submit">Save venue</button>
-        <button type="button" class="secondary" id="vNew">Clear form</button>
+        <button type="button" class="secondary" id="vNew">Cancel</button>
       </div>
     </form>
   </section>
@@ -252,6 +287,9 @@
       if (keep && venues.some((v) => String(v.id) === keep)) select.value = keep;
     }
     fillTranscription();
+    // Put the edit form back in its place first: the list below is drawn again from scratch.
+    $('venueForm').hidden = true;
+    $('venueList').after($('venueForm'));
     $('venueList').innerHTML = venues.map((v) => '<li><div class="item-head"><strong>' + CW.escape(v.name) + '</strong>'
       + '<span class="badge ' + (v.hidden ? 'off">Hidden from players' : 'good">Shown to players') + '</span></div>'
       + '<div class="muted">' + v.courtCount + ' courts · ' + v.opens.slice(0, 5) + '–' + CW.clock(v.closes) + ' · area ' + v.radiusMeters + ' m</div>'
@@ -263,24 +301,28 @@
       + '</div></li>').join('');
   }
 
+  /** Opens the full form right under the court being edited, or closes it (null). */
   function editVenue(v) {
-    $('venueFormTitle').textContent = v ? 'Edit ' + v.name : 'Add a venue';
-    $('vId').value = v ? v.id : '';
-    $('vName').value = v ? v.name : '';
-    $('vSlug').value = v ? v.slug : '';
-    $('vAddress').value = v ? v.address : '';
-    $('vDescription').value = v ? v.description : '';
-    $('vLat').value = v ? v.latitude : '';
-    $('vLon').value = v ? v.longitude : '';
-    $('vRadius').value = v ? v.radiusMeters : 250;
-    $('vCourts').value = v ? v.courtCount : 6;
-    $('vOpens').value = v ? v.opens.slice(0, 5) : '07:00';
-    $('vCloses').value = v ? CW.clock(v.closes) : '20:00';
-    $('vCover').value = v ? v.coverImage || '' : '';
+    $('venueForm').hidden = !v;
+    if (!v) return;
+    document.querySelector('[data-venue-edit="' + v.id + '"]').closest('li').append($('venueForm'));
+    $('venueFormTitle').textContent = 'Edit ' + v.name;
+    $('vId').value = v.id;
+    $('vName').value = v.name;
+    $('vSlug').value = v.slug;
+    $('vAddress').value = v.address;
+    $('vDescription').value = v.description;
+    $('vLat').value = v.latitude;
+    $('vLon').value = v.longitude;
+    $('vRadius').value = v.radiusMeters;
+    $('vCourts').value = v.courtCount;
+    $('vOpens').value = v.opens.slice(0, 5);
+    $('vCloses').value = CW.clock(v.closes);
+    $('vCover').value = v.coverImage || '';
     $('vCoverFile').value = '';
     $('vCoverNote').innerHTML = $('vCover').value ? 'Current cover: <a href="' + CW.escape($('vCover').value)
       + '" target="_blank" rel="noopener">open</a>. Choose a file to replace it.' : 'No cover picture.';
-    if (v) $('venueForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('venueForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   async function loadReviews() {
@@ -779,6 +821,63 @@
     } catch (e) { fail(e); }
   };
 
+  // States and the District of Columbia, for the mailing address.
+  $('adState').innerHTML = ('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY '
+    + 'NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' ').map((s) => '<option>' + s + '</option>').join('');
+  $('adState').value = 'NY';
+  /** Opens the empty address form in place of the Add a court button, or closes it. */
+  function showAddressForm(open) {
+    $('addressForm').reset();
+    $('adState').value = 'NY';
+    showCover();
+    $('addressForm').hidden = !open;
+    $('adOpen').hidden = open;
+    if (open) {
+      $('adMessage').className = 'message';
+      $('adStreet').focus();
+    }
+  }
+  function showCover() {
+    const file = $('adCover').files[0];
+    $('adCoverThumb').style.backgroundImage = file ? 'url("' + URL.createObjectURL(file) + '")' : '';
+    $('adCoverName').textContent = file ? file.name : 'Cover picture';
+  }
+  $('adOpen').onclick = () => showAddressForm(true);
+  $('adCancel').onclick = () => showAddressForm(false);
+  $('adCover').addEventListener('change', showCover);
+  $('addressForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      // A chosen cover picture is uploaded first (checked and re-encoded by the server), then saved with the court.
+      let coverImage = null;
+      const cover = $('adCover').files[0];
+      if (cover) {
+        const form = new FormData();
+        form.append('cover', cover);
+        coverImage = (await CW.api('/api/admin/venues/covers', { method: 'POST', form })).coverImage;
+      }
+      const added = await CW.api('/api/admin/venues/from-address', { method: 'POST', json: {
+        street: $('adStreet').value, unit: $('adUnit').value, city: $('adCity').value, state: $('adState').value,
+        zip: $('adZip').value.trim(), name: $('adName').value, coverImage } });
+      const v = added.venue;
+      const map = 'https://www.openstreetmap.org/?mlat=' + v.latitude + '&mlon=' + v.longitude + '#map=18/' + v.latitude + '/' + v.longitude;
+      const today = (await CW.config()).today;
+      showAddressForm(false);
+      $('adMessage').className = 'message show ok';
+      $('adMessage').innerHTML = '<strong>' + CW.escape(v.name) + '</strong> <span>is added, with today\'s sheet.</span>'
+        + '<br><span>Found:</span> ' + CW.escape(added.foundAddress)
+        + '<div class="actions"><a href="' + map + '" target="_blank" rel="noopener">View on map ↗</a>'
+        + '<a href="venue.html?v=' + encodeURIComponent(v.slug) + '">Open its page</a>'
+        + '<a href="sheet.html?v=' + encodeURIComponent(v.slug) + '&d=' + today + '">Print the paper sheet</a></div>';
+      await loadVenues();
+    } catch (e) {
+      CW.showErrors($('addressForm'), $('adMessage'), e);
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('tVenue').addEventListener('change', fillTranscription);
   $('vNew').onclick = () => editVenue(null);
   $('venueForm').addEventListener('submit', async (event) => {
@@ -797,9 +896,8 @@
       radiusMeters: Number($('vRadius').value), courtCount: Number($('vCourts').value), opens: $('vOpens').value,
       closes: $('vCloses').value.trim() === '24:00' ? '23:59:59.999999' : $('vCloses').value.trim(), coverImage: $('vCover').value.trim() || null };
     try {
-      const id = $('vId').value;
-      await CW.api('/api/admin/venues' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', json: body });
-      ok(id ? 'Venue saved.' : 'Venue added. Publish its sheet to start taking reports.');
+      await CW.api('/api/admin/venues/' + $('vId').value, { method: 'PUT', json: body });
+      ok('Venue saved.');
       editVenue(null);
       await loadVenues();
     } catch (e) {
