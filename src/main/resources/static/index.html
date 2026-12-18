@@ -95,18 +95,18 @@
 </script>
 <header></header>
 <main>
-  <p class="back intro-back"><a href="?intro"><span aria-hidden="true">← </span><span>Back to welcome</span></a></p>
   <section class="hero-home">
     <h1>Find a court.</h1>
-    <p class="lead">NYC permit courts and what their paper sheets say. Bookings are confirmed from players' photos of the sheet.</p>
-    <form class="search-row" id="searchForm" role="search">
-      <input id="search" type="search" placeholder="Search by park or address" aria-label="Search courts" autocomplete="off"
-        enterkeyhint="search">
-      <button type="submit">Search</button>
-    </form>
+    <p class="lead">Today's paper sheets for NYC permit courts, confirmed from players' photos. Every court needs a permit.</p>
+    <div class="find">
+      <form class="search-row" id="searchForm" role="search">
+        <input id="search" type="search" placeholder="Search by park or address" aria-label="Search courts" autocomplete="off"
+          enterkeyhint="search">
+        <button type="submit">Search</button>
+      </form>
+      <button type="button" class="secondary near" id="near">Use my location</button>
+    </div>
     <p class="search-note" id="searchNote" role="status" hidden></p>
-    <button type="button" class="secondary near" id="near">Use my location</button>
-    <p class="muted day-note">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
     <p class="muted" id="sortNote" role="status"></p>
   </section>
   <div class="legend key-legend" aria-label="What the bars mean">
@@ -121,16 +121,14 @@
     <h2 id="howTitle">How it works</h2>
     <ol class="steps">
       <li><strong>Get your account</strong>
-        <span>An administrator adds you with your permit number, the name you write on the sheet, and your email.
-          You sign in with the permit number or the email.</span></li>
+        <span>An administrator adds you; sign in with your permit number or email.</span></li>
       <li><strong>Sign the paper sheet</strong>
-        <span>At the courts, write your name and permit number on the sheet, as you always do.</span></li>
+        <span>Write your name and permit number at the courts, as always.</span></li>
       <li><strong>Report it with a photo</strong>
-        <span>Inside the court area, send a photo of the sheet that shows today's QR code at the bottom.
-          If it is today's sheet for these courts, the booking is confirmed at once.</span>
+        <span>Photograph today's sheet at the courts; its QR code confirms the booking.</span>
         <a href="report.html">Report a booking</a></li>
       <li><strong>Check in when you play</strong>
-        <span>After the start time, check in from the courts. A missed check-in creates a warning that an administrator reviews.</span>
+        <span>Check in after the start time, or an administrator reviews a warning.</span>
         <a href="checkin.html">Check in</a></li>
     </ol>
   </section>
@@ -242,16 +240,16 @@
     els.venues.innerHTML = list.length ? list.map((c) => {
       const v = c.venue;
       const link = 'venue.html?v=' + encodeURIComponent(v.slug);
-      const pills = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes), 'Permit required']
+      const facts = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes)]
         .concat(c.distance !== undefined ? [distanceText(c.distance)] : []);
       const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + v.latitude + ',' + v.longitude;
       return '<article class="venue-card">'
         + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
         + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
         + '<div class="muted">' + CW.escape(v.address) + ' · <a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></div>'
-        + '<div class="pills">' + pills.map((p) => '<span class="pill">' + CW.escape(p) + '</span>').join('') + '</div>'
+        + '<p class="facts">' + facts.map((f) => '<span>' + CW.escape(f) + '</span>').join('') + '</p>'
         + hourChips(c)
-        + '<a class="button card-cta" href="' + link + '">Open the court sheet</a></div></article>';
+        + '<span class="card-link" aria-hidden="true">Court sheet →</span></div></article>';
     }).join('') : '<p class="panel muted">No courts to show. Try another word, or show all courts.</p>';
     els.venues.removeAttribute('aria-busy');
     // The colors are explained only while some card shows bars.

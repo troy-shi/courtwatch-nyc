@@ -21,6 +21,8 @@
 
 **12-18 My account 改成个人主页（没提交，没部署）**：点顶栏名字先看到主页（头像、显示名、简介 + Edit profile / Settings 两个按钮）。Edit profile（`account.html#edit`）只改头像、显示名、简介，选图马上预览，Save 一次保存、Cancel 不保存。Settings（`#settings`）是菜单：← Back 回主页，Change email（`#email`）和 Change password（`#password`）各开一页，最下面 Sign out。纸上姓名球员不能再改（管理员在 Admin → Accounts 改），`POST /api/account/name` 已删。使用文档两份已改。设计和计划在 `docs/superpowers/`。测试 104 个全过。
 
+**12-18 首页美化第一轮（没提交）**：Night Court 主题下首屏变矮，搜索和 Use my location 一行；场地变成三列图片卡片（手机一列），封面统一 16:10 并渐变进卡片；整张卡片可点，"Court sheet →" 代替黄按钮；"Permit required" 移到标题下一句；How it works 每步一句；手机不显示二维码；去掉 Back to welcome。其他四个主题和浅色模式检查过。设计在 `docs/superpowers/specs/2026-12-18-home-visual-design.md`。370 Jay Street 和 6 MetroTech 封面几乎一样，以后单独重画。待定：管理员只填地址就能加场地（老师测试用）。
+
 ## 工作规则（必须遵守）
 
 1. 提交和 PR 不加任何 Claude 署名（不加 Co-Authored-By，不加 "Generated with"）。
