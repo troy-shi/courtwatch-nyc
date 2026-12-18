@@ -19,7 +19,7 @@
 - **打印纸质签到表**（管理员专用）：场地页的 Court sheet 和 Admin → Bookings 都有 Print the paper sheet，打开 `sheet.html`，可打印或存成 PDF，带当天二维码；球员看不到按钮，服务器也拒绝给二维码。管理员在场地页不再看到 Report a booking here。以后不用再靠脚本生成签到表。
 - **使用文档** `docs/USER_GUIDE.md`（英文，给老师）和 `docs/USER_GUIDE.zh.md`（中文，内容相同），改功能时两份一起改。12-17 用 Git 里的文件做过一次"老师第一次运行"的测试：一条命令能启动，没配邮箱时验证码和链接写在服务器窗口里，改邮箱和忘记密码都能走通。
 
-**12-18 My account 改成个人主页（没提交，没部署）**：点顶栏名字先看到主页（头像、显示名、简介 + Edit profile / Settings 两个按钮）。Edit profile（`account.html#edit`）只改头像、显示名、简介，选图马上预览，Save 一次保存、Cancel 不保存。Settings（`#settings`）放邮箱、密码、Sign out。纸上姓名球员不能再改（管理员在 Admin → Accounts 改），`POST /api/account/name` 已删。使用文档两份已改。设计和计划在 `docs/superpowers/`。测试 104 个全过。
+**12-18 My account 改成个人主页（没提交，没部署）**：点顶栏名字先看到主页（头像、显示名、简介 + Edit profile / Settings 两个按钮）。Edit profile（`account.html#edit`）只改头像、显示名、简介，选图马上预览，Save 一次保存、Cancel 不保存。Settings（`#settings`）是菜单：← Back 回主页，Change email（`#email`）和 Change password（`#password`）各开一页，最下面 Sign out。纸上姓名球员不能再改（管理员在 Admin → Accounts 改），`POST /api/account/name` 已删。使用文档两份已改。设计和计划在 `docs/superpowers/`。测试 104 个全过。
 
 ## 工作规则（必须遵守）
 

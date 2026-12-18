@@ -263,6 +263,10 @@ body.kiosk table.grid th, body.kiosk table.grid td { font-size: 1.1rem; padding:
 .profile-head p { margin: 0; }
 .profile-bio { white-space: pre-line; overflow-wrap: anywhere; }
 .profile-actions button { flex: 1; }
+.panel > .back { margin: 0 0 14px; min-height: 36px; padding: 6px 14px; }
+.settings-list { display: grid; gap: 8px; margin-top: 16px; }
+.settings-list button { margin: 0; display: flex; justify-content: space-between; text-align: left; }
+.settings-list button[data-view]::after { content: '›'; }
 
 dialog.dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); max-width: 460px; width: calc(100% - 32px); padding: 22px;
   background: var(--panel); color: var(--text); box-shadow: var(--shadow); }

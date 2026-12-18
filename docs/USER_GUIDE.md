@@ -98,7 +98,7 @@ You can appeal each warning that counts **once**. Three warnings that count paus
 Select your name at the top right to see your profile: your picture, display name, and introduction, as others see them.
 
 - **Edit profile** changes those three. A new picture shows at once; **Save** keeps the changes, **Cancel** drops them.
-- **Settings** holds what only you see: your email (a 6-digit code goes to the new address), your password, and **Sign out**.
+- **Settings** holds what only you see: **Change email** (a 6-digit code goes to the new address) and **Change password** each open their own page, and **Sign out** is at the bottom. **← Back** returns to the previous page.
 
 Your name as written on the sheet is set by an administrator, under Admin → Accounts.
 

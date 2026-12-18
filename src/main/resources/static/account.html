@@ -41,43 +41,44 @@
     <textarea id="bio" maxlength="300" rows="3" placeholder="Level 3.5, usually mornings at Fort Greene"></textarea>
     <div class="actions">
       <button type="submit">Save</button>
-      <button type="button" class="secondary" data-view="">Cancel</button>
+      <button type="button" class="secondary" data-back="">Cancel</button>
     </div>
   </form>
 
-  <div id="settingsView" hidden>
-    <section class="panel">
-      <button type="button" class="link" data-view="">Back to profile</button>
-      <h1>Settings</h1>
-      <p class="muted"><span>Signed in as</span> <strong id="signedInAs"></strong></p>
-    </section>
-
-    <form class="panel" id="emailForm">
-      <h2>Email</h2>
-      <p class="muted">We send a code to the new address. After the change, sign in again with the new email or your permit number.</p>
-      <label for="newEmail">New email</label>
-      <input id="newEmail" data-field="email" type="email" required maxlength="254" autocomplete="email">
-      <button type="button" class="secondary" id="sendCode">Email me a code</button>
-      <p class="muted" id="codeNote" role="status"></p>
-      <label for="code">6-digit code from the email</label>
-      <input id="code" data-field="verificationCode" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
-      <button type="submit">Change email</button>
-    </form>
-
-    <form class="panel" id="passwordForm">
-      <h2>Password</h2>
-      <input id="pwUser" name="username" autocomplete="username" hidden>
-      <label for="currentPassword">Current password</label>
-      <input id="currentPassword" type="password" required autocomplete="current-password">
-      <label for="newPassword">New password (at least 8 characters)</label>
-      <input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
-      <button type="submit">Change password</button>
-    </form>
-
-    <section class="panel">
+  <section class="panel" id="settingsView" hidden>
+    <button type="button" class="secondary back" data-back="">← Back</button>
+    <h1>Settings</h1>
+    <p class="muted"><span>Signed in as</span> <strong id="signedInAs"></strong></p>
+    <div class="settings-list">
+      <button type="button" class="secondary" data-view="email">Change email</button>
+      <button type="button" class="secondary" data-view="password">Change password</button>
       <button type="button" class="secondary" id="signOut">Sign out</button>
-    </section>
-  </div>
+    </div>
+  </section>
+
+  <form class="panel" id="emailView" hidden>
+    <button type="button" class="secondary back" data-back="settings">← Back</button>
+    <h1>Change email</h1>
+    <p class="muted">We send a code to the new address. After the change, sign in again with the new email or your permit number.</p>
+    <label for="newEmail">New email</label>
+    <input id="newEmail" data-field="email" type="email" required maxlength="254" autocomplete="email">
+    <button type="button" class="secondary" id="sendCode">Email me a code</button>
+    <p class="muted" id="codeNote" role="status"></p>
+    <label for="code">6-digit code from the email</label>
+    <input id="code" data-field="verificationCode" required inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6">
+    <button type="submit">Change email</button>
+  </form>
+
+  <form class="panel" id="passwordView" hidden>
+    <button type="button" class="secondary back" data-back="settings">← Back</button>
+    <h1>Change password</h1>
+    <input id="pwUser" name="username" autocomplete="username" hidden>
+    <label for="currentPassword">Current password</label>
+    <input id="currentPassword" type="password" required autocomplete="current-password">
+    <label for="newPassword">New password (at least 8 characters)</label>
+    <input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+    <button type="submit">Change password</button>
+  </form>
 </main>
 <script src="js/app.js"></script>
 <script>
@@ -94,14 +95,21 @@
   let newPicture = null;
   let removePicture = false;
 
-  /** account.html shows the profile; #edit and #settings show the other two views. Back in the browser works. */
+  /** account.html shows the profile; the part after # picks another view. Back in the browser works. */
+  const VIEWS = { '': 'profileView', edit: 'editView', settings: 'settingsView', email: 'emailView', password: 'passwordView' };
+  let note = '';
   function showView() {
-    const view = location.hash.slice(1);
-    $('profileView').hidden = view === 'edit' || view === 'settings';
-    $('editView').hidden = view !== 'edit';
-    $('settingsView').hidden = view !== 'settings';
+    const hash = location.hash.slice(1);
+    const view = Object.hasOwn(VIEWS, hash) ? hash : '';
+    for (const [name, id] of Object.entries(VIEWS)) $(id).hidden = name !== view;
     message.className = 'message';
+    if (note) ok(note);
+    note = '';
     if (view === 'edit') fillEdit();
+    if (view === 'email' || view === 'password') {
+      $(VIEWS[view]).reset();
+      $('codeNote').textContent = '';
+    }
     window.scrollTo(0, 0);
   }
 
@@ -121,6 +129,22 @@
     $('removeAvatar').disabled = !newPicture && !avatarName;
   }
 
+  /** Opens a view one level down; the browser remembers it, so Back returns here. */
+  function go(view) {
+    history.pushState({ inPage: true }, '', '#' + view);
+    showView();
+  }
+
+  /** ← Back, Cancel and Save go one level up: like the browser's Back when we came from there. */
+  function goBack(view) {
+    if (history.state && history.state.inPage) {
+      history.back();
+    } else {
+      history.replaceState(null, '', view ? '#' + view : 'account.html');
+      showView();
+    }
+  }
+
   async function load() {
     user = await CW.requireSignIn();
     profile = await CW.api('/api/account/profile');
@@ -129,19 +153,14 @@
     $('noDisplayName').hidden = !!profile.displayName;
     $('profileBio').textContent = profile.bio || '';
     $('signedInAs').textContent = 'permit ' + user.permitNumber + ' · ' + user.email;
-    $('pwUser').value = user.email;
-    showView();
+    $('pwUser').defaultValue = user.email;
   }
 
-  document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => {
-    if (button.dataset.view) {
-      location.hash = button.dataset.view;
-    } else {
-      history.replaceState(null, '', 'account.html');
-      showView();
-    }
-  }));
-  window.addEventListener('hashchange', showView);
+  document.querySelectorAll('[data-view]').forEach((button) =>
+    button.addEventListener('click', () => go(button.dataset.view)));
+  document.querySelectorAll('[data-back]').forEach((button) =>
+    button.addEventListener('click', () => goBack(button.dataset.back)));
+  window.addEventListener('popstate', showView);
 
   $('avatar').addEventListener('change', () => {
     newPicture = $('avatar').files[0] || null;
@@ -168,8 +187,11 @@
       } else if (removePicture && profile.avatarName) {
         await CW.api('/api/account/avatar', { method: 'DELETE' });
       }
-      // The header caches /api/auth/me; load the page again so the new name or picture shows everywhere.
-      location.replace('account.html');
+      // The header caches /api/auth/me: read it again so the new name or picture shows there too.
+      await CW.me(true);
+      await CW.renderHeader('account.html');
+      await load();
+      goBack('');
     } catch (e) { fail(e); }
   });
 
@@ -188,7 +210,7 @@
     } catch (e) { fail(e); }
   });
 
-  $('emailForm').addEventListener('submit', async (event) => {
+  $('emailView').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       await CW.api('/api/account/email', { method: 'POST',
@@ -198,19 +220,20 @@
     } catch (e) { fail(e); }
   });
 
-  $('passwordForm').addEventListener('submit', async (event) => {
+  $('passwordView').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       await CW.api('/api/account/password', { method: 'POST',
         json: { currentPassword: $('currentPassword').value, newPassword: $('newPassword').value } });
-      $('passwordForm').reset();
-      ok('Password changed.');
+      note = 'Password changed.';
+      goBack('settings');
     } catch (e) { fail(e); }
   });
 
   (async () => {
     await CW.renderHeader('account.html');
     await load();
+    showView();
   })().catch(fail);
 </script>
 </body>

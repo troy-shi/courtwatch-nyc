@@ -219,7 +219,7 @@ const CW = (() => {
     'Settings': '设置',
     'Save': '保存',
     'Cancel': '取消',
-    'Back to profile': '返回个人主页',
+    '← Back': '← 返回',
     'Signed in as': '当前登录',
     'Name': '姓名',
     'Email': '邮箱',
