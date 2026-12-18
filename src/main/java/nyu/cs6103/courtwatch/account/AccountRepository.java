@@ -210,13 +210,6 @@ public class AccountRepository {
                 .update();
     }
 
-    public void updateName(long id, String fullName) {
-        jdbc.sql("UPDATE accounts SET full_name = :name WHERE id = :id")
-                .param("id", id)
-                .param("name", fullName.trim())
-                .update();
-    }
-
     public void updatePasswordHash(long id, String passwordHash) {
         jdbc.sql("UPDATE accounts SET password_hash = :hash WHERE id = :id")
                 .param("id", id)

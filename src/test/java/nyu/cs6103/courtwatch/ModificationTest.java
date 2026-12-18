@@ -275,13 +275,10 @@ class ModificationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void userChangesNamePasswordAndVerifiedEmail() throws Exception {
+    void userChangesPasswordAndVerifiedEmail() throws Exception {
         Account avery = accounts.findById(accounts.insert("Avery Test", "TEST-1001", "avery@courtwatch.test",
                 passwords.encode("long-enough-1"), Account.Role.PLAYER)).orElseThrow();
 
-        mvc.perform(post("/api/account/name").with(csrf()).with(user(avery.email()))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"Avery Renamed\"}"))
-                .andExpect(status().isOk());
         mvc.perform(post("/api/account/password").with(csrf()).with(user(avery.email()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"wrong-password\",\"newPassword\":\"new-password-2\"}"))
@@ -301,7 +298,6 @@ class ModificationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         Account updated = accounts.findById(avery.id()).orElseThrow();
-        assertThat(updated.fullName()).isEqualTo("Avery Renamed");
         assertThat(updated.email()).isEqualTo("avery.new@courtwatch.test");
         mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery.new@courtwatch.test")
                 .param("password", "new-password-2")).andExpect(status().isOk());

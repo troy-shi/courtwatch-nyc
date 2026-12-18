@@ -17,7 +17,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
@@ -70,13 +69,6 @@ public class AccountService {
         this.processor = processor;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
-    }
-
-    /** Future reports are matched against the new name; existing sessions keep the name they were confirmed with. */
-    @Transactional
-    public void changeName(Account account, String fullName) {
-        accounts.updateName(account.id(), fullName);
-        audit.record(account.id(), "ACCOUNT_NAME_CHANGED", "ACCOUNT", account.id(), null, OffsetDateTime.now(clock));
     }
 
     /** The display name is unique (ignoring case) so nobody can pose as another player. */

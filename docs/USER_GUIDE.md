@@ -95,9 +95,14 @@ You can appeal each warning that counts **once**. Three warnings that count paus
 
 ### My account
 
-Select your name at the top right. Change your picture, display name, and a short introduction (public), your name as written on the sheet, your email (with a 6-digit code sent to the new address), and your password. Sign out here on a phone.
+Select your name at the top right to see your profile: your picture, display name, and introduction, as others see them.
 
-Forgot your password? Use the link on the sign-in page; a link to set a new one comes by email. This is for players only: an administrator cannot reset a password by email, and changes it under My account while signed in.
+- **Edit profile** changes those three. A new picture shows at once; **Save** keeps the changes, **Cancel** drops them.
+- **Settings** holds what only you see: your email (a 6-digit code goes to the new address), your password, and **Sign out**.
+
+Your name as written on the sheet is set by an administrator, under Admin → Accounts.
+
+Forgot your password? Use the link on the sign-in page; a link to set a new one comes by email. This is for players only: an administrator cannot reset a password by email, and changes it under My account → Settings while signed in.
 
 ## For administrators
 
