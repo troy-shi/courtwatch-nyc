@@ -30,7 +30,7 @@
 
 只能约当天的（纽约时间），最后一场 21:00 开始。如果已经过了，先到 **Admin → Test clock** 把时间调到早上。
 
-1. **预约**：用 `TEST1` 打开 **Report**，选 370 Jay Street、Court 6、一个还没到的时间。另一位球员填 `test2`，许可证 `TEST2`。点 **Use a synthetic test photo instead**，再点 **Send report**，确认，位置选场地的位置。几秒后预约就确认了。
+1. **预约**：用 `TEST1` 打开 **Report**，点 370 Jay Street，在表格上点 Court 6 一个还没到的时间。另一位球员填 `test2`，许可证 `TEST2`。点 **Use a synthetic test photo instead**，再点 **Send report**，确认，位置选场地的位置。几秒后预约就确认了。
 2. **看它自动出现**：发送前在另一个窗口打开 370 Jay Street 的页面，那一格会自己变绿。
 3. **报告错误**：用 `TEST3` 打开 **Report**，选 **The sheet doesn't match the app**，选同一个场地和时间，用同样的方法发送。
 4. **处理**：用管理员打开 **Admin → To do**，点 **Warn**，选 test1，理由选 *Mismatch*，把预约改到 Court 1，发送。
@@ -61,7 +61,7 @@
 
 ![上报页](screenshots/guide/player-report.png)
 
-1. 保持选中 **My booking**，选你签的场地、场号和时间。已经有人约的选不了。
+1. 保持选中 **My booking**，先点你所在场地的按钮，再在当天的签到表上点你签的那一格，选中的格子会被框起来，表格下面写着场号和时间。已经有人约的、已经过去的时段点不了。在场地页的 **Court sheet** 上点一个空格子，会直接打开这一页，并且已经选好那一格。
 2. 选单打（2 人，1 小时）或双打（4 到 8 人，1 或 2 小时），填其他球员。
 3. 上传当天签到表的照片，要拍到底部完整的二维码。
 4. 发送，并允许读取位置。人要在场地 150 米以内。

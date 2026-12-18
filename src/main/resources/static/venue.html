@@ -93,8 +93,8 @@
     }
     if (admin) return showDetails(title + '<p class="muted">Nobody has reported this slot. Players report their own bookings; to enter one from the paper sheet, '
       + 'use <a href="admin.html#tab-bookings">Admin → Bookings</a>.</p>');
-    showDetails(title + '<p>Signed this slot on the paper sheet? <a class="button" href="report.html?v=' + encodeURIComponent(slug)
-      + '&court=' + court + '&time=' + encodeURIComponent(time) + '">Report it</a></p>');
+    // A player selecting an open slot wants to report it: go straight there with the slot chosen.
+    location.href = 'report.html?v=' + encodeURIComponent(slug) + '&court=' + court + '&time=' + encodeURIComponent(time);
   }
 
   /** One bar per hour, like the popular-times charts on map sites; the current hour stands out. */
@@ -159,7 +159,7 @@
     };
     const minutes = CW.serverClock(cfg.now);
     CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
-      venue: slug, date: () => today, now: () => String(Math.floor(minutes() / 60)).padStart(2, '0') + ':00', clickable: true, onLoad: (grid) => {
+      venue: () => slug, date: () => today, now: () => String(Math.floor(minutes() / 60)).padStart(2, '0') + ':00', clickable: true, onLoad: (grid) => {
         document.getElementById('hint').hidden = !grid.published;
         document.getElementById('empty').hidden = !grid.published
           || grid.cells.some((c) => c.state !== 'UNKNOWN' || c.pendingReports || c.conflictingReports);

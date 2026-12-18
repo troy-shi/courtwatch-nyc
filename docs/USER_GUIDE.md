@@ -30,7 +30,7 @@ You do not need to be at the courts. In demo mode, two buttons stand in for bein
 
 Bookings are for today, New York time, and the last hour starts at 21:00. If it is later than that, first set a morning time under **Admin → Test clock**.
 
-1. **Book.** As `TEST1`, open **Report**. Choose 370 Jay Street, Court 6, and a later hour. Player 2 is `test2`, permit `TEST2`. Press **Use a synthetic test photo instead**, then **Send report**, confirm, and choose the venue location. After a few seconds the booking is confirmed.
+1. **Book.** As `TEST1`, open **Report**. Press 370 Jay Street and select Court 6 at a later hour. Player 2 is `test2`, permit `TEST2`. Press **Use a synthetic test photo instead**, then **Send report**, confirm, and choose the venue location. After a few seconds the booking is confirmed.
 2. **Watch it appear.** Open the 370 Jay Street page in another window before you send: the cell turns green by itself.
 3. **Report a mistake.** As `TEST3`, open **Report**, choose **The sheet doesn't match the app**, pick the same court and hour, and send it the same way.
 4. **Decide it.** As the administrator, open **Admin → To do**. Press **Warn**, choose test1, choose *Mismatch*, move the booking to Court 1, and send.
@@ -61,7 +61,7 @@ Sign the paper sheet first, then report the same line here.
 
 ![The report page](screenshots/guide/player-report.png)
 
-1. Keep **My booking** selected. Choose the courts, court, and start time you signed. Booked hours cannot be chosen.
+1. Keep **My booking** selected. Press the button for your courts, then select the slot you signed on today's sheet; it is outlined and named under the sheet. Booked hours and hours that are over cannot be chosen. Selecting an empty slot on a venue's **Court sheet** opens this page with that slot already chosen.
 2. Choose singles (2 players, 1 hour) or doubles (4 to 8 players, 1 or 2 hours) and enter the other players.
 3. Add a photo of today's sheet with the whole QR code at the bottom in view.
 4. Send it and allow your location. You must be within 150 m of the courts.

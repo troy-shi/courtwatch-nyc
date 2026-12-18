@@ -4,7 +4,7 @@
 
 ## 现在的状态（12-18 晚）
 
-- **Git**：在 `feature/first-working-version` 上做，工作区干净。12-17 之前的全部改动（到 83d8c9b）已推到 GitHub，并通过 PR #7 合并进 `main`。**12-18 的 7 个提交还没推**：da077b8、0e2c774、79743c6、f98dda6、fd2574c（个人主页、Settings 分页、首页美化、用地址加场地、简报），以及 "Give the venue, home and admin pages a cleaner, modern look"（三页现代样式）和 "Keep only the Night Court design"（删掉另外四套主题）。要推就 push 分支，再开 PR 合并进 `main`。本地备份分支 `backup/before-scrub-2026-12-10` 可以删。
+- **Git**：在 `feature/first-working-version` 上做，工作区干净。12-17 之前的全部改动（到 83d8c9b）已推到 GitHub，并通过 PR #7 合并进 `main`。**12-18 的 8 个提交还没推**：da077b8、0e2c774、79743c6、f98dda6、fd2574c（个人主页、Settings 分页、首页美化、用地址加场地、简报），以及 "Give the venue, home and admin pages a cleaner, modern look"（三页现代样式）、"Keep only the Night Court design"（删掉另外四套主题）和 "Pick the court and hour on the sheet when reporting"（上报页点格子选场）。要推就 push 分支，再开 PR 合并进 `main`。本地备份分支 `backup/before-scrub-2026-12-10` 可以删。
 - **线上**：12-18 部署了 f98dda6 的代码（数据库没动，旧程序备份在服务器 `~/backups/2026-12-18-before-add-court/`）。370 Jay Street 和 6 MetroTech 的封面已换成用户给的真实照片（见下面）。
 - **测试**：106 个全过（12-18）。
 - 下面按日期记录做过的事；12-17 及以前的部分全部已提交、已部署（V26）。
@@ -37,6 +37,8 @@
 **12-18 深夜 管理员页同样改（已提交，没部署）**：`<body class="admin">`；各工具不再有框，用细线分开（第一个显示的没有线，用 `:nth-child(1 of …)`）；标签页改成文字 + 荧光绿下划线；To do 里签到表核对、待审核、有争议三栏空着时整栏隐藏，"Needs your attention" 写 "All clear."，警告那栏一直在（Warn a player）。全站 `button.danger` 改成红字红细边（不再是大块橙红），确认窗口里也一样。管理员页的链接和账号表里的名字用正文颜色。使用文档两份 To do 下加了一句。设计在 `docs/superpowers/specs/2026-12-18-admin-modern-design.md`。106 个测试全过，文件已复制进本地 8080。三页（场地页、首页、管理员页）已一起提交，还没推、没部署；使用文档里的截图都是旧样子。
 
 **12-18 深夜 只留 Night Court（已提交，没部署）**：用户看页脚 Design 菜单，觉得另外四套主题名字和颜色对不上（Grass 主色是紫色，Clean、Editorial 是风格词），决定只留 Night Court。删掉 `app.css` 里四套颜色和所有 `[data-design]` 规则，原来只在 Night Court 下生效的首页大图和卡片规则并进普通规则；`app.js` 删掉 DESIGNS、`?design=`、页脚 Design 菜单和"设计"翻译。旧链接带 `?design=grass` 也只显示 Night Court。首页、场地页、手机、浅色模式检查过，106 个测试全过，文件已复制进本地 8080。
+
+**12-18 深夜 上报页在签到表上点格子选场（已提交，没部署）**：用户觉得上报页三个下拉菜单不好选、看不清。场地改成一排按钮（选中的填白色）；场号和时间换成和场地页同一个表格（`js/grid.js`，`CourtGrid.mount` 的 `venue` 改成函数，场地页和 kiosk 跟着改），点一格就用荧光绿框起来，下面写 "Court 5 · 19:00–20:00"。My booking：已过去和已约的格子点不了（`aria-disabled`，键盘仍能走到），双打 2 小时框两格，第二格被约或超过关门时间就拒绝并说明原因；"The sheet doesn't match the app"：已约的也能点。实时更新或改单双打让已选的格子不能用时，清掉并说明。不再默认选任何格子，除非地址里带 `court` 和 `time`。手机上表格不设最小宽度、表头只显示场号数字，六片场一屏放得下。场地页上球员点空格子直接跳到上报页并选好那一格（不再弹 "Report it" 小窗口）。用浏览器拦下提交检查过发出的字段（没真的发）。使用文档两份已改。设计在 `docs/superpowers/specs/2026-12-18-report-pick-on-grid-design.md`。106 个测试全过，文件已复制进本地 8080。
 
 ## 工作规则（必须遵守）
 

@@ -19,17 +19,9 @@
       <label><input type="radio" name="mode" value="check"> The sheet doesn't match the app</label>
     </div>
     <h2 class="step">Court and time</h2>
-    <label for="venue">Courts</label>
-    <select id="venue"></select>
+    <p class="label" id="venueLabel">Courts</p>
+    <div class="venue-pick" id="venue" role="group" aria-labelledby="venueLabel"></div>
     <div class="row">
-      <div>
-        <label for="court">Court</label>
-        <select id="court"></select>
-      </div>
-      <div>
-        <label for="time">Start time</label>
-        <select id="time"></select>
-      </div>
       <div id="playTypeBox">
         <label for="playType">Play type</label>
         <select id="playType">
@@ -45,7 +37,13 @@
         </select>
       </div>
     </div>
-    <p class="muted" id="slotState" role="status"></p>
+    <!-- Today's sheet for the chosen courts: select the slot you signed (the same grid as on the venue page). -->
+    <div class="pick-head">
+      <p class="label" id="pickLabel">Select the court and hour you signed</p>
+      <span class="live" id="gridStatus">Loading…</span>
+    </div>
+    <div class="grid-wrap scroll pick" id="grid" aria-labelledby="pickLabel"></div>
+    <p class="pick-summary" id="slotState" role="status"></p>
     <div id="noteBox" hidden>
       <label for="note">What is wrong? (optional)</label>
       <textarea id="note" rows="2" maxlength="300"></textarea>
@@ -99,9 +97,10 @@
   </section>
 </main>
 <script src="js/app.js"></script>
+<script src="js/grid.js"></script>
 <script src="js/synthetic-photo.js"></script>
 <script>
-  const els = Object.fromEntries(['venue', 'court', 'time', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
+  const els = Object.fromEntries(['venue', 'grid', 'gridStatus', 'playType', 'hoursBox', 'hours', 'players', 'playerButtons',
     'addPlayer', 'removePlayer', 'photo', 'demoPhoto', 'makePhoto', 'photoNote', 'submit', 'message', 'mine',
     'slotState', 'intro', 'note', 'noteBox', 'playTypeBox', 'playersBox']
     .map((id) => [id, document.getElementById(id)]));
@@ -115,6 +114,10 @@
   let count = 2;
   let nowHour = 0; // the current hour on the server clock: reports are for today, so earlier sessions have ended
   let today;
+  let slug; // the chosen courts
+  let pick = { court: null, time: null }; // the slot chosen on today's sheet: court number and start hour
+  let sheet = null; // today's sheet for the chosen courts, as last loaded
+  let reloadSheet;
 
   /** The photo that will be sent (chosen or synthetic), so the player can check it is readable; none hides it. */
   function showPreview(photo) {
@@ -125,66 +128,68 @@
     document.getElementById('preview').hidden = !photo;
   }
 
-  const venue = () => venues.find((v) => v.slug === els.venue.value);
+  const venue = () => venues.find((v) => v.slug === slug);
+  const hoursPlayed = () => (!checking() && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1);
+  const span = (time) => Array.from({ length: hoursPlayed() }, (_, i) => String(Number(time.slice(0, 2)) + i).padStart(2, '0') + ':00');
+  const cellAt = (court, time) => sheet.cells.find((c) => c.court === court && c.time === time);
+  const isBooked = (court, time) => ['CONFIRMED', 'CONFLICT'].includes(cellAt(court, time)?.state);
+  const ended = (time) => Number(time.slice(0, 2)) < nowHour;
 
   /**
-   * What today's public sheet already says about the chosen court: hours someone else already holds are greyed out
-   * as booked and cannot be chosen (the server refuses them too), and the chosen hours' state is explained. A sheet
-   * check can be about any hour that has not ended, booked or free.
+   * Why a slot cannot be reported, or '' when it can (the server refuses the same slots). A sheet check can be about
+   * any hour that has not ended, booked or free.
    */
-  async function showSlotState() {
-    const grid = await CW.api('/api/public/venues/' + encodeURIComponent(els.venue.value) + '/schedules/' + today).catch(() => null);
-    const check = checking();
-    const hours = !check && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
-    const court = Number(els.court.value);
-    const onCourt = grid && grid.published ? grid.cells.filter((c) => c.court === court) : [];
-    const booked = new Set(onCourt.filter((c) => c.state === 'CONFIRMED' || c.state === 'CONFLICT').map((c) => c.time));
-    const span = (time) => Array.from({ length: hours }, (_, i) => String(Number(time.slice(0, 2)) + i).padStart(2, '0') + ':00');
-    const wanted = els.time.value;
-    for (const option of els.time.options) {
-      const ended = Number(option.value.slice(0, 2)) < nowHour;
-      const taken = span(option.value).some((t) => booked.has(t));
-      option.disabled = ended || (taken && !check);
-      option.textContent = option.value + (ended ? ' (ended)' : taken ? ' (booked)' : check ? ' (free)' : '');
+  function refusal(court, time) {
+    if (ended(time)) return 'has ended';
+    if (checking()) return '';
+    if (span(time).some((t) => !sheet.hours.includes(t))) return 'runs past closing time for 2 hours';
+    if (span(time).some((t) => isBooked(court, t))) {
+      return 'is already booked' + (hoursPlayed() > 1 ? ' for part of the 2 hours' : '')
+        + '. If the paper sheet disagrees, choose “The sheet doesn\'t match the app”';
     }
-    let text = '';
-    if (wanted && els.time.selectedOptions[0]?.disabled && !(Number(wanted.slice(0, 2)) < nowHour)) {
-      els.time.value = [...els.time.options].find((o) => !o.disabled && o.value > wanted)?.value
-        ?? [...els.time.options].find((o) => !o.disabled)?.value ?? '';
-      text = 'Court ' + court + ' at ' + wanted + ' is already booked'
-        + (els.time.value ? '; the next free hour is selected. If the paper sheet disagrees, choose “The sheet doesn\'t match the app”.' : '.');
-    }
-    const cells = onCourt.filter((c) => span(els.time.value || '00:00').includes(c.time));
-    const where = 'Court ' + court + ' at ' + (cells.find((c) => c.state !== 'UNKNOWN') || { time: els.time.value }).time;
-    if (grid && !grid.published) text = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
-    else if (!text && cells.some((c) => c.pendingReports)) text = "Another player's report for " + where + ' is being checked.';
-    else if (!text && cells.some((c) => c.state === 'OBSERVED_BLANK')) text = where + ' was last seen blank on the sheet.';
-    else if (!text && check && els.time.value) {
-      text = 'Court ' + court + ' at ' + els.time.value + (booked.has(els.time.value) ? ' is booked in the app.' : ' is free in the app.');
-    }
-    els.slotState.textContent = text;
+    return '';
   }
 
-  /** Court and hour choices follow the selected venue. */
-  function fillVenue() {
-    const v = venue();
-    const court = els.court.value;
-    const time = els.time.value;
-    els.court.innerHTML = '';
-    for (let c = 1; c <= v.courtCount; c++) els.court.add(new Option('Court ' + c, c));
-    els.time.innerHTML = '';
-    for (let h = Number(v.opens.slice(0, 2)); h < CW.endHour(v.closes); h++) {
-      const t = String(h).padStart(2, '0') + ':00';
-      const option = new Option(h < nowHour ? t + ' (ended)' : t, t);
-      option.disabled = h < nowHour;
-      els.time.add(option);
+  /**
+   * Outlines the chosen slot on the grid and says what is known about it, with `note` under it. Slots that cannot be
+   * chosen stay focusable for the arrow keys but are marked aria-disabled. A choice that a live update or a new play
+   * type makes impossible is cleared, with the reason.
+   */
+  function showPick(note = '') {
+    if (!sheet) return;
+    if (!sheet.published) {
+      els.slotState.textContent = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
+      return;
     }
-    if (court) els.court.value = court;
-    // Keep the chosen hour; otherwise start at the current hour, the one a player at the courts most likely signed.
-    els.time.value = time || String(nowHour).padStart(2, '0') + ':00';
-    if (!els.time.value || els.time.selectedOptions[0].disabled) {
-      els.time.value = [...els.time.options].find((o) => !o.disabled)?.value ?? '';
+    if (pick.time && refusal(pick.court, pick.time)) {
+      note = 'Court ' + pick.court + ' at ' + pick.time + ' ' + refusal(pick.court, pick.time) + '.';
+      pick = { court: null, time: null };
     }
+    const chosen = pick.time ? span(pick.time) : [];
+    for (const button of els.grid.querySelectorAll('button.cell')) {
+      const court = Number(button.dataset.court);
+      const time = button.dataset.time;
+      const on = court === pick.court && chosen.includes(time);
+      button.closest('td').classList.toggle('picked', on);
+      button.setAttribute('aria-pressed', on);
+      button.setAttribute('aria-disabled', ended(time) || (!checking() && isBooked(court, time)));
+    }
+    let text = '<span class="muted">' + (checking() ? 'Select the slot that looks wrong.' : 'Nothing selected yet.') + '</span>';
+    if (pick.time) {
+      const end = String(Number(pick.time.slice(0, 2)) + chosen.length).padStart(2, '0') + ':00';
+      const cells = chosen.map((t) => cellAt(pick.court, t));
+      const known = cells.some((c) => c.pendingReports) ? "Another player's report for this slot is being checked."
+        : cells.some((c) => c.state === 'OBSERVED_BLANK') ? 'An administrator last saw this line blank on the sheet.'
+          : checking() ? (isBooked(pick.court, pick.time) ? 'Booked in the app.' : 'Free in the app.') : '';
+      text = '<strong>Court ' + pick.court + ' · ' + pick.time + '–' + end + '</strong>' + (known ? ' <span class="muted">' + known + '</span>' : '');
+    }
+    els.slotState.innerHTML = text + (note ? '<span class="note">' + CW.escape(note) + '</span>' : '');
+  }
+
+  /** One button per venue; the chosen one is pressed. */
+  function renderVenues() {
+    els.venue.innerHTML = venues.map((v) => '<button type="button" class="secondary" data-venue="' + CW.escape(v.slug)
+      + '" aria-pressed="' + (v.slug === slug) + '">' + CW.escape(v.name) + '</button>').join('');
   }
 
   /** Inputs for `count` players; values typed so far are kept when players are added or removed. */
@@ -224,7 +229,9 @@
     els.intro.textContent = check ? "The paper sheet and the app disagree? Choose the court and hour and send a photo of today's "
       + "sheet from the courts. An administrator compares it with the app and fixes the app." : INTRO;
     els.submit.textContent = check ? 'Send to an administrator' : 'Send report';
-    showSlotState();
+    document.getElementById('pickLabel').textContent = check ? 'Select the court and hour that looks wrong'
+      : 'Select the court and hour you signed';
+    showPick();
   }
 
   const OPEN = ['PENDING_PROCESSING', 'PENDING_REVIEW', 'CONFLICT'];
@@ -313,7 +320,7 @@
     document.getElementById('doneWhat').textContent = report.venueName + ' · Court ' + report.court + ' · '
       + hour(start) + '–' + end + ' today.' + (confirmed ? ' It now shows as booked on every open page.' : '');
     const sessions = confirmed ? await CW.api('/api/sessions/mine').catch(() => []) : [];
-    const session = sessions.find((s) => s.venue === els.venue.value && s.court === report.court
+    const session = sessions.find((s) => s.venue === slug && s.court === report.court
       && s.startTime.slice(0, 5) === report.startTime.slice(0, 5));
     const next = document.getElementById('doneNext');
     if (!confirmed) {
@@ -324,7 +331,7 @@
     } else if (session) {
       next.textContent = 'No check-in needed: this session was confirmed after it started, or not every player has an account.';
     }
-    document.getElementById('doneSheet').href = 'venue.html?v=' + encodeURIComponent(els.venue.value);
+    document.getElementById('doneSheet').href = 'venue.html?v=' + encodeURIComponent(slug);
     document.getElementById('form').hidden = true;
     document.getElementById('done').hidden = false;
     window.scrollTo(0, 0);
@@ -379,14 +386,31 @@
   document.getElementById('doneBack').addEventListener('click', () => {
     const from = document.referrer ? new URL(document.referrer) : null;
     if (from && from.origin === location.origin && !/\/(login|report|set-password)\.html$/.test(from.pathname)) location.href = from.href;
-    else location.href = 'venue.html?v=' + encodeURIComponent(els.venue.value);
+    else location.href = 'venue.html?v=' + encodeURIComponent(slug);
   });
   els.playType.addEventListener('change', renderPlayers);
-  for (const id of ['venue', 'court', 'time', 'playType', 'hours']) els[id].addEventListener('change', showSlotState);
+  for (const id of ['playType', 'hours']) els[id].addEventListener('change', () => showPick());
   document.querySelectorAll('input[name="mode"]').forEach((radio) => radio.addEventListener('change', applyMode));
   els.addPlayer.addEventListener('click', () => { count++; renderPlayers(); });
   els.removePlayer.addEventListener('click', () => { count--; renderPlayers(); });
-  els.venue.addEventListener('change', () => { fillVenue(); history.replaceState(null, '', '?v=' + els.venue.value); });
+  els.venue.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-venue]');
+    if (!button || button.dataset.venue === slug) return;
+    slug = button.dataset.venue;
+    pick = { court: null, time: null };
+    renderVenues();
+    history.replaceState(null, '', '?v=' + encodeURIComponent(slug));
+    reloadSheet();
+  });
+  els.grid.addEventListener('click', (event) => {
+    const button = event.target.closest('button.cell');
+    if (!button) return;
+    const court = Number(button.dataset.court);
+    const time = button.dataset.time;
+    const why = refusal(court, time);
+    if (!why) pick = { court, time };
+    showPick(why ? 'Court ' + court + ' at ' + time + ' ' + why + '.' : '');
+  });
   els.photo.addEventListener('change', () => {
     synthetic = null;
     els.photoNote.textContent = '';
@@ -394,8 +418,8 @@
   });
   els.makePhoto.addEventListener('click', async () => {
     try {
-      synthetic = await SyntheticPhoto.create({ venue: els.venue.value, name: user.fullName, permit: user.permitNumber,
-        court: els.court.value, time: els.time.value });
+      synthetic = await SyntheticPhoto.create({ venue: slug, name: user.fullName, permit: user.permitNumber,
+        court: pick.court, time: pick.time });
       showPreview(synthetic);
       els.photoNote.textContent = "Synthetic photo ready: today's " + venue().name + ' sheet QR code with your line.';
     } catch (e) {
@@ -406,13 +430,13 @@
   document.getElementById('form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const check = checking();
-    if (!els.time.value) return CW.show(els.message, 'Choose a court hour first.', false);
+    if (!pick.time) return CW.show(els.message, 'Select the court and hour on the sheet first.', false);
     const photo = synthetic || els.photo.files[0];
     if (!photo) return CW.show(els.message, "Take a photo of today's sheet with its QR code first.", false);
     // Most wrong times are slips: one last look before anything is sent.
-    const hours = !check && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1;
-    const slot = 'Court ' + els.court.value + ', ' + els.time.value + '–'
-      + String(Number(els.time.value.slice(0, 2)) + hours).padStart(2, '0') + ':00, ' + venue().name;
+    const hours = hoursPlayed();
+    const slot = 'Court ' + pick.court + ', ' + pick.time + '–'
+      + String(Number(pick.time.slice(0, 2)) + hours).padStart(2, '0') + ':00, ' + venue().name;
     const answer = await CW.dialog(check
       ? '<h2>Send this to an administrator?</h2><p>' + CW.escape(slot + '.') + '</p>'
       : '<h2>Is this the line you signed?</h2><p>' + CW.escape(slot + '.') + '</p><p class="muted">Choose the same court and time '
@@ -424,9 +448,9 @@
       // Where the player is right now: reports are only accepted from inside the venue area.
       const position = await CW.askLocation({ venue: venue(), purpose: 'send your report' });
       const form = new FormData();
-      form.append('venue', els.venue.value);
-      form.append('court', els.court.value);
-      form.append('startTime', els.time.value);
+      form.append('venue', slug);
+      form.append('court', pick.court);
+      form.append('startTime', pick.time);
       form.append('latitude', position.latitude);
       form.append('longitude', position.longitude);
       if (check) {
@@ -472,13 +496,14 @@
     CW.reloadOnNewDay(today);
     els.demoPhoto.hidden = !cfg.demoMode;
     venues = (await CW.api('/api/public/venues')).map((card) => card.venue);
-    for (const v of venues) els.venue.add(new Option(v.name, v.slug));
+
     // Coming from a slot on a venue page or a kiosk QR code: preselect the venue, court, and time.
     const params = new URLSearchParams(location.search);
-    if (params.get('v') && venues.some((v) => v.slug === params.get('v'))) els.venue.value = params.get('v');
-    fillVenue();
-    if (params.get('court')) els.court.value = params.get('court');
-    if (params.get('time')) els.time.value = params.get('time');
+    slug = venues.some((v) => v.slug === params.get('v')) ? params.get('v') : venues[0].slug;
+    if (params.get('court') && params.get('time')) pick = { court: Number(params.get('court')), time: params.get('time') };
+    renderVenues();
+    reloadSheet = CourtGrid.mount({ gridEl: els.grid, statusEl: els.gridStatus, venue: () => slug, date: () => today,
+      now: () => String(nowHour).padStart(2, '0') + ':00', clickable: true, onLoad: (grid) => { sheet = grid; showPick(); } });
     renderPlayers();
     applyMode();
     await loadMine();

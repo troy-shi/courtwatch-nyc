@@ -18,7 +18,7 @@ window.CourtGrid = (() => {
     const focused = gridEl.contains(document.activeElement) && document.activeElement.matches('button.cell');
     if (focused) remember(gridEl, document.activeElement);
     let html = '<table class="grid"><thead><tr><th scope="col">Time</th>';
-    for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
+    for (const court of grid.courts) html += '<th scope="col"><span class="court-word">Court </span>' + court + '</th>';
     html += '</tr></thead><tbody>';
     for (const hour of grid.hours) {
       html += '<tr id="t' + hour + '"><th scope="row">' + hour + '</th>';
@@ -110,15 +110,15 @@ window.CourtGrid = (() => {
   }
 
   /**
-   * Loads one venue's grid for date() now and on every server push, then calls onLoad(grid);
-   * returns a function that reloads it (the kiosk calls it when the day changes). now() gives the server's clock
-   * time, so the current hour is marked and the sheet opens there.
+   * Loads venue()'s grid for date() now and on every server push, then calls onLoad(grid); returns a function that
+   * reloads it (the kiosk calls it when the day changes, the report page when another venue is chosen). now() gives the
+   * server's clock time, so the current hour is marked and the sheet opens there.
    */
   function mount({ gridEl, statusEl, venue, date, now = () => null, clickable = false, onLoad = () => {} }) {
     if (clickable) enableKeyboard(gridEl);
     let stream;
     const load = async () => {
-      const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/' + date());
+      const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue()) + '/schedules/' + date());
       render(grid, gridEl, clickable, now());
       onLoad(grid);
     };

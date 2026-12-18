@@ -46,7 +46,7 @@
         + (hour % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
     };
     const refresh = CourtGrid.mount({ gridEl: document.getElementById('grid'), statusEl: document.getElementById('status'),
-      venue: slug, date: () => server.today });
+      venue: () => slug, date: () => server.today });
     tick();
     setInterval(async () => {
       const latest = await CW.api('/api/public/config').catch(() => null);
