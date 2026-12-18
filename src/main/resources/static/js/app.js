@@ -61,24 +61,15 @@ const CW = (() => {
     return configPromise;
   }
 
-  // Per-viewer display choices (design version and language). Browser storage may be blocked; the defaults then apply.
+  // Per-viewer display choice (language). Browser storage may be blocked; the default then applies.
   function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function store(key, value) { try { localStorage.setItem(key, value); } catch { /* choice just isn't remembered */ } }
-
-  const DESIGNS = [['court', 'Night Court'], ['clean', 'Clean'], ['clay', 'Clay'], ['grass', 'Grass'], ['editorial', 'Editorial']];
-  const designParam = new URLSearchParams(location.search).get('design');
-  if (DESIGNS.some(([key]) => key === designParam)) store('cw-design', designParam);
-  function applyDesign(key) {
-    if (key && key !== 'court') document.documentElement.dataset.design = key;
-    else delete document.documentElement.dataset.design;
-  }
-  applyDesign(stored('cw-design'));
 
   // Chinese is an optional reading aid: English stays the source text, and in Chinese mode text nodes and a few
   // attributes are swapped for the entries below as pages render. Anything without an entry stays in English.
   const ZH = {
     'Courts': '场地', 'Report': '上报', 'Check in': '签到', 'Warnings': '警告', 'Admin': '管理', 'Sign in': '登录',
-    'Sign out': '退出', 'Your account': '我的账户', 'Design': '设计', 'Language': '语言',
+    'Sign out': '退出', 'Your account': '我的账户', 'Language': '语言',
     'Demo profile: synthetic test data and a test clock.': '演示模式：虚构的测试数据和可调的测试时钟。',
     'Find a court.': '找一个场地。',
     "Today's paper sheets for NYC permit courts, confirmed from players' photos. Every court needs a permit.":
@@ -470,19 +461,15 @@ const CW = (() => {
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
-  /** Footer with the design and language choices, added once per page. */
+  /** Footer with the language choice, added once per page. */
   function renderFooter() {
     if (document.querySelector('footer.site')) return;
     const footer = document.createElement('footer');
     footer.className = 'site';
-    const current = document.documentElement.dataset.design || 'court';
     footer.innerHTML = '<span>CourtWatch NYC</span><span class="actions">'
-      + '<label>Design <select id="designPick">' + DESIGNS.map(([key, name]) => '<option value="' + key + '"'
-        + (key === current ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>'
       + '<label>Language <select id="langPick"><option value="en">English</option><option value="zh"'
         + (lang === 'zh' ? ' selected' : '') + '>中文</option></select></label></span>';
     document.body.appendChild(footer);
-    footer.querySelector('#designPick').onchange = (event) => { store('cw-design', event.target.value); applyDesign(event.target.value); };
     footer.querySelector('#langPick').onchange = (event) => { store('cw-lang', event.target.value); location.reload(); };
   }
 

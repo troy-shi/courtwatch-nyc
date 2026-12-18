@@ -4,7 +4,7 @@
 
 ## 现在的状态（12-18 晚）
 
-- **Git**：在 `feature/first-working-version` 上做，工作区干净。12-17 之前的全部改动（到 83d8c9b）已推到 GitHub，并通过 PR #7 合并进 `main`。**12-18 的 6 个提交还没推**：da077b8、0e2c774、79743c6、f98dda6、fd2574c（个人主页、Settings 分页、首页美化、用地址加场地、简报），以及最新一个 "Give the venue, home and admin pages a cleaner, modern look"（三页现代样式）。要推就 push 分支，再开 PR 合并进 `main`。本地备份分支 `backup/before-scrub-2026-12-10` 可以删。
+- **Git**：在 `feature/first-working-version` 上做，工作区干净。12-17 之前的全部改动（到 83d8c9b）已推到 GitHub，并通过 PR #7 合并进 `main`。**12-18 的 7 个提交还没推**：da077b8、0e2c774、79743c6、f98dda6、fd2574c（个人主页、Settings 分页、首页美化、用地址加场地、简报），以及 "Give the venue, home and admin pages a cleaner, modern look"（三页现代样式）和 "Keep only the Night Court design"（删掉另外四套主题）。要推就 push 分支，再开 PR 合并进 `main`。本地备份分支 `backup/before-scrub-2026-12-10` 可以删。
 - **线上**：12-18 部署了 f98dda6 的代码（数据库没动，旧程序备份在服务器 `~/backups/2026-12-18-before-add-court/`）。370 Jay Street 和 6 MetroTech 的封面已换成用户给的真实照片（见下面）。
 - **测试**：106 个全过（12-18）。
 - 下面按日期记录做过的事；12-17 及以前的部分全部已提交、已部署（V26）。
@@ -36,6 +36,8 @@
 
 **12-18 深夜 管理员页同样改（已提交，没部署）**：`<body class="admin">`；各工具不再有框，用细线分开（第一个显示的没有线，用 `:nth-child(1 of …)`）；标签页改成文字 + 荧光绿下划线；To do 里签到表核对、待审核、有争议三栏空着时整栏隐藏，"Needs your attention" 写 "All clear."，警告那栏一直在（Warn a player）。全站 `button.danger` 改成红字红细边（不再是大块橙红），确认窗口里也一样。管理员页的链接和账号表里的名字用正文颜色。使用文档两份 To do 下加了一句。设计在 `docs/superpowers/specs/2026-12-18-admin-modern-design.md`。106 个测试全过，文件已复制进本地 8080。三页（场地页、首页、管理员页）已一起提交，还没推、没部署；使用文档里的截图都是旧样子。
 
+**12-18 深夜 只留 Night Court（已提交，没部署）**：用户看页脚 Design 菜单，觉得另外四套主题名字和颜色对不上（Grass 主色是紫色，Clean、Editorial 是风格词），决定只留 Night Court。删掉 `app.css` 里四套颜色和所有 `[data-design]` 规则，原来只在 Night Court 下生效的首页大图和卡片规则并进普通规则；`app.js` 删掉 DESIGNS、`?design=`、页脚 Design 菜单和"设计"翻译。旧链接带 `?design=grass` 也只显示 Night Court。首页、场地页、手机、浅色模式检查过，106 个测试全过，文件已复制进本地 8080。
+
 ## 工作规则（必须遵守）
 
 1. 提交和 PR 不加任何 Claude 署名（不加 Co-Authored-By，不加 "Generated with"）。
@@ -60,7 +62,7 @@
 - 上报：手机定位在场地半径（统一 150 m）内，照片里有**当天、这个场地**签到表上的签名二维码（`schedule/DailySheetCode`，HMAC(`COURTWATCH_SHEET_SECRET`)，ZXing 解码）。对上就确认，不对就 REJECTED 并写原因，照片坏了才转人工。不识别手写，不用 AI。签到表和 app 不一致时可发"签到表核对"给管理员，管理员看照片决定怎么改、要不要警告。
 - 只有开场前确认的场次要签到。开场前取消不记警告；没签到记待处理警告；确认的警告满 3 条暂停上报 7 天；每条可申诉一次。
 - 场地：Fort Greene Park、**6 MetroTech Center**（教室所在楼，V15，永久保留）和 **370 Jay Street**（V23）。（线上原来的 Home Test 已在 12-17 重建时去掉。）
-- 最终设计：Night Court。
+- 最终设计：Night Court，也是唯一的设计（12-18 用户决定删掉另外四套主题和页脚的 Design 菜单，页脚只剩语言切换）。
 
 ## 运行
 

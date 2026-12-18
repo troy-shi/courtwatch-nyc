@@ -1,7 +1,6 @@
 /*
- * Shared styles for every page. Five design versions are chosen with data-design on <html>
- * (court, clean, clay, grass, editorial; court when unset). Each is dark by default and light when
- * the browser asks for light. Pages only use the tokens below.
+ * Shared styles for every page: the Night Court design, dark by default and light when the browser asks
+ * for light. Pages only use the tokens below.
  */
 :root {
   color-scheme: light dark;
@@ -22,76 +21,6 @@
     --confirmed: #2f7d55; --blank: #e6f5cf; --unknown: #eef0ee; --free-mark: #9ccf3c;
     --danger: #a33a22; --ok-bg: #e2f2e8; --error-bg: #f8e3dc; --banner: #f0f7e1;
     --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .06);
-  }
-}
-
-/* Clean: calm neutrals and a blue accent; cards in a grid with the photo on top. */
-:root[data-design="clean"] {
-  --bg: #0f1115; --panel: #171a20; --field: #12151a; --text: #eef1f5; --muted: #9aa3ad; --line: #262b33;
-  --soft: #1d2128; --soft-strong: #272c35; --accent: #4f8cff; --accent-ink: #ffffff; --accent-text: #7aa8ff;
-  --confirmed: #3b6fe0; --blank: #1d4038; --unknown: #171a20; --free-mark: #34c3a0;
-  --banner: #1a2030; --ok-bg: #133024; --error-bg: #3a1d1d;
-  --radius: 14px; --radius-lg: 18px; --display-weight: 750; --display-tracking: -.03em;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-design="clean"] {
-    --bg: #f6f7f9; --panel: #ffffff; --field: #ffffff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
-    --soft: #f3f4f6; --soft-strong: #e5e7eb; --accent: #2563eb; --accent-ink: #ffffff; --accent-text: #1d4ed8;
-    --confirmed: #2563eb; --blank: #d1fae5; --unknown: #f3f4f6; --free-mark: #10b981;
-    --danger: #b42318; --banner: #eef2ff; --ok-bg: #e7f6ec; --error-bg: #fdecea;
-  }
-}
-
-/* Clay: warm terracotta, like a clay court; wide cards with a photo banner. */
-:root[data-design="clay"] {
-  --bg: #1a120e; --panel: #241914; --field: #1d1410; --text: #f6ede6; --muted: #c0a999; --line: #3a2a21;
-  --soft: #2c1f18; --soft-strong: #3a2a21; --accent: #e0703f; --accent-ink: #ffffff; --accent-text: #f08a5d;
-  --confirmed: #c65a2e; --blank: #2f4a2c; --conflict: #d9a21b; --conflict-text: #1a120e; --unknown: #22180f; --free-mark: #8fcf6a;
-  --banner: #2c1f18; --ok-bg: #233320; --error-bg: #3d1a17;
-  --radius: 10px; --radius-lg: 18px; --font-display: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
-  --display-weight: 800; --display-tracking: -.02em;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-design="clay"] {
-    --bg: #f7efe7; --panel: #fffaf5; --field: #ffffff; --text: #2b1a12; --muted: #7a6152; --line: #e8d8ca;
-    --soft: #f3e6da; --soft-strong: #ead9ca; --accent: #c4552a; --accent-ink: #ffffff; --accent-text: #a8461f;
-    --confirmed: #c4552a; --blank: #dfeed6; --unknown: #f1e7de; --free-mark: #4f8f37;
-    --danger: #a33a22; --banner: #fbe9dc; --ok-bg: #e6f2df; --error-bg: #f9e1da;
-  }
-}
-
-/* Grass: deep green with a purple accent and serif headings, like a grass-court club. */
-:root[data-design="grass"] {
-  --bg: #0b1410; --panel: #10201a; --field: #0d1a15; --text: #f1f5f2; --muted: #a3b5aa; --line: #1f3a2e;
-  --soft: #142a21; --soft-strong: #1d3a2d; --accent: #9b6ce0; --accent-ink: #ffffff; --accent-text: #bfa0f2;
-  --confirmed: #7a4fc0; --blank: #1d4a33; --unknown: #0f1c17; --free-mark: #9be07a;
-  --banner: #142a21;
-  --radius: 8px; --radius-lg: 14px; --font-display: Georgia, "Times New Roman", serif; --display-weight: 700; --display-tracking: -.01em;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-design="grass"] {
-    --bg: #f4f7f2; --panel: #ffffff; --field: #ffffff; --text: #11241a; --muted: #5b6e62; --line: #d9e3dc;
-    --soft: #edf3ee; --soft-strong: #dfe9e2; --accent: #4b2a86; --accent-ink: #ffffff; --accent-text: #4b2a86;
-    --confirmed: #4b2a86; --blank: #d7efdf; --unknown: #eef2ef; --free-mark: #3f9d5a;
-    --danger: #a33a22; --banner: #ece6f6; --ok-bg: #e2f2e8; --error-bg: #f8e3dc;
-  }
-}
-
-/* Editorial: paper and ink, serif headings, thin rules and a list instead of cards. */
-:root[data-design="editorial"] {
-  --bg: #141310; --panel: #1b1a16; --field: #17160f; --text: #efe9dc; --muted: #a59f91; --line: #33302a;
-  --soft: #201f1a; --soft-strong: #2b2923; --accent: #e05a3a; --accent-ink: #ffffff; --accent-text: #ef7a5d;
-  --confirmed: #c0573c; --blank: #2c4436; --conflict: #c99a1e; --conflict-text: #141310; --unknown: #1a1915; --free-mark: #8fbf86;
-  --banner: #201f1a;
-  --radius: 4px; --radius-lg: 6px; --round: 3px; --shadow: none; --font-display: Georgia, "Times New Roman", serif;
-  --display-weight: 700; --display-tracking: -.02em;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-design="editorial"] {
-    --bg: #f5f1e8; --panel: #fffdf7; --field: #fffdf7; --text: #1d1b16; --muted: #6f695c; --line: #d8d0bd;
-    --soft: #efe9dc; --soft-strong: #e5dccb; --accent: #a8452b; --accent-ink: #ffffff; --accent-text: #a8452b;
-    --confirmed: #a8452b; --blank: #dde8d6; --unknown: #efe9dc; --free-mark: #6a9a62;
-    --danger: #a33a22; --banner: #f3e7d6; --ok-bg: #e4eedc; --error-bg: #f6e0d6;
   }
 }
 
@@ -361,41 +290,26 @@ h2[data-count]:not([data-count=""])::after { content: attr(data-count); margin-l
 body.home main, body.home footer.site { max-width: 1000px; }
 /* Single-task pages (sign in, set password, report, check in, warnings, account) read best in one narrow column. */
 body.narrow main, body.narrow footer.site { max-width: 680px; }
-.hero-home { padding: 24px 0 6px; }
-.hero-home h1 { font-size: clamp(2.6rem, 8vw, 4.2rem); line-height: .95; margin: 0 0 12px; }
-/* Night Court home: the hero sits on a photo of a public court under the Williamsburg Bridge (img/courts-nyc.jpg). The photo fills the right of the hero and fades into the dark on the
-   left, where the text is. The hero keeps dark tokens in light mode too, since its text is always on the photo. */
-:root:not([data-design]) .hero-home {
+/* The home hero sits on a photo of a public court under the Williamsburg Bridge (img/courts-nyc.jpg). The photo fills the right of the hero
+   and fades into the dark on the left, where the text is. The hero keeps dark tokens in light mode too, since its text is always on the photo. */
+.hero-home {
   --text: #f2f5f3; --muted: #c9d3cd; --accent-text: #c8f25a; --panel: rgba(13, 18, 16, .66); --field: rgba(13, 18, 16, .66);
   --line: rgba(255, 255, 255, .2); --soft: rgba(255, 255, 255, .1); --soft-strong: rgba(255, 255, 255, .18);
   color-scheme: dark; position: relative; isolation: isolate; overflow: hidden; color: var(--text); background: #0d1210;
-  border-radius: var(--radius-lg); padding: 52px 40px 34px; margin-bottom: 8px; box-shadow: var(--shadow);
+  border-radius: var(--radius-lg); padding: 34px 36px 28px; margin-bottom: 8px; box-shadow: var(--shadow);
 }
-:root:not([data-design]) .hero-home::before, :root:not([data-design]) .hero-home::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
-:root:not([data-design]) .hero-home::before { inset: 0 0 0 36%; background: url(../img/courts-nyc.jpg) 60% 58% / cover no-repeat;
+.hero-home > * { max-width: 620px; }
+.hero-home h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); line-height: .95; margin: 0 0 8px; }
+.hero-home .lead { font-size: 1rem; margin-bottom: 18px; max-width: 44ch; }
+.hero-home::before, .hero-home::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+.hero-home::before { inset: 0 0 0 36%; background: url(../img/courts-nyc.jpg) 60% 58% / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%);
   transform-origin: 70% 30%; animation: hero-zoom 7s ease-out both; }
-:root:not([data-design]) .hero-home::after { inset: 0; background: linear-gradient(90deg, rgba(13, 18, 16, .92) 0%, rgba(13, 18, 16, .6) 48%, rgba(13, 18, 16, 0) 80%),
+.hero-home::after { inset: 0; background: linear-gradient(90deg, rgba(13, 18, 16, .92) 0%, rgba(13, 18, 16, .6) 48%, rgba(13, 18, 16, 0) 80%),
   linear-gradient(0deg, rgba(13, 18, 16, .55), transparent 40%); }
-:root:not([data-design]) .hero-home { padding: 34px 36px 28px; }
-:root:not([data-design]) .hero-home h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); margin-bottom: 8px; }
-:root:not([data-design]) .hero-home .lead { font-size: 1rem; margin-bottom: 18px; }
-:root:not([data-design]) .hero-home > * { max-width: 620px; }
-:root:not([data-design]) .hero-home .lead { max-width: 44ch; }
-
-:root:not([data-design]) .hero-home .search-row input { backdrop-filter: blur(8px); }
+.hero-home .search-row input { backdrop-filter: blur(8px); }
 @keyframes hero-zoom { from { transform: scale(1.07); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-design]) .hero-home::before { animation: none; } }
-/* Night Court cards have no box: a rounded photo, then the name, facts and today's strip on the page itself. */
-:root:not([data-design]) .venues { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 36px 24px; }
-:root:not([data-design]) .venue-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; min-height: 0; background: none; border: 0;
-  border-radius: 0; box-shadow: none; overflow: visible; }
-:root:not([data-design]) .venue-card .cover, :root:not([data-design]) .venue-card img.cover { height: auto; min-height: 0; aspect-ratio: 16 / 10;
-  border-radius: var(--radius-lg); transition: filter .2s; }
-:root:not([data-design]) .venue-card:hover .cover { filter: brightness(1.12); }
-:root:not([data-design]) .venue-card .body { padding: 14px 2px 0; }
-:root:not([data-design]) .venue-card h2 { font-size: 1.35rem; }
-:root:not([data-design]) .venue-card h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .hero-home::before { animation: none; } }
 .lead { color: var(--muted); font-size: 1.1rem; margin: 0 0 20px; max-width: 52ch; }
 .search-row { display: flex; gap: 8px; margin: 0; }
 .search-row input { flex: 1; min-width: 0; border-radius: var(--round); padding: 10px 18px; }
@@ -411,16 +325,16 @@ button.near:hover { color: var(--text); }
 .courts-head h2 { margin: 0; font-size: 1.6rem; font-weight: var(--display-weight); }
 .key-legend { margin: 0; color: var(--muted); }
 
-.venues { display: grid; gap: 16px; }
-.venue-card { display: grid; grid-template-columns: 280px 1fr; background: var(--panel); border: 1px solid var(--line);
-  border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); }
-/* Side-by-side cards take their height from the text, not from a tall photo: the photo adds no height, then fills the row. */
-.venue-card { min-height: 230px; }
-.venue-card img.cover, .venue-card .cover { width: 100%; height: 0; min-height: 100%; object-fit: cover; object-position: center 72%;
-  background: var(--soft); display: block; }
-.venue-card .body { padding: 18px 20px 20px; min-width: 0; }
-.venue-card h2 { margin: 0 0 2px; font-size: 1.5rem; font-weight: var(--display-weight); }
+/* Court cards have no box: a rounded photo, then the name, facts and today's strip on the page itself. */
+.venues { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 36px 24px; }
+.venue-card { position: relative; display: grid; grid-template-rows: auto 1fr; }
+.venue-card img.cover, .venue-card .cover { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: center 72%;
+  background: var(--soft); border-radius: var(--radius-lg); transition: filter .2s; }
+.venue-card:hover .cover { filter: brightness(1.12); }
+.venue-card .body { padding: 14px 2px 0; min-width: 0; }
+.venue-card h2 { margin: 0 0 2px; font-size: 1.35rem; font-weight: var(--display-weight); }
 .venue-card h2 a { color: inherit; text-decoration: none; }
+.venue-card h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .facts { margin: 4px 0 0; font-size: .9rem; color: var(--muted); }
 .facts span + span::before { content: " · "; color: var(--muted); font-weight: 400; }
 .facts span { white-space: nowrap; }
@@ -438,12 +352,10 @@ button.near:hover { color: var(--text); }
 /* A venue without a photo shows a drawn court instead of an empty block. */
 .venue-card div.cover { background: var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cg fill='none' stroke='%23889990' stroke-opacity='.6' stroke-width='1.2'%3E%3Crect x='6' y='6' width='108' height='48'/%3E%3Cpath d='M6 12h108M6 48h108M60 6v48M31 12v36M89 12v36M31 30h58'/%3E%3C/g%3E%3C/svg%3E") center / 60% auto no-repeat; }
 /* The whole card opens the court sheet; links inside it (directions, hours) stay clickable on top. */
-.venue-card { position: relative; }
 .venue-card h2 a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .venue-card .body a:not(h2 a) { position: relative; z-index: 2; }
 .venue-card h2 a:focus-visible { outline: none; }
 .venue-card:has(h2 a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.venue-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 /* Loading placeholder: grey blocks where the photo, name, and hours will be, with a slow shimmer. */
 .venue-card.skeleton .cover { background: var(--soft); }
 .venue-card.skeleton i { display: block; height: 18px; margin: 4px 0 16px; border-radius: 6px; background: var(--soft-strong); }
@@ -534,21 +446,6 @@ table.grid tr.focus th { background: var(--accent); color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .pulse, .progress li.active::before { animation: none; } }
 
 /* Layout differences between the design versions. */
-[data-design="clean"] .venues { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-[data-design="clean"] .venue-card { grid-template-columns: 1fr; }
-[data-design="clean"] .venue-card .cover, [data-design="clean"] .venue-card img.cover { height: 190px; min-height: 0; }
-[data-design="clay"] .venue-card { grid-template-columns: 1fr; }
-[data-design="clay"] .venue-card .cover, [data-design="clay"] .venue-card img.cover { height: 240px; min-height: 0; }
-[data-design="clay"] .hero-home h1, [data-design="clay"] .how h2 { text-transform: uppercase; }
-[data-design="grass"] .venue-card { grid-template-columns: 1fr 300px; }
-[data-design="grass"] .venue-card .cover { order: 2; }
-[data-design="grass"] header { border-bottom: 3px solid var(--accent); }
-[data-design="editorial"] header { border-bottom: 3px double var(--line); }
-[data-design="editorial"] .venue-card { grid-template-columns: 160px 1fr; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding-top: 16px; }
-[data-design="editorial"] .venue-card .cover, [data-design="editorial"] .venue-card img.cover { height: 160px; min-height: 0; border-radius: var(--radius); }
-[data-design="editorial"] .venue-card .body { padding: 0 0 8px 18px; }
-[data-design="editorial"] .steps li { background: none; border: 0; border-top: 2px solid var(--text); border-radius: 0; padding: 14px 0 0; }
-[data-design="editorial"] .lead { font-family: var(--font-display); font-style: italic; }
 
 @media (max-width: 640px) {
   main { padding: 16px; }
@@ -566,19 +463,15 @@ table.grid tr.focus th { background: var(--accent); color: var(--accent-ink); }
   button.near { margin: 4px 0 0; }
   .steps { grid-template-columns: 1fr; gap: 20px; }
   .share { display: none; }
-  .venue-card, [data-design] .venue-card { grid-template-columns: 1fr; }
-  .venue-card .cover, .venue-card img.cover, [data-design] .venue-card .cover, [data-design] .venue-card img.cover { height: 170px; min-height: 0; order: 0; }
-  [data-design="editorial"] .venue-card .body { padding: 12px 0 8px; }
-  .venue-card .body { padding: 14px 16px 16px; }
   /* The caption wraps to more lines on a phone, so the photo grows to keep the name on the picture. */
   .hero img { height: 360px; }
   .hero .caption { padding: 40px 18px 18px; }
   .hero .facts { font-size: .88rem; }
   /* Phone: the photo is a band across the top that fades into the dark, and the text starts under the face. */
-  :root:not([data-design]) .hero-home { padding: 120px 18px 20px; }
-  :root:not([data-design]) .hero-home::before { inset: 0 0 auto 0; height: 190px; background-position: 50% 22%;
+  .hero-home { padding: 120px 18px 20px; }
+  .hero-home::before { inset: 0 0 auto 0; height: 190px; background-position: 50% 22%;
     -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
-  :root:not([data-design]) .hero-home::after { background: linear-gradient(180deg, rgba(13, 18, 16, 0) 30%, rgba(13, 18, 16, .7) 62%); }
+  .hero-home::after { background: linear-gradient(180deg, rgba(13, 18, 16, 0) 30%, rgba(13, 18, 16, .7) 62%); }
 }
 
 /*
