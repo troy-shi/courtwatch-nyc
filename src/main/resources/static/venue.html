@@ -11,41 +11,45 @@
 <header></header>
 <main>
   <p class="back"><a href="index.html">← All courts</a></p>
+  <!-- No boxes on this page: photo, one line about the place, the sheet, then "Usually busy", separated by space. -->
   <section class="hero" id="hero" hidden>
     <img alt="" id="cover">
     <div class="caption">
-      <h1 id="name"></h1>
-      <ul class="facts" id="facts"></ul>
+      <div>
+        <h1 id="name"></h1>
+        <p class="facts" id="facts"></p>
+      </div>
+      <a class="button" id="reportLink" href="report.html" hidden>Report a booking here</a>
+      <a class="button" id="printLink" href="sheet.html" hidden>Print the paper sheet</a>
     </div>
   </section>
-  <section class="panel">
-    <p id="description"></p>
-    <p class="muted">Confirmed bookings come from players' photos of the paper sheet. "Available" means an administrator saw the row blank;
-      a slot without any report is unknown, not free.
-      <a id="kiosk" href="kiosk.html">Open the kiosk view</a></p>
-  </section>
-  <section class="panel">
+  <p class="about" id="description"></p>
+  <section class="sheet">
     <div class="sheet-head">
-      <h2>Court sheet</h2>
+      <h2>Court sheet <span id="sheetDate"></span></h2>
       <span class="live" id="status" role="status">Loading…</span>
     </div>
-    <p id="reportRow" hidden><a class="button" id="reportLink" href="report.html">Report a booking here</a></p>
-    <p id="printRow" hidden><a class="button" id="printLink" href="sheet.html">Print the paper sheet</a></p>
-    <p class="muted">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
-    <p class="muted" id="hint" hidden>Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.</p>
-    <p id="empty" hidden>No bookings reported here yet today. A dot means nobody has reported that slot; it may still be taken on the paper sheet.</p>
+    <p class="muted" id="empty" hidden>No bookings reported yet today.</p>
     <div class="grid-wrap scroll" id="grid"></div>
     <p id="publishRow" hidden><button type="button" id="publish">Publish this sheet</button> <span class="message" id="publishMessage"></span></p>
     <div class="legend">
-      <span style="--swatch: var(--confirmed)">Confirmed booking</span>
-      <span style="--swatch: var(--free-mark)">Available (seen blank)</span>
+      <span style="--swatch: var(--confirmed)">Booked</span>
+      <span style="--swatch: var(--free-mark)">Available</span>
       <span style="--swatch: var(--conflict)">Conflict</span>
-      <span class="checking" style="--swatch: var(--accent)">Checking photo (a report is being checked)</span>
-      <span style="--swatch: var(--unknown-mark)">Unknown (no report yet)</span>
+      <span class="checking" style="--swatch: var(--accent)">Checking photo</span>
+      <span class="unknown">No report yet</span>
     </div>
+    <details class="how-sheet">
+      <summary>How this sheet works</summary>
+      <p>Only today's sheet is shown: these courts are booked on the day, at the courts. Bookings come from players' photos of
+        the paper sheet. "Available" means an administrator saw the row blank; an empty slot nobody has reported may still be
+        taken on paper.</p>
+      <p id="hint" hidden>Select a slot to report it or to see who booked it. With a keyboard, the arrow keys move between slots.</p>
+      <p><a id="kiosk" href="kiosk.html">Open the kiosk view</a></p>
+    </details>
   </section>
   <!-- Historical filling trends: which hours are usually busy on this weekday, from past published sheets. -->
-  <section class="panel" id="busy" hidden>
+  <section class="busy-section" id="busy" hidden>
     <h2 id="busyTitle"></h2>
     <p class="muted" id="busyNote"></p>
     <ol class="busy" id="busyBars"></ol>
@@ -128,9 +132,9 @@
     document.title = venue.name + ' · CourtWatch NYC';
     document.getElementById('name').textContent = venue.name;
     const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + venue.latitude + ',' + venue.longitude;
-    document.getElementById('facts').innerHTML = ['<li>' + CW.escape(venue.address) + '</li>', '<li>' + venue.courtCount + ' courts</li>',
-      '<li>' + venue.opens.slice(0, 5) + '–' + CW.clock(venue.closes) + '</li>', '<li>Permit required</li>',
-      '<li><a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></li>'].join('');
+    document.getElementById('facts').innerHTML = [CW.escape(venue.address), venue.courtCount + ' courts',
+      venue.opens.slice(0, 5) + '–' + CW.clock(venue.closes), 'Permit required'].map((f) => '<span>' + f + '</span>').join(' ')
+      + ' <a class="directions" href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a>';
     document.getElementById('description').textContent = venue.description;
     if (venue.coverImage) document.getElementById('cover').src = venue.coverImage;
     document.getElementById('hero').hidden = false;
@@ -139,6 +143,8 @@
     document.getElementById('printLink').href = 'sheet.html?v=' + encodeURIComponent(slug);
     const cfg = await CW.config();
     today = cfg.today;
+    document.getElementById('sheetDate').textContent = new Date(today + 'T12:00').toLocaleDateString('en-US',
+      { weekday: 'short', month: 'short', day: 'numeric' });
     CW.reloadOnNewDay(today);
     // An administrator can publish today's missing sheet right here.
     const publishRow = document.getElementById('publishRow');
@@ -157,8 +163,8 @@
         document.getElementById('hint').hidden = !grid.published;
         document.getElementById('empty').hidden = !grid.published
           || grid.cells.some((c) => c.state !== 'UNKNOWN' || c.pendingReports || c.conflictingReports);
-        document.getElementById('reportRow').hidden = !grid.published || admin;
-        document.getElementById('printRow').hidden = !admin;
+        document.getElementById('reportLink').hidden = !grid.published || admin;
+        document.getElementById('printLink').hidden = !admin;
         publishRow.hidden = grid.published || !admin;
       } });
     const busy = () => loadBusy(cfg.now).catch(() => { document.getElementById('busy').hidden = true; });

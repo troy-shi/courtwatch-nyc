@@ -7,7 +7,7 @@
   <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="admin">
 <header></header>
 <main>
   <h1>Administration</h1>
@@ -344,7 +344,7 @@
       [c.warnings, 'warning or appeal to decide', 'warnings and appeals to decide', 'warningsPanel']].filter((row) => row[0]);
     $('inbox').innerHTML = rows.length ? rows.map(([n, one, many, id, note]) => '<li><a href="#' + id + '"><strong>'
       + n + ' ' + (n === 1 ? one : many) + '</strong></a>' + (note ? ' <span class="muted">' + note + '</span>' : '') + '</li>').join('')
-      : '<li class="muted">Nothing waiting. New items appear here and as a number on the Admin link at the top of every page.</li>';
+      : '<li class="all-clear"><strong>All clear.</strong> <span class="muted">New items appear here and as a number on the Admin link at the top of every page.</span></li>';
   }
 
   /**
@@ -393,6 +393,8 @@
   function renderReports(items, listId, approveLabel, emptyText) {
     for (const item of items) shown.set(String(item.report.id), item);
     showCount(listId, items.length);
+    // An empty review list is not shown at all; "Needs your attention" says when nothing waits.
+    $(listId).closest('section').hidden = !items.length;
     $(listId).innerHTML = items.length ? items.map((item) => {
       const r = item.report;
       const check = r.source === 'SHEET_CHECK';

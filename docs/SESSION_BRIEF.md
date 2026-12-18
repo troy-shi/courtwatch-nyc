@@ -1,16 +1,19 @@
 # CourtWatch NYC 新会话简报
 
-新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`、`docs/CODE_TOUR.md`（代码讲解路线）。更新于 2026-12-17。
+新开对话只读这一份。需要细节时再查：`docs/PROJECT_SUMMARY.md`（需求全文）、`docs/CLAUDE_HANDOFF.md`（技术细节）、`README.md`、`docs/CODE_TOUR.md`（代码讲解路线）。更新于 2026-12-18。
 
-**Git**：在 `feature/first-working-version` 上做，12-10 已全部推到 GitHub，并通过 PR #4 合并进了 `main`（GitHub 首页显示新 README）。合并后分支上又多了几个提交（网站截图、简报），`main` 落后它几个提交；要更新首页就再开 PR 合并。本地有备份分支 `backup/before-scrub-2026-12-10`（推送前把用户的发件邮箱从历史里清掉，这是清理前的样子，可以删）。
+## 现在的状态（12-18 晚）
 
-**12-10 深夜的改动已提交（832142c）**：签到表核对能选所有没结束的时段、第三种"签的是别的球员"（V20）、管理员"撤销并警告"、场地表停在当前时间、首页英尺和 Directions、改名马上显示、改 permit 跟着换号、删账号删照片、封面上传、中文翻译补齐。问老师最终要交什么的草稿：`docs/FINAL_SUBMISSION_QUESTION.md`（署名换成了占位符）。
+- **Git**：在 `feature/first-working-version` 上做，工作区干净。12-17 之前的全部改动（到 83d8c9b）已推到 GitHub，并通过 PR #7 合并进 `main`。**12-18 的 6 个提交还没推**：da077b8、0e2c774、79743c6、f98dda6、fd2574c（个人主页、Settings 分页、首页美化、用地址加场地、简报），以及最新一个 "Give the venue, home and admin pages a cleaner, modern look"（三页现代样式）。要推就 push 分支，再开 PR 合并进 `main`。本地备份分支 `backup/before-scrub-2026-12-10` 可以删。
+- **线上**：12-18 部署了 f98dda6 的代码（数据库没动，旧程序备份在服务器 `~/backups/2026-12-18-before-add-court/`）。370 Jay Street 和 6 MetroTech 的封面已换成用户给的真实照片（见下面）。
+- **测试**：106 个全过（12-18）。
+- 下面按日期记录做过的事；12-17 及以前的部分全部已提交、已部署（V26）。
 
-**12-11 上午全面审查后的改动，还没提交，但 12-12 已部署到线上**（从工作区直接打包）：管理员页改成标签页（To do / Bookings / Accounts / Venues / Change log / Test clock），操作结果改成底部弹出提示（原来在 7600 px 长页面的最下面，看不到）；手机顶栏一行放下（品牌只留圆点，Sign out 挪到 My account 页）；列表项统一成"标题 + 状态标签 / 说明 / 按钮"三层，状态用大白话（Waiting for an administrator 等）；只读输入框看起来像文字；没封面的场地页不再有一大块黑框；管理员可以"对球员隐藏"场地并恢复（V21，不删历史）；README 和 `docs/REQUIREMENTS_TRACE.md` 改掉过时说法（不存在的测试名、已删的登录限制、HTTPS 已部署、管理员页新名字）。测试 100 个全过，本地数据库 V21。 12-11 晚上又加了：6 MetroTech 封面（V22，Claude 画的原创插画）、新场地 **370 Jay Street**（V23，老师办公室可能在这里或 6 MetroTech，坐标取自 OpenStreetMap 楼中心，150 m）。本地所有账号密码改成 `1`（和线上一样，只改了本地数据库；重置演示后会回到 `demo-player-2026`）。
+**12-10 / 12-11 的改动（已提交、已部署）**：签到表核对、管理员"撤销并警告"、管理员页标签页（To do / Bookings / Accounts / Venues / Change log / Test clock）、底部弹出提示、手机顶栏、列表三层样式、隐藏场地（V21）、6 MetroTech 封面（V22，原创插画）、370 Jay Street（V23）。问老师最终要交什么的草稿：`docs/FINAL_SUBMISSION_QUESTION.md`。
 
-**12-17 界面小改（没提交，也没部署到线上）**：顶栏任何宽度都是一行（860 px 以下 Sign out 收进 My account，长名字截断）；"NYC Parks permit" 统一改成 "permit"（只有 Fort Greene 自己的介绍还提到，因为那里是真的公园）；没人上报时首页卡片和场地表各显示一句说明，不再是一排 "No reports"；图例里 Checking photo 改成圆点，和 Available 区分开；场地表、账号和操作记录的时间固定用纽约时间；场地表各列等宽。只改了页面文件，当时测试 100 个全过。
+**12-17 界面小改（已提交、已部署）**：顶栏任何宽度都是一行（860 px 以下 Sign out 收进 My account，长名字截断）；"NYC Parks permit" 统一改成 "permit"（只有 Fort Greene 自己的介绍还提到，因为那里是真的公园）；没人上报时首页卡片和场地表各显示一句说明，不再是一排 "No reports"；图例里 Checking photo 改成圆点，和 Available 区分开；场地表、账号和操作记录的时间固定用纽约时间；场地表各列等宽。只改了页面文件，当时测试 100 个全过。
 
-**12-17 上报错误和警告改简单（V24–V26，没提交，没部署）**：
+**12-17 上报错误和警告改简单（V24–V26，已提交、已部署）**：
 - 球员：选场号和时段、拍照、可写一句说明，不用再三选一。发送成功后整页换成"Sent to an administrator / Booking confirmed"，点 Done 回到上一个页面（直接打开的就回场地页）。
 - 管理员 Sheet checks：只有 Nothing to fix 和 Warn；网站显示空着时多一个"It is signed: mark booked"。
 - Warn 打开单独的窗口：搜索球员（名字、邮箱、permit，完全匹配排第一）选人，选理由（Mismatch / Wrong report），备注可不填。警告会关掉这条上报，**网站上的预约默认保留不动**（用户决定：没有手写识别，管理员也不一定及时看到）；选 Mismatch 且场次没结束时，可选 Move the booking to（场号 + 时间），把预约挪到照片上看到的那一行。警告和挪场地在同一个事务里：目标时段被别人占了就什么都不变。球员打开 Check in 页会自动弹窗，让他去纸上写的场地（挪过的会写明原来和现在的场地），同场的人也会看到；页面开着时每 30 秒刷新一次。**适合放进展示讲并发和事务**（测试 `aMoveAndANewBookingForTheSameHourNeverBothGetIt`）。选定一个人后只留这一个，点 Change 重选。待审核和有争议的上报也有 Warn；Warnings 面板里有 Warn a player，可单独警告任何球员。
@@ -24,6 +27,14 @@
 **12-18 首页美化第一轮（已提交，12-18 已部署）**：Night Court 主题下首屏变矮，搜索和 Use my location 一行；场地变成三列图片卡片（手机一列），封面统一 16:10 并渐变进卡片；整张卡片可点，"Court sheet →" 代替黄按钮；"Permit required" 移到标题下一句；How it works 每步一句；手机不显示二维码；去掉 Back to welcome。其他四个主题和浅色模式检查过。设计在 `docs/superpowers/specs/2026-12-18-home-visual-design.md`。370 Jay Street 和 6 MetroTech 封面几乎一样，以后单独重画。
 
 **12-18 用地址添加测试场地（f98dda6，12-18 已部署；部署前的程序备份在服务器 `~/backups/2026-12-18-before-add-court/`，线上数据库没动）**：Admin → Venues 右上角 "Add a court" 按钮，点开才出现地址表单（像网购收货地址那样排：街道 + Apt 一行，城市 + 州 + 邮编一行，封面是带预览的虚线框）：像填快递地址一样填街道（必须门牌号开头）、Apt/Suite、城市、州、5 位邮编、场地名（不填用街道）。服务器用 OpenStreetMap（Nominatim，`schedule/AddressLookup`）查，只接受查到门牌号 + 街道且邮编一致的结果；建 6 片场、07:00–22:00、150 m，同一事务里发布当天签到表（`POST /api/admin/venues/from-address`）。测试用 `support/SavedAddressAnswers` 代替网络，106 个测试全过。本地实测 370 Jay St 查到的点和原来的 370 Jay Street 相差 67 m；本地数据库多了一个 "Office Test Court"。之后又改：地址表单可选封面图（先传 `/covers`，再随 from-address 保存，只接受本站上传的图）；完整表单平时隐藏，点某个场地的 Edit 才出现在那个场地正下方，只用来修改（PUT）；重画列表前先把表单移回原位。`POST /api/admin/venues`（填经纬度新建）已按用户决定删掉，测试改为直接用 `VenueRepository.insert` 建场地。
+
+**12-18 封面换成真实照片（只在网站上，不进 git）**：用户给的两张图（370 Jay Street 的效果图、6 MetroTech 的 NYU Tandon 照片）通过 Admin → Venues → Edit → Cover picture 上传，线上和本地都换了。版权不明（像是 NYU 的图），所以和 `hero.jpg` 一样不放进 git：从 git 新跑的演示版还是原来的插画。原图在 scratchpad `covers/`。
+
+**12-18 深夜 场地页改成"现代"样式（已提交，没部署）**：用户觉得网站"像十年前手写的"，一起看了 Linear、Cal.com、Resy、Vercel 做参考，先改场地页。去掉所有框（说明、签到表、Usually busy 直接放在页面上，用留白和一条细线分开）；照片 320 px，名字和一行文字信息在照片上，主按钮（Report a booking here / 管理员的 Print the paper sheet）移进照片右下；标题 "Court sheet" 后面加日期；说明和 kiosk 链接收进 "How this sheet works" 折叠。表格（kiosk 共用）：表头和时间列不要框、小号灰字；空格子很淡、没有边框、没有点，鼠标移上去显示 +；过去的时段变淡；现在这个小时的时间填荧光绿。手机上照片 360 px。使用文档两份"一个点"那行已改，但截图 `player-court-sheet.png` 还是旧样子。设计在 `docs/superpowers/specs/2026-12-18-venue-page-visual-design.md`。106 个测试全过。改过的文件已复制进本地正在跑的 8080 服务器。用户看过说"可以"。
+
+**12-18 深夜 首页同样改（已提交，没部署）**：照片下面的卡片不再有框（圆角照片，名字、地址、"6 courts · 07:00–22:00 · Directions" 直接放在页面上，鼠标移上去照片变亮）；时段小卡片和"Court sheet →"去掉，换成"今天"细条：每个开放小时一条，从下往上按订满比例填绿色（管理员看到空着的填荧光绿），过去的变淡，现在这个小时有荧光绿边框，点一条打开场地表的那个小时；下面一行写"N bookings reported today"，两头是开门和关门的钟点。卡片上方加 "Courts today" 标题，图例放在同一行右边。"Use my location" 改成灰色文字按钮；引导语缩短。How it works 不要框，四列（860 px 以下两列，手机一列），大号灰色编号 01–04。"Open on your phone" 不要框，上面一条细线。删掉了没用的 `--unknown-mark` 颜色。使用文档两份讲首页那句已改。设计在 `docs/superpowers/specs/2026-12-18-home-modern-design.md`。106 个测试全过，文件已复制进本地 8080。用户看过说"可以"。
+
+**12-18 深夜 管理员页同样改（已提交，没部署）**：`<body class="admin">`；各工具不再有框，用细线分开（第一个显示的没有线，用 `:nth-child(1 of …)`）；标签页改成文字 + 荧光绿下划线；To do 里签到表核对、待审核、有争议三栏空着时整栏隐藏，"Needs your attention" 写 "All clear."，警告那栏一直在（Warn a player）。全站 `button.danger` 改成红字红细边（不再是大块橙红），确认窗口里也一样。管理员页的链接和账号表里的名字用正文颜色。使用文档两份 To do 下加了一句。设计在 `docs/superpowers/specs/2026-12-18-admin-modern-design.md`。106 个测试全过，文件已复制进本地 8080。三页（场地页、首页、管理员页）已一起提交，还没推、没部署；使用文档里的截图都是旧样子。
 
 ## 工作规则（必须遵守）
 
@@ -55,12 +66,12 @@
 
 ```bash
 ./mvnw spring-boot:test-run   # 演示版 http://localhost:8080（内嵌 PostgreSQL 54329）
-./mvnw test                   # 104 个测试
+./mvnw test                   # 106 个测试
 rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ```
 
 - 演示账号（12-17 起代码、本地、线上统一，用户定的）：管理员 permit `ADMIN1`，球员 `TEST1`–`TEST50`（邮箱 `testN@player.com`），密码都是 `1`。管理员和 test1 的真实邮箱只设在本地和线上数据库里，不写进代码。
-- **本地现状（12-17 重置过）**：旧的测试记录全部清掉，重建了全新的演示数据（用户决定：数据库里只有 1 个管理员、50 个 test 账号、3 个场地和当天的签到表，没有任何预约、上报、警告；`DemoDataSeeder` 也不再自动生成六周的假历史，所以 "Usually busy" 暂时显示历史不够）。为了方便测试，登录仍是管理员 permit `ADMIN1`、球员 `TEST1`–`TEST50`，密码都是 `1`（直接改的本地数据库）。旧数据备份在项目外面 `../courtwatch-demo-backup-2026-12-17`（61 MB，确认不要了可以删）。`.courtwatch-demo/` 不进 git，所以老师运行代码时本来就是全新数据，用的是代码里的演示账号。**线上的旧记录还没清**，部署时一起清，清之前要用户确认。
+- **本地现状（12-17 重置过）**：旧的测试记录全部清掉，重建了全新的演示数据（用户决定：数据库里只有 1 个管理员、50 个 test 账号、3 个场地和当天的签到表，没有任何预约、上报、警告；`DemoDataSeeder` 也不再自动生成六周的假历史，所以 "Usually busy" 暂时显示历史不够）。为了方便测试，登录仍是管理员 permit `ADMIN1`、球员 `TEST1`–`TEST50`，密码都是 `1`（直接改的本地数据库）。旧数据备份在项目外面 `../courtwatch-demo-backup-2026-12-17`（61 MB，确认不要了可以删）。`.courtwatch-demo/` 不进 git，所以老师运行代码时本来就是全新数据，用的是代码里的演示账号。12-17 线上也已清空重建。12-18 本地多了一个试验场地 "Office Test Court"（370 Jay St，可在 Venues 里隐藏）。
 - 第二个实例：`-Dspring-boot.run.jvmArguments="-Dcourtwatch.demo-dir=target/ui-check -Dcourtwatch.demo-db-port=54339" -Dspring-boot.run.arguments=--server.port=8081`。
 - Claude 的 preview_start 运行 `./mvnw` 会被 macOS 拦，改用 Bash 后台启动，再用 preview_start 打开 url。`./mvnw test` 会覆盖 `target/classes`，正在跑的旧服务器要重启才对得上。
 - 截图脚本（Node 直接控制无界面 Chrome，2 倍清晰度、可登录）在 scratchpad `shots/shoot.mjs`，不在项目里。
@@ -70,7 +81,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 - <https://77-113-144-116.sslip.io>：AWS Lightsail（Ohio，1 GB，Ubuntu 24.04，Caddy 自动 HTTPS，固定 IP `77.113.144.116`）。停止计费要删除实例和固定 IP。
 - SSH 密钥 `~/.ssh/courtwatch-lightsail-us-east-2.pem`。部署（先自己跑测试）：`SKIP_TESTS=1 deploy/lightsail/deploy.sh 77.113.144.116 ~/.ssh/courtwatch-lightsail-us-east-2.pem`。指南 `docs/DEPLOY_LIGHTSAIL.md`。
 - 服务器设置 `/etc/courtwatch/courtwatch.env`（root）：数据库密码、pepper、`COURTWATCH_SHEET_SECRET`。密钥永远不显示、不经过聊天。
-- 线上最新部署：**2026-12-17，新版（V26），数据库已按用户确认清空重建**：只有 1 个管理员、50 个球员、3 个场地和当天签到表；Home Test 已去掉。重建前的数据库、图片、旧程序备份在服务器 `~/backups/2026-12-17-before-v26/` 和本机 `../courtwatch-live-backup-2026-12-17/`。
+- 线上最新部署：**2026-12-18，f98dda6（没有新迁移，仍是 V26，数据库没动）**。再上一次是 12-17（V26），当时数据库按用户确认清空重建：只有 1 个管理员、50 个球员、3 个场地和当天签到表；Home Test 已去掉。重建前的数据库、图片、旧程序备份在服务器 `~/backups/2026-12-17-before-v26/` 和本机 `../courtwatch-live-backup-2026-12-17/`。
 - **线上账号**：和代码里的演示账号一样（见上面"演示账号"），只有管理员和 test1 的邮箱是直接在线上数据库里设的真实地址。线上也能发信，只发给这两个邮箱（见"邮件现状"）。
 - 打印材料在 `docs/print/`：按天的签到表在 `sign sheet/<场地名>/`（四个场地各一个文件夹，不进 git，印着能用的当天码；12-10、12-11、12-12 是新版，12-12 起有 370 Jay Street），演示流程单 `courtwatch-demo-flow.pdf`，测试指南 `courtwatch-test-guide.pdf`。生成脚本在 scratchpad `sheetgen/`。
 
@@ -105,7 +116,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 
 ## 12-10 晚上的新情况（另一个对话补充）
 
-- **工作区有一大批没提交的改动，不是这个对话做的**：迁移 `V20__sheet_check_other_players_and_erased_photos.sql`（签到表核对新增 `SHEET_SHOWS_OTHER`、删账号时一并删掉照片）、20 多个 Java/页面/测试文件、`docs/FINAL_SUBMISSION_QUESTION.md`（问老师最终要交什么的草稿）。新对话接手时先 `git status` / `git diff` 看清楚，跑 `./mvnw test`，确认没问题再提交；V20 还没部署到线上。
+- （已过时）12-10 晚上工作区那批没提交的改动（V20 等）早已提交并部署。
 - **幻灯片**：用户自己重排过（加了网络、多线程、事务、安全四页例子，Thank you 放到最后）。"局限"那页 12-10 删掉了，现在 **21 页**：…17 测试 → 18 What comes next → 19 防作弊 → 20 账号管理 → 21 Thank you（18–20 是备用页）。What comes next 左边三条：Password-reset emails from the site's own address / Test accounts for the instructor / The court sheet opens at the current hour。
 - **平板用的 PDF 讲稿**不在项目里：`/Users/a./.codex/visualizations/2026/12/10/01a261e7-dcc1-7253-b516-19da66044da6/courtwatch-script/CourtWatch_NYC_Speaking_Notes.pdf`，改 `script-data.json` 后用 `node build-pdf.cjs` 重新生成（22 页，页码自动跟幻灯片数）。12-10 改过：签到写成"已做好、今天不演示"（之前误写成"还在完善"），删掉局限页并重新编号。改前的备份在 scratchpad。
 - **警告**：用户决定展示时不演示，说法是"功能有，今天不演示，下周把管理员流程改简单"。真正要改的已记进 issue #1：管理员能直接"撤销并警告"、签到表核对两个选项容易选反、警告发邮件。

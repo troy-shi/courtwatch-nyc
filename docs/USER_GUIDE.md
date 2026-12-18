@@ -40,7 +40,7 @@ Bookings are for today, New York time, and the last hour starts at 21:00. If it 
 
 ### Courts
 
-The list of courts, with today's hours. Search by name or address, or press **Use my location** to sort by distance (the location stays in the browser).
+The list of courts. Under each one, a thin bar per hour shows today at a glance: green is booked, lime is seen free, and the current hour is outlined; select a bar to open that hour on the court sheet. Search by name or address, or press **Use my location** to sort by distance (the location stays in the browser).
 
 ![The list of courts](screenshots/guide/player-courts.jpg)
 
@@ -53,7 +53,7 @@ Open a court to see its **Court sheet**: hours down the side, courts across the 
 | Green, Singles or Doubles | Booked. Select it to see who plays |
 | Available | An administrator saw this line empty on the paper |
 | Checking photo | Somebody's report is being checked right now |
-| A dot | Nobody has reported it. It may still be taken on the paper |
+| Empty | Nobody has reported it. It may still be taken on the paper. Hours that are over are faded; the current hour is highlighted |
 
 ### Report
 
@@ -111,6 +111,8 @@ Everything is on the **Admin** page, in six tabs. The number on **Admin** is how
 ### To do
 
 ![The To do tab](screenshots/guide/admin-todo.png)
+
+Sheet checks, reports waiting for review and disputed reports appear only when one waits for you; on a quiet day the tab says **All clear.** and shows only the warnings section.
 
 | Section | What to do |
 |---|---|

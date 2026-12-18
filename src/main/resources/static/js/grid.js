@@ -32,9 +32,9 @@ window.CourtGrid = (() => {
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
         if (cell.pendingReports && !checking) extra.push(cell.pendingReports + ' checking');
         if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
-        // Unknown is the most common state; a quiet dot keeps booked and available cells easy to spot. Screen readers still hear the word.
+        // Unknown is the most common state; an empty cell keeps booked and available cells easy to spot. Screen readers still hear the word.
         const content = cell.state === 'UNKNOWN' && !extra.length && !checking
-          ? '<span class="dot" aria-hidden="true">·</span><span class="sr-only">' + label + '</span>'
+          ? '<span class="sr-only">' + label + '</span>'
           : (checking ? '<span class="pulse" aria-hidden="true"></span>' : '') + label
             + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
         html += '<td class="' + cell.state + (checking ? ' checking' : '') + '">' + (clickable
@@ -62,6 +62,8 @@ window.CourtGrid = (() => {
     const current = hour && document.getElementById('t' + hour);
     if (current) {
       current.classList.add('now');
+      // Hours that are over fade back, so the eye goes to what is still to come.
+      for (let row = current.previousElementSibling; row; row = row.previousElementSibling) row.classList.add('past');
       if (!scrolled) {
         const head = gridEl.querySelector('thead');
         gridEl.scrollTop += current.getBoundingClientRect().top - gridEl.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
