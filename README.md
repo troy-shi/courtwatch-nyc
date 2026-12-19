@@ -34,14 +34,14 @@ Three venues are set up: Fort Greene Park, 6 MetroTech Center and 370 Jay Street
 ## How it works
 
 ```mermaid
-flowchart LR
-    A["Admin prints the day's sheet<br/>with its QR code"] --> B["Players sign the paper<br/>at the courts"]
-    B --> C["One player reports the line<br/>with a photo"]
+flowchart TD
+    A["Admin prints the day's sheet with its QR code"] --> B["Players sign the paper at the courts"]
+    B --> C["One player reports the line with a photo"]
     C --> D{"Today's QR code in the photo,<br/>sent within 150 m?"}
-    D -- yes --> E["Booked on every page,<br/>live"]
     D -- no --> F["Refused, with the reason"]
-    E --> G["Players check in<br/>at the start time"]
-    G -- missed --> H["Warning for an<br/>administrator to decide"]
+    D -- yes --> E["Booked on every page, live"]
+    E --> G["Players check in at the start time"]
+    G -- missed --> H["Warning for an administrator to decide"]
 ```
 
 The site never reads handwriting: names and permit numbers stay in the photo for an administrator. When the paper and the app disagree, a player sends a sheet check and an administrator fixes the app.
