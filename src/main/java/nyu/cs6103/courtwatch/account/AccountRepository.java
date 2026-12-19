@@ -85,28 +85,38 @@ public class AccountRepository {
 
     /** Administrator search by name, email, or permit: an exact match first, then newest first, one page at a time. */
     public AccountPage search(String query, int page) {
+        return search(query, page, null);
+    }
+
+    public AccountPage search(String query, int page, Account.Status status) {
         String pattern = "%" + (query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")) + "%";
-        long[] total = {0};
+        String state = status == null ? "" : status.name();
+        long total = jdbc.sql("""
+                SELECT count(*) FROM accounts
+                WHERE (lower(full_name) LIKE :pattern OR email LIKE :pattern OR lower(permit_number) LIKE :pattern)
+                AND (:state = '' OR status = :state)
+                """).param("pattern", pattern).param("state", state).query(Long.class).single();
         List<AccountSummary> items = jdbc.sql("""
-                SELECT id, full_name, permit_number, email, role, status, created_at, count(*) OVER () AS total
+                SELECT id, full_name, permit_number, email, role, status, created_at
                 FROM accounts
-                WHERE lower(full_name) LIKE :pattern OR email LIKE :pattern OR lower(permit_number) LIKE :pattern
+                WHERE (lower(full_name) LIKE :pattern OR email LIKE :pattern OR lower(permit_number) LIKE :pattern)
+                AND (:state = '' OR status = :state)
                 ORDER BY (:exact IN (lower(full_name), email, lower(permit_number))) DESC, created_at DESC, id DESC
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("pattern", pattern)
+                .param("state", state)
                 .param("exact", query == null ? "" : query.trim().toLowerCase(Locale.ROOT))
                 .param("limit", PAGE_SIZE)
-                .param("offset", page * PAGE_SIZE)
+                .param("offset", (long) page * PAGE_SIZE)
                 .query((rs, row) -> {
-                    total[0] = rs.getLong("total");
                     return new AccountSummary(rs.getLong("id"), rs.getString("full_name"),
                             rs.getString("permit_number"), rs.getString("email"), rs.getString("role"),
                             rs.getString("status"), rs.getObject("created_at", OffsetDateTime.class));
                 })
                 .list();
-        return new AccountPage(items, page, PAGE_SIZE, total[0]);
+        return new AccountPage(items, page, PAGE_SIZE, total);
     }
 
     /** Throws DuplicateKeyException when another account already uses the permit number or the email. */

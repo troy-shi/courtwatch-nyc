@@ -20,7 +20,9 @@ public class WarningRepository {
     /** appealedAt is set once the player has used their one appeal. */
     public record WarningView(long id, String type, String status, LocalDate date, Integer court, String startTime,
             String accountName, OffsetDateTime createdAt, OffsetDateTime decidedAt, String latestExplanation,
-            OffsetDateTime appealedAt, String comment) {
+            OffsetDateTime appealedAt, String comment, String accountPermit, String venueName, String venueSlug,
+            Long sessionId, Long evidenceReportId, String evidenceStatus, boolean acceptedCheckIn,
+            OffsetDateTime lastDecisionAt, String decidedByName) {
     }
 
     /** Statuses that count against a player: confirmed, and confirmed but under appeal. */
@@ -28,6 +30,13 @@ public class WarningRepository {
 
     private static final String VIEW_SELECT = """
             SELECT w.id, w.warning_type, w.status, w.created_at, w.decided_at, w.appealed_at, w.comment, a.full_name,
+                   a.permit_number, v.name AS venue_name, v.slug AS venue_slug, w.session_id,
+                   COALESCE(w.report_id, cs.source_report_id) AS evidence_report_id,
+                   (SELECT ef.processing_status FROM evidence_files ef
+                    WHERE ef.report_id = COALESCE(w.report_id, cs.source_report_id) ORDER BY ef.id LIMIT 1) AS evidence_status,
+                   EXISTS (SELECT 1 FROM check_ins ci WHERE ci.session_id = w.session_id
+                           AND ci.account_id = w.account_id AND ci.accepted) AS accepted_check_in,
+                   COALESCE(w.appeal_decided_at, w.decided_at) AS last_decision_at, da.full_name AS decided_by_name,
                    COALESCE(rp.schedule_date, sp.schedule_date) AS schedule_date,
                    COALESCE(r.court_number, cs.court_number) AS court_number,
                    COALESCE(r.start_time, cs.start_time) AS start_time,
@@ -39,6 +48,8 @@ public class WarningRepository {
             LEFT JOIN published_schedules sp ON sp.id = cs.schedule_id
             LEFT JOIN reports r ON r.id = w.report_id
             LEFT JOIN published_schedules rp ON rp.id = r.schedule_id
+            LEFT JOIN venues v ON v.id = COALESCE(rp.venue_id, sp.venue_id)
+            LEFT JOIN accounts da ON da.id = COALESCE(w.appeal_decided_by, w.decided_by)
             """;
 
     private final JdbcClient jdbc;
@@ -74,6 +85,37 @@ public class WarningRepository {
                 .param("type", type)
                 .param("comment", comment)
                 .param("reportId", reportId)
+                .param("accountId", accountId)
+                .param("adminId", adminId)
+                .param("at", at)
+                .query(Long.class)
+                .single();
+    }
+
+    /** Whether this player already has a warning of this type for the same booking or report. */
+    public boolean hasSame(Long sessionId, Long reportId, long accountId, String type) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM warnings WHERE account_id = :accountId AND warning_type = :type
+                    AND ((:sessionId::bigint IS NOT NULL AND session_id = :sessionId)
+                      OR (:reportId::bigint IS NOT NULL AND report_id = :reportId)))
+                """)
+                .param("accountId", accountId)
+                .param("type", type)
+                .param("sessionId", sessionId)
+                .param("reportId", reportId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** A copy of a warning (same booking, report, type and comment) given to another player, already confirmed. */
+    public long copyConfirmedTo(long warningId, long accountId, long adminId, OffsetDateTime at) {
+        return jdbc.sql("""
+                INSERT INTO warnings (report_id, session_id, account_id, warning_type, comment, status, created_at, decided_at, decided_by)
+                SELECT report_id, session_id, :accountId, warning_type, comment, 'CONFIRMED', :at, :at, :adminId
+                FROM warnings WHERE id = :id
+                RETURNING id
+                """)
+                .param("id", warningId)
                 .param("accountId", accountId)
                 .param("adminId", adminId)
                 .param("at", at)
@@ -158,6 +200,14 @@ public class WarningRepository {
                 .list();
     }
 
+    /** Keep completed decisions visible after they leave the queue, including the final decision on an appeal. */
+    public List<WarningView> recentDecisions() {
+        return jdbc.sql(VIEW_SELECT + """
+                 WHERE w.status IN ('CONFIRMED', 'DISMISSED') AND w.decided_at IS NOT NULL
+                 ORDER BY COALESCE(w.appeal_decided_at, w.decided_at) DESC, w.id DESC LIMIT 5
+                """).query(this::mapView).list();
+    }
+
     /** Warnings and appeals an administrator still has to decide, as listed under Admin → Warnings and appeals. */
     public static final List<String> TO_DECIDE = List.of("PENDING", "EXPLAINED", "APPEALED");
 
@@ -218,7 +268,16 @@ public class WarningRepository {
                 rs.getObject("decided_at", OffsetDateTime.class),
                 rs.getString("latest_explanation"),
                 rs.getObject("appealed_at", OffsetDateTime.class),
-                rs.getString("comment"));
+                rs.getString("comment"),
+                rs.getString("permit_number"),
+                rs.getString("venue_name"),
+                rs.getString("venue_slug"),
+                rs.getObject("session_id", Long.class),
+                rs.getObject("evidence_report_id", Long.class),
+                rs.getString("evidence_status"),
+                rs.getBoolean("accepted_check_in"),
+                rs.getObject("last_decision_at", OffsetDateTime.class),
+                rs.getString("decided_by_name"));
     }
 
     /** Open warnings of a revoked session no longer apply. Returns how many were dismissed. */

@@ -7,13 +7,17 @@
   <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body class="narrow">
+<body class="narrow reporting">
 <header></header>
 <main>
+  <aside class="booking-summary" id="bookingSummary" aria-label="Your selection" hidden>
+    <div><span class="muted" id="summaryMode">My booking</span><strong id="summaryVenue"></strong>
+      <span id="summaryDetails" role="status"></span></div>
+    <button type="button" class="secondary" id="changeSelection">Change selection</button>
+  </aside>
   <form class="panel form-steps" id="form">
     <h1>Report your sheet entry</h1>
-    <p class="muted" id="intro">At the courts: sign the paper sheet, choose the same court and time here, and send a photo of the sheet
-      that shows today's QR code at the bottom. You need to be at the courts when you send it.</p>
+    <p class="muted" id="intro">Send this from the courts, after you sign the paper sheet.</p>
     <div class="actions" role="radiogroup" aria-label="What are you sending?">
       <label><input type="radio" name="mode" value="booking" checked> My booking</label>
       <label><input type="radio" name="mode" value="check"> The sheet doesn't match the app</label>
@@ -61,7 +65,6 @@
     <input id="photo" type="file" accept="image/jpeg,image/png">
     <figure class="preview" id="preview" hidden>
       <img alt="The photo you chose" id="previewImage">
-      <figcaption class="muted">Check that the QR code at the bottom of the sheet is sharp before you send.</figcaption>
     </figure>
     <div id="demoPhoto" hidden>
       <button type="button" class="secondary" id="makePhoto">Use a synthetic test photo instead</button>
@@ -129,6 +132,27 @@
   }
 
   const venue = () => venues.find((v) => v.slug === slug);
+  function updateSummary() {
+    const selected = venue();
+    document.getElementById('bookingSummary').hidden = !selected || document.getElementById('form').hidden;
+    document.getElementById('summaryVenue').textContent = selected?.name || '';
+    document.getElementById('summaryMode').textContent = checking() ? 'Sheet check' : 'My booking';
+    const details = document.getElementById('summaryDetails');
+    details.replaceChildren();
+    const part = (text) => {
+      if (details.childNodes.length) details.append(document.createTextNode(' · '));
+      const label = document.createElement('span');
+      label.textContent = text;
+      details.append(label);
+    };
+    if (!pick.time) part('Choose a court and time');
+    else {
+      const end = String(Number(pick.time.slice(0, 2)) + hoursPlayed()).padStart(2, '0') + ':00';
+      part('Court ' + pick.court);
+      part(pick.time + '–' + end);
+    }
+    if (!checking()) part(els.playType.value === 'SINGLES' ? 'Singles' : 'Doubles');
+  }
   const hoursPlayed = () => (!checking() && els.playType.value === 'DOUBLES' ? Number(els.hours.value) : 1);
   const span = (time) => Array.from({ length: hoursPlayed() }, (_, i) => String(Number(time.slice(0, 2)) + i).padStart(2, '0') + ':00');
   const cellAt = (court, time) => sheet.cells.find((c) => c.court === court && c.time === time);
@@ -156,14 +180,18 @@
    * type makes impossible is cleared, with the reason.
    */
   function showPick(note = '') {
+    updateSummary();
     if (!sheet) return;
     if (!sheet.published) {
+      pick = { court: null, time: null };
+      updateSummary();
       els.slotState.textContent = "Today's sheet for these courts has not been published yet, so reports cannot be sent.";
       return;
     }
     if (pick.time && refusal(pick.court, pick.time)) {
       note = 'Court ' + pick.court + ' at ' + pick.time + ' ' + refusal(pick.court, pick.time) + '.';
       pick = { court: null, time: null };
+      updateSummary();
     }
     const chosen = pick.time ? span(pick.time) : [];
     for (const button of els.grid.querySelectorAll('button.cell')) {
@@ -180,7 +208,7 @@
       const cells = chosen.map((t) => cellAt(pick.court, t));
       const known = cells.some((c) => c.pendingReports) ? "Another player's report for this slot is being checked."
         : cells.some((c) => c.state === 'OBSERVED_BLANK') ? 'An administrator last saw this line blank on the sheet.'
-          : checking() ? (isBooked(pick.court, pick.time) ? 'Booked in the app.' : 'Free in the app.') : '';
+          : isBooked(pick.court, pick.time) ? 'Booked in the app.' : '';
       text = '<strong>Court ' + pick.court + ' · ' + pick.time + '–' + end + '</strong>' + (known ? ' <span class="muted">' + known + '</span>' : '');
     }
     els.slotState.innerHTML = text + (note ? '<span class="note">' + CW.escape(note) + '</span>' : '');
@@ -226,8 +254,7 @@
     els.hoursBox.hidden = check || els.playType.value === 'SINGLES';
     els.playersBox.hidden = check;
     els.players.querySelectorAll('input').forEach((input) => { input.disabled = check; });
-    els.intro.textContent = check ? "The paper sheet and the app disagree? Choose the court and hour and send a photo of today's "
-      + "sheet from the courts. An administrator compares it with the app and fixes the app." : INTRO;
+    els.intro.textContent = check ? 'An administrator compares your photo with the app and fixes the app.' : INTRO;
     els.submit.textContent = check ? 'Send to an administrator' : 'Send report';
     document.getElementById('pickLabel').textContent = check ? 'Select the court and hour that looks wrong'
       : 'Select the court and hour you signed';
@@ -333,6 +360,7 @@
     }
     document.getElementById('doneSheet').href = 'venue.html?v=' + encodeURIComponent(slug);
     document.getElementById('form').hidden = true;
+    updateSummary();
     document.getElementById('done').hidden = false;
     window.scrollTo(0, 0);
   }
@@ -399,6 +427,10 @@
     slug = button.dataset.venue;
     pick = { court: null, time: null };
     renderVenues();
+    sheet = null;
+    els.grid.textContent = 'Loading…';
+    els.slotState.textContent = '';
+    showPick();
     history.replaceState(null, '', '?v=' + encodeURIComponent(slug));
     reloadSheet();
   });
@@ -490,6 +522,12 @@
   (async () => {
     await CW.renderHeader('report.html');
     user = await CW.requireSignIn();
+    const header = document.querySelector('header');
+    new ResizeObserver(() => document.documentElement.style.setProperty('--nav-height', header.offsetHeight + 'px')).observe(header);
+    document.getElementById('changeSelection').onclick = () => {
+      els.venue.scrollIntoView({ block: 'start', behavior: 'auto' });
+      els.venue.querySelector('button[aria-pressed="true"]')?.focus({ preventScroll: true });
+    };
     const cfg = await CW.config();
     nowHour = Number(cfg.now.slice(0, 2));
     today = cfg.today;

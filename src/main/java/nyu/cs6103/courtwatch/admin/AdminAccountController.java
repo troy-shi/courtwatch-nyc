@@ -1,10 +1,12 @@
 package nyu.cs6103.courtwatch.admin;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,8 +65,8 @@ public class AdminAccountController {
 
     @GetMapping("/accounts")
     public AccountRepository.AccountPage search(@RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "0") int page) {
-        return accounts.search(q, Math.max(0, page));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) Account.Status status) {
+        return accounts.search(q, Math.max(0, page), status);
     }
 
     @PostMapping("/accounts")
@@ -110,6 +112,14 @@ public class AdminAccountController {
     @GetMapping("/audit")
     public List<AuditRepository.AuditEntry> audit(@RequestParam(defaultValue = "100") int limit) {
         return audit.recent(Math.max(1, Math.min(limit, 500)));
+    }
+
+    @GetMapping("/audit/search")
+    public AuditRepository.AuditPage searchAudit(@RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String type,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "0") int page) {
+        return audit.search(q, type, date, Math.max(0, page));
     }
 
     private long adminId(Authentication authentication) {

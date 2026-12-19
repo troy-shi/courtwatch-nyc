@@ -1,0 +1,128 @@
+/* CourtWatch Operations: shared Night Court colors, with the admin workspace layout. */
+body.admin {
+  --radius: 8px; --radius-lg: 12px; --round: 8px;
+  --display-weight: 700; --display-tracking: -.025em;
+}
+body.admin header { height: 68px; padding: 12px 28px; background: var(--bg); color: var(--text); border-bottom: 1px solid var(--line); }
+body.admin header .brand, body.admin header a:not(.brand), body.admin header button.link { color: var(--text); }
+body.admin header .brand { color: var(--accent-text); font-size: .88rem; letter-spacing: .1em; }
+body.admin header .brand::before { border-radius: 50%; background: var(--accent); }
+body.admin header a[aria-current="page"]:not(.brand), body.admin header a:not(.brand):hover { background: var(--soft-strong); }
+body.admin main { max-width: 1380px; padding: 32px 32px 40px 256px; min-height: calc(100vh - 145px); }
+body.admin main > h1 { font-size: 1.85rem; margin-bottom: 6px; }
+.admin-eyebrow, .eyebrow { font-size: .68rem; letter-spacing: .13em; font-weight: 750; color: var(--muted); margin: 0 0 8px; }
+.admin-intro { margin: 0 0 24px; color: var(--muted); font-size: .94rem; }
+body.admin .demo-banner { font-size: .78rem; border: 1px solid var(--line); padding: 8px 12px; margin-bottom: 22px; }
+body.admin .jump.tabs { position: fixed; top: 105px; left: max(20px, calc((100vw - 1380px) / 2 + 24px)); width: 188px;
+  display: flex; flex-direction: column; padding: 12px 0; gap: 5px; background: transparent; box-shadow: none; overflow: visible; }
+body.admin .jump.tabs a { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 8px; font-size: .88rem; box-shadow: none; color: var(--muted); }
+body.admin .jump.tabs a[aria-current="page"] { background: var(--soft-strong); color: var(--accent-text); font-weight: 700; }
+body.admin .jump.tabs a:hover { background: var(--soft); }
+.nav-icon { width: 19px; height: 19px; flex: none; }
+body.admin main > section.panel { padding: 24px; margin: 0 0 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .08); }
+body.admin main > section:nth-child(1 of section.panel:not(.off, [hidden])) { padding-top: 24px; border-top: 1px solid var(--line); }
+.section-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 22px; }
+.section-heading h2 { margin: 0 0 7px; font-size: 1.35rem !important; }
+.section-heading p { margin: 0; max-width: 65ch; font-size: .9rem; }
+.section-heading .eyebrow { margin-bottom: 8px; }
+.section-heading button { margin-top: 0; }
+body.admin input, body.admin select, body.admin textarea { border-color: var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+body.admin input:focus, body.admin select:focus, body.admin textarea:focus { border-color: var(--accent); }
+body.admin button { font-size: .88rem; padding: 9px 15px; min-height: 40px; }
+body.admin button.secondary { background: var(--soft-strong); color: var(--text); border: 1px solid var(--line); }
+body.admin button.secondary:hover { background: var(--soft); }
+body.admin main a:not(.button), body.admin table.data button.link { color: var(--accent-text); }
+body.admin table.data button.link { border: 0; padding: 0; font-size: inherit; min-height: 24px; }
+.filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: var(--field); border: 1px solid var(--line); padding: 16px; border-radius: 8px; }
+.filter-bar > div { flex: 1 1 140px; min-width: 0; }
+.filter-bar > .grow { flex: 3 1 220px; }
+.filter-bar label { margin: 0 0 7px; font-size: .8rem; }
+.filter-bar button { margin: 0; }
+.list-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 20px 0 8px; font-size: .83rem; }
+body.admin .table-scroll { border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; }
+body.admin table.data th { background: var(--field); padding: 12px 16px; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+body.admin table.data td { padding: 14px 16px; vertical-align: top; font-size: .85rem; }
+body.admin table.data tr[data-row]:hover { background: var(--soft); }
+body.admin .badge { font-size: .73rem; background: var(--soft-strong); color: var(--muted); font-weight: 600; }
+body.admin .badge.good { background: var(--ok-bg); color: var(--text); }
+body.admin .badge.bad { background: var(--error-bg); color: var(--danger); }
+body.admin .badge.wait { background: var(--soft-strong); color: var(--accent-text); }
+body.admin .pager { padding-top: 16px; font-size: .82rem; }
+body.admin .pager button { margin: 0; }
+body.admin dialog.dialog.wide { max-width: 760px; border-color: var(--line); padding: 28px; border-radius: 14px; }
+body.admin .dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.editor-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 20px 0 24px; }
+.editor-tabs button { margin: 0; padding: 12px 16px; background: none; color: var(--muted); border-radius: 0; box-shadow: none; }
+.editor-tabs button[aria-selected="true"] { color: var(--accent-text); box-shadow: inset 0 -2px var(--accent); }
+body.admin .dialog-section { border: 0; margin: 0; padding: 0; }
+body.admin #aAccountBox { background: var(--error-bg); border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); padding: 18px; border-radius: 8px; }
+.context-note { padding: 12px 14px; border-left: 3px solid var(--muted); background: var(--soft); color: var(--muted); font-size: .85rem; line-height: 1.65; margin: 16px 0; }
+.settings-layout { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr); gap: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.settings-description h3 { margin: 0 0 8px; font-size: 1rem; }
+.settings-description p { font-size: .85rem; }
+.venue-directory > li { padding: 20px 0; }
+.venue-directory .venue-top { display: flex; align-items: center; gap: 16px; }
+.venue-directory .venue-symbol { width: 48px; height: 48px; display: grid; place-items: center; background: var(--soft); color: var(--accent-text); border: 1px solid var(--line); border-radius: 10px; flex: none; }
+.venue-directory .item-head { margin-bottom: 6px; }
+.venue-directory .muted { font-size: .85rem; }
+.venue-directory .actions { margin-left: 64px; }
+body.admin #venueList #venueForm { margin: 22px 0 8px; padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.venue-editor-layout { display: grid; grid-template-columns: 165px minmax(0, 1fr); gap: 24px; }
+.settings-nav { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.settings-nav button { background: none; color: var(--muted); margin: 0; text-align: left; }
+.settings-nav button[aria-pressed="true"] { background: var(--soft-strong); color: var(--accent-text); }
+.venue-editor-content { min-width: 0; }
+.venue-editor-content h3 { margin: 0 0 10px; font-size: 1rem; }
+.venue-editor-content label:first-child { margin-top: 0; }
+body.admin #venueForm > .actions { margin: 24px 0 0; border-top: 1px solid var(--line); padding-top: 16px; }
+body.admin #audit { max-height: none; overflow: visible; }
+.audit-table td { white-space: normal !important; }
+.audit-table td:first-child { width: 145px; min-width: 130px; color: var(--muted); font-size: .78rem; }
+.audit-table td:nth-child(2) { min-width: 200px; }
+.audit-table td:nth-child(3) { min-width: 130px; }
+.audit-table td:last-child { min-width: 140px; }
+.audit-table details { font-size: .78rem; }
+.audit-table details summary { color: var(--accent-text); cursor: pointer; }
+.audit-table details p { max-width: 30ch; overflow-wrap: anywhere; }
+.clock-current { display: grid; gap: 8px; background: var(--field); border: 1px solid var(--line); padding: 24px; border-radius: 10px; margin: 0 0 24px; }
+.clock-current strong { font-size: clamp(1.4rem, 3vw, 2rem); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.clock-current .muted { font-size: .78rem; }
+.clock-banner { margin: 0 0 20px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent-text); background: var(--banner); border-radius: 8px; padding: 12px 16px; font-size: .85rem; }
+.clock-banner a { font-weight: 700; }
+body.admin .toast { box-shadow: 0 12px 35px rgba(0, 0, 0, .3); }
+body.admin footer.site { max-width: 1380px; padding-left: 256px; }
+@media (max-width: 950px) {
+  body.admin main { padding: 24px; }
+  body.admin .jump.tabs { position: sticky; top: 68px; left: auto; width: auto; flex-direction: row; overflow-x: auto; background: var(--bg); padding: 8px 0 12px; margin-bottom: 20px; }
+  body.admin .jump.tabs a { padding: 9px 12px; }
+  body.admin footer.site { padding-left: 24px; }
+  .nav-icon { width: 16px; height: 16px; }
+}
+@media (max-width: 640px) {
+  body.admin header { height: 56px; padding: 8px 12px; }
+  body.admin header .brand { color: var(--accent-text); font-size: 0; }
+  body.admin main { padding: 20px 14px; }
+  body.admin main > section.panel { padding: 18px; }
+  body.admin .jump.tabs { top: 56px; }
+  body.admin .jump.tabs a { gap: 7px; font-size: .82rem; }
+  .settings-layout, .venue-editor-layout { grid-template-columns: 1fr; gap: 16px; }
+  .settings-nav { flex-direction: row; overflow-x: auto; }
+  .settings-nav button { flex: none; font-size: .8rem; }
+  body.admin #venueList #venueForm { padding: 16px; }
+  .venue-directory .actions { margin-left: 0; }
+  body.admin dialog.dialog.wide { padding: 20px; }
+  .editor-tabs button { padding: 10px 12px; }
+}
+/* Evidence and completed decisions stay next to the player they concern. */
+.warning-identity { margin: 6px 0 12px; color: var(--muted); }
+.warning-evidence { margin: 16px 0; }
+.warning-evidence figcaption { font-size: .875rem; }
+.warning-evidence .thumb { max-width: min(320px, 100%); }
+.warning-history { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+
+/* Players copied from the sheet photo, in the mark-booked window: name and permit side by side. */
+body.admin .sheet-players { border: 0; margin: 12px 0 0; padding: 0; }
+body.admin .sheet-players legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+body.admin .sheet-player { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 8px; }
+body.admin .sheet-player input { margin: 0; min-width: 0; }

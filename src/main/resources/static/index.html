@@ -95,6 +95,12 @@
 </script>
 <header></header>
 <main>
+  <section class="panel today-tasks" id="todayTasks" aria-labelledby="todayTasksTitle" hidden>
+    <div class="item-head"><h2 id="todayTasksTitle">My day</h2><a href="checkin.html">Today's sessions</a></div>
+    <p class="muted" id="todayTasksStatus" role="status">Loading…</p>
+    <ul class="list" id="todayTasksList"></ul>
+    <button type="button" class="secondary" id="retryTasks" hidden>Try again</button>
+  </section>
   <section class="hero-home">
     <h1>Find a court.</h1>
     <p class="lead">Today's paper sheets for NYC permit courts, live from players' photos.</p>
@@ -114,7 +120,7 @@
     <div class="legend key-legend" aria-label="What the bars mean">
       <span style="--swatch: var(--confirmed)">Booked</span>
       <span style="--swatch: var(--free-mark)">Available</span>
-      <span class="unknown">No report yet</span>
+      <span class="unknown">No report yet (may be taken)</span>
     </div>
   </div>
   <!-- A grey placeholder card keeps the layout still while the courts load. -->
@@ -139,12 +145,12 @@
     <img alt="QR code that opens CourtWatch NYC" id="qr">
     <div>
       <h2>Open on your phone</h2>
-      <p class="muted">Scan the code with your phone's camera.</p>
       <code id="shareUrl"></code>
     </div>
   </section>
 </main>
 <script src="js/app.js"></script>
+<script src="js/my-day.js"></script>
 <script>
   const els = Object.fromEntries(['search', 'searchForm', 'searchNote', 'near', 'sortNote', 'venues', 'qr', 'shareUrl']
     .map((id) => [id, document.getElementById(id)]));
@@ -285,10 +291,11 @@
   });
 
   (async () => {
-    await CW.renderHeader('index.html');
+    const user = await CW.renderHeader('index.html');
     const cfg = await CW.config();
     CW.reloadOnNewDay(cfg.today);
     serverMinutes = CW.serverClock(cfg.now);
+    if (user.authenticated && user.role === 'PLAYER') MyDay.mount();
     els.qr.src = '/api/public/qr.svg?path=' + encodeURIComponent('/index.html');
     els.shareUrl.textContent = (await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url;
     await load();

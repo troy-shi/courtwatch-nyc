@@ -35,19 +35,25 @@ public class AdminSessionController {
         this.currentAccounts = currentAccounts;
     }
 
-    /** warnReporter: also give the player who reported the booking a confirmed warning for a false report. */
-    public record RevokeRequest(@Size(max = 300) String reason, boolean warnReporter) {
+    /**
+     * warnAccountId: also give the player the administrator chose a confirmed warning. warnReporter is the older form
+     * (warn whoever reported the booking) and is used only without warnAccountId.
+     */
+    public record RevokeRequest(@Size(max = 300) String reason, boolean warnReporter, Long warnAccountId) {
     }
 
     @GetMapping
     public List<SessionRepository.AdminView> list(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return sessions.listForDate(date);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Long venueId) {
+        return sessions.listForDate(date, venueId);
     }
 
     @PostMapping("/{id}/revoke")
     public SessionChangeService.ChangeResult revoke(@PathVariable long id, @Valid @RequestBody RevokeRequest request,
             Authentication authentication) {
-        return changes.revoke(id, currentAccounts.require(authentication).id(), request.reason(), request.warnReporter());
+        long adminId = currentAccounts.require(authentication).id();
+        return request.warnAccountId() != null ? changes.revoke(id, adminId, request.reason(), request.warnAccountId())
+                : changes.revoke(id, adminId, request.reason(), request.warnReporter());
     }
 }

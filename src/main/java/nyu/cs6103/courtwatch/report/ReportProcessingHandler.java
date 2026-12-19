@@ -108,8 +108,9 @@ public class ReportProcessingHandler implements JobHandler {
         if (problem != null) {
             decide(report, Report.Status.REJECTED, "REPORT_REJECTED", problem);
         } else if (report.source() == Report.Source.SHEET_CHECK) {
-            // The photo is today's sheet from this venue; only a person can compare its lines with the app.
-            sendToReview(report, "Today's sheet: compare the photo with the app.");
+            // The photo is today's sheet from this venue; only a person can compare its lines with the app. No reason is
+            // stored: the player's own note says what is wrong, and the admin list already says to compare.
+            sendToReview(report, null);
         } else {
             confirmations.confirm(reportId, null);
         }

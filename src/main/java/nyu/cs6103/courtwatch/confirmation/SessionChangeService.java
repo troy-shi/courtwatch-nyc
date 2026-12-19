@@ -118,6 +118,16 @@ public class SessionChangeService {
      * same transaction: one step for an administrator who has seen that the booking does not match the sheet.
      */
     public ChangeResult revoke(long sessionId, long adminId, String reason, boolean warnReporter) {
+        Long reporter = warnReporter ? sessions.findById(sessionId).filter(s -> Report.Source.PLAYER.name().equals(s.source()))
+                .map(SessionRepository.Session::reporterId).orElse(null) : null;
+        return revoke(sessionId, adminId, reason, reporter);
+    }
+
+    /**
+     * With warnAccountId, the player the administrator chose by hand also gets a confirmed warning (the booking does not
+     * match the sheet), in the same transaction as the revoke.
+     */
+    public ChangeResult revoke(long sessionId, long adminId, String reason, Long warnAccountId) {
         long reportId = sessions.findById(sessionId)
                 .orElseThrow(() -> ApiException.notFound("Session not found."))
                 .sourceReportId();
@@ -133,14 +143,14 @@ public class SessionChangeService {
             reports.updateStatus(reportId, Report.Status.REVOKED, safeReason, now);
             reports.markReviewed(reportId, adminId, now);
             int dismissed = warnings.dismissOpenForSession(sessionId, adminId, now);
-            boolean warned = warnReporter && Report.Source.PLAYER.name().equals(session.source());
+            boolean warned = warnAccountId != null;
             if (warned) {
-                warningService.warn(new WarningService.NewWarning(session.reporterId(),
+                warningService.warn(new WarningService.NewWarning(warnAccountId,
                         WarningService.Reason.SHEET_MISMATCH, safeReason), reportId, null, adminId);
             }
             audit.record(adminId, "SESSION_REVOKED", "SESSION", sessionId,
                     safeReason + " (report=" + reportId + ", warningsDismissed=" + dismissed
-                            + (warned ? ", reporter warned" : "") + ")", now);
+                            + (warned ? ", warned account " + warnAccountId : "") + ")", now);
             notifyPlayers(BackgroundJob.NOTIFY_SESSION_REVOKED, session.id(), now);
             publish(session.scheduleId(), "revoked");
             return new ChangeResult(reportId, Change.REVOKED, sessionId);

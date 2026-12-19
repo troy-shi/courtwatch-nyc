@@ -32,14 +32,15 @@ window.CourtGrid = (() => {
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
         if (cell.pendingReports && !checking) extra.push(cell.pendingReports + ' checking');
         if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
-        // Unknown is the most common state; an empty cell keeps booked and available cells easy to spot. Screen readers still hear the word.
+        // A visible dash distinguishes missing reports from confirmed availability without filling every cell with text.
         const content = cell.state === 'UNKNOWN' && !extra.length && !checking
-          ? '<span class="sr-only">' + label + '</span>'
+          ? '<span class="unknown-mark" aria-hidden="true">—</span><span class="sr-only">' + label + '</span>'
           : (checking ? '<span class="pulse" aria-hidden="true"></span>' : '') + label
             + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
         html += '<td class="' + cell.state + (checking ? ' checking' : '') + '">' + (clickable
           ? '<button type="button" class="cell" tabindex="-1" data-court="' + court + '" data-time="' + hour + '" data-state="'
-            + cell.state + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
+            + cell.state + '" title="' + (cell.state === 'UNKNOWN' && !checking ? 'No report yet does not mean available.' : label)
+            + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
           : content) + '</td>';
       }
       html += '</tr>';
@@ -117,8 +118,11 @@ window.CourtGrid = (() => {
   function mount({ gridEl, statusEl, venue, date, now = () => null, clickable = false, onLoad = () => {} }) {
     if (clickable) enableKeyboard(gridEl);
     let stream;
+    let loadSequence = 0;
     const load = async () => {
+      const request = ++loadSequence;
       const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue()) + '/schedules/' + date());
+      if (request !== loadSequence) return;
       render(grid, gridEl, clickable, now());
       onLoad(grid);
     };

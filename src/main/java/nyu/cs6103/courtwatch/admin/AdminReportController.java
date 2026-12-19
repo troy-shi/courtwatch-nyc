@@ -3,6 +3,7 @@ package nyu.cs6103.courtwatch.admin;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +52,13 @@ public class AdminReportController {
     public record RejectRequest(@Size(max = 300) String reason) {
     }
 
+    /** What the administrator read on the sheet; every field may be left out (singles, one hour, no names). */
+    public record MarkBookedRequest(String playType, Integer durationHours, @Size(max = 8) List<SheetPlayer> players) {
+    }
+
+    public record SheetPlayer(String fullName, String permitNumber) {
+    }
+
     /** sessionId: the booking shown next to the report, if any. */
     public record WarnRequest(@NotNull @Valid WarningService.NewWarning warning, Long sessionId,
             SessionChangeService.MoveTo moveTo) {
@@ -90,10 +98,24 @@ public class AdminReportController {
         return reviews.approve(id, currentAccounts.require(authentication).id());
     }
 
-    /** For a sheet check: the line is signed on the paper, so the free hour becomes booked. */
+    /** For a sheet check: the line is signed on the paper, so the free hour becomes booked, with the players read there. */
     @PostMapping("/{id}/mark-booked")
-    public Map<String, String> markBooked(@PathVariable long id, Authentication authentication) {
-        reviews.markBooked(id, currentAccounts.require(authentication).id());
+    public Map<String, String> markBooked(@PathVariable long id, @Valid @RequestBody(required = false) MarkBookedRequest request,
+            Authentication authentication) {
+        Report.PlayType playType;
+        try {
+            playType = request == null || request.playType() == null ? Report.PlayType.SINGLES
+                    : Report.PlayType.valueOf(request.playType().trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw ApiException.badRequest("Choose singles or doubles.");
+        }
+        int hours = request == null || request.durationHours() == null ? 1 : request.durationHours();
+        List<SheetPlayer> given = request == null || request.players() == null ? List.of() : request.players();
+        List<Report.Participant> players = new ArrayList<>();
+        for (int i = 0; i < given.size(); i++) {
+            players.add(new Report.Participant(i + 1, given.get(i).fullName(), given.get(i).permitNumber()));
+        }
+        reviews.markBooked(id, currentAccounts.require(authentication).id(), playType, hours, players);
         return Map.of("status", Report.Status.RESOLVED.name());
     }
 

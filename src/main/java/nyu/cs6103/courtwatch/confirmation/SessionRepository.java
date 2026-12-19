@@ -124,10 +124,15 @@ public class SessionRepository {
     }
 
     public List<AdminView> listForDate(LocalDate date) {
-        List<Session> sessions = jdbc.sql(SELECT + " WHERE ps.schedule_date = :date ORDER BY v.name, cs.court_number, cs.start_time, cs.id")
-                .param("date", date)
-                .query(this::map)
-                .list();
+        return listForDate(date, null);
+    }
+
+    public List<AdminView> listForDate(LocalDate date, Long venueId) {
+        var query = jdbc.sql(SELECT + " WHERE ps.schedule_date = :date"
+                + (venueId == null ? "" : " AND ps.venue_id = :venueId")
+                + " ORDER BY v.name, cs.court_number, cs.start_time, cs.id").param("date", date);
+        if (venueId != null) query = query.param("venueId", venueId);
+        List<Session> sessions = query.query(this::map).list();
         // One query for every session's players instead of one per session.
         Map<Long, List<Participant>> players = new HashMap<>();
         if (!sessions.isEmpty()) {

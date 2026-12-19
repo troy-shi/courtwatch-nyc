@@ -254,6 +254,39 @@ class ModificationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void administratorSessionsCanBeScopedToOneVenueAndDate() throws Exception {
+        Account admin = admin();
+        publishDay(admin);
+        long otherId = jdbc.sql("""
+                INSERT INTO venues (slug, name, address, latitude, longitude, radius_meters, court_count, opens_at, closes_at)
+                SELECT 'other-court', 'Other Court', address, latitude, longitude, radius_meters, court_count, opens_at, closes_at
+                FROM venues WHERE id = :id RETURNING id
+                """).param("id", venue().id()).query(Long.class).single();
+        var other = venues.requireSlug("other-court");
+        schedules.publish(otherId, DAY, admin.id());
+        var row = new TranscriptionService.Entry(2, "14:00", TranscriptionService.RowState.BOOKED, "SINGLES");
+        transcriptions.transcribe(venue(), DAY, List.of(row), admin.id());
+        transcriptions.transcribe(other, DAY, List.of(row), admin.id());
+
+        mvc.perform(get("/api/admin/sessions").param("date", DAY.toString()).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/admin/sessions").param("date", DAY.toString()).param("venueId", String.valueOf(venue().id()))
+                .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].venueName").value(venue().name()));
+        mvc.perform(get("/api/admin/sessions").param("date", DAY.toString()).param("venueId", String.valueOf(otherId))
+                .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].venueName").value("Other Court"));
+        mvc.perform(get("/api/admin/sessions").param("date", DAY.plusDays(1).toString()).param("venueId", String.valueOf(otherId))
+                .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/admin/sessions").param("date", DAY.toString()).param("venueId", String.valueOf(otherId))
+                .with(user("player").roles("PLAYER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void disabledPlayerCannotSignInOrUseTheApi() throws Exception {
         Account admin = admin();
         Account avery = accounts.findById(accounts.insert("Avery Test", "TEST-1001", "avery@courtwatch.test",

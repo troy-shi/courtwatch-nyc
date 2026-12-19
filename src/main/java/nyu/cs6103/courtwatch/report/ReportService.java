@@ -221,6 +221,27 @@ public class ReportService {
             throw ApiException.badRequest(playType == Report.PlayType.SINGLES ? "Singles needs exactly 2 players."
                     : "Doubles needs 4 to 8 players.");
         }
+        List<Report.Participant> normalized = normalize(input);
+        if (normalized.stream().noneMatch(player -> player.permitNumber().equals(reporter.permitNumber()))) {
+            throw ApiException.badRequest("You can only report a session you are playing in.");
+        }
+        return normalized;
+    }
+
+    /**
+     * The players an administrator copied from the paper sheet: any lines they could read, up to the most the play
+     * type allows. Each needs a name and a permit number, and no permit may appear twice.
+     */
+    public static List<Report.Participant> validateSheetPlayers(Report.PlayType playType, List<Report.Participant> players) {
+        List<Report.Participant> input = players == null ? List.of() : players;
+        if (input.size() > playType.maxPlayers()) {
+            throw ApiException.badRequest(playType == Report.PlayType.SINGLES ? "Singles has at most 2 players."
+                    : "Doubles has at most 8 players.");
+        }
+        return normalize(input);
+    }
+
+    private static List<Report.Participant> normalize(List<Report.Participant> input) {
         List<Report.Participant> normalized = new ArrayList<>();
         Set<String> permits = new HashSet<>();
         for (int i = 0; i < input.size(); i++) {
@@ -234,9 +255,6 @@ public class ReportService {
                 throw ApiException.badRequest("Each player must have a different permit number.");
             }
             normalized.add(new Report.Participant(i + 1, participant.fullName().trim(), permit));
-        }
-        if (!permits.contains(reporter.permitNumber())) {
-            throw ApiException.badRequest("You can only report a session you are playing in.");
         }
         return normalized;
     }

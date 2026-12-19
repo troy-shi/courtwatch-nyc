@@ -40,6 +40,8 @@ Bookings are for today, New York time, and the last hour starts at 21:00. If it 
 
 ### Courts
 
+After a player signs in, **My day** at the top of the home page brings together today's sessions, report statuses, check-in opening times, warnings, and booking changes. It refreshes every 30 seconds.
+
 The list of courts. Under each one, a thin bar per hour shows today at a glance: green is booked, lime is seen free, and the current hour is outlined; select a bar to open that hour on the court sheet. Search by name or address, or press **Use my location** to sort by distance (the location stays in the browser).
 
 ![The list of courts](screenshots/guide/player-courts.jpg)
@@ -56,6 +58,8 @@ Open a court to see its **Court sheet**: hours down the side, courts across the 
 | Empty | Nobody has reported it. It may still be taken on the paper. Hours that are over are faded; the current hour is highlighted |
 
 ### Report
+
+A sticky selection summary keeps the venue, court, time range, and play type visible as you scroll. Changing venue clears the selected slot. Press **Change selection** to return to the venue picker.
 
 Sign the paper sheet first, then report the same line here.
 
@@ -132,6 +136,8 @@ Sheet checks, reports waiting for review and disputed reports appear only when o
 
 ### Bookings
 
+Choose the venue and date once in **Booking workspace** at the top. Publishing, printing, the sessions list, and transcription all use this selection. Changing either filter refreshes the sessions list automatically.
+
 ![The Bookings tab](screenshots/guide/admin-bookings.png)
 
 | Section | What it is for |
@@ -148,6 +154,9 @@ Press **Print the paper sheet** on a venue's page or under Bookings. Print it, o
 ![The printable paper sheet](screenshots/guide/admin-print-sheet.png)
 
 ### Accounts
+
+The admin workspace uses the same Night Court theme as the rest of the site, with sidebar navigation. Accounts has status filters and Profile / Password / Access tabs; unsaved edits are checked before closing. Venues separates Basic information, Opening rules, and Location. Change log supports search, category, New York date, and pagination. Test clock previews changes, supports +1 hour / +1 day, displays an active-test-time banner, and refreshes the booking date and lists after a change. Restoring real time does not undo bookings or warnings.
+
 
 ![The Accounts tab](screenshots/guide/admin-accounts.png)
 

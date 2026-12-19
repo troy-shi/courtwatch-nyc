@@ -2,10 +2,12 @@ package nyu.cs6103.courtwatch.admin;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -19,6 +21,7 @@ import nyu.cs6103.courtwatch.confirmation.SessionChangeService;
 import nyu.cs6103.courtwatch.confirmation.SessionRepository;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
+import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
 import nyu.cs6103.courtwatch.schedule.VenueRepository;
@@ -33,7 +36,8 @@ public class ReviewService {
 
     public record ReviewItem(ReportRepository.ReportSummary report, long reporterId, String reporterName, String reporterPermit,
             List<Report.Participant> participants, BigDecimal distanceMeters, boolean locationValid,
-            boolean evidenceReady, List<Report.Participant> replacedParticipants, ReportRepository.Booking booking) {
+            boolean evidenceReady, List<Report.Participant> replacedParticipants, ReportRepository.Booking booking,
+            List<ReportRepository.SameDayBooking> sameDayBookings) {
     }
 
     private final ReportRepository reports;
@@ -83,13 +87,16 @@ public class ReviewService {
     /** Two queries in total, however many reports are waiting. Replaced player lists are shown too. */
     public List<ReviewItem> list(Report.Status status) {
         List<ReportRepository.ReviewRow> rows = reports.reviewQueue(status);
-        Map<Long, Map<Boolean, List<Report.Participant>>> players = reports.participantsFor(
-                rows.stream().map(row -> row.summary().id()).toList());
+        List<Long> ids = rows.stream().map(row -> row.summary().id()).toList();
+        Map<Long, Map<Boolean, List<Report.Participant>>> players = reports.participantsFor(ids);
+        Map<Long, List<ReportRepository.SameDayBooking>> sameDay = status == Report.Status.CONFLICT
+                ? reports.sameDayBookingsFor(ids) : Map.of();
         return rows.stream().map(row -> {
             Map<Boolean, List<Report.Participant>> lists = players.getOrDefault(row.summary().id(), Map.of());
             return new ReviewItem(row.summary(), row.reporterId(), row.reporterName(), row.reporterPermit(),
                     lists.getOrDefault(true, List.of()), row.distanceMeters(), row.locationValid(),
-                    row.evidenceReady(), lists.getOrDefault(false, List.of()), row.booking());
+                    row.evidenceReady(), lists.getOrDefault(false, List.of()), row.booking(),
+                    sameDay.getOrDefault(row.summary().id(), List.of()));
         }).toList();
     }
 
@@ -117,19 +124,42 @@ public class ReviewService {
 
     /** A line that is signed on the paper sheet, but free in the app, is entered as booked from the sheet. */
     public void markBooked(long reportId, long adminId) {
+        markBooked(reportId, adminId, Report.PlayType.SINGLES, 1, List.of());
+    }
+
+    /**
+     * As above, with what the administrator read on the sheet: singles or doubles, how many hours, and the players' names
+     * and permit numbers (any lines they could read). Players with an account then see the booking and can check in.
+     * Nothing is saved when the hour, or a listed player's one session of the day, is already taken.
+     */
+    public void markBooked(long reportId, long adminId, Report.PlayType playType, int hours, List<Report.Participant> players) {
         Report check = reports.findById(reportId).filter(found -> found.source() == Report.Source.SHEET_CHECK)
                 .orElseThrow(() -> ApiException.notFound("Sheet check not found."));
         if (check.status() != Report.Status.PENDING_REVIEW) {
             throw new ConflictException("This sheet check has already been decided.");
         }
+        if (!playType.allowsHours(hours)) {
+            throw ApiException.badRequest("Doubles are one or two hours, singles one hour.");
+        }
+        List<Report.Participant> normalized = ReportService.validateSheetPlayers(playType, players);
         Schedule schedule = schedules.findById(check.scheduleId()).orElseThrow();
         String where = "Court " + check.court() + " at " + check.startTime();
-        if (sessions.findActiveAt(schedule.id(), check.court(), check.startTime()).isPresent()) {
-            throw new ConflictException(where + " already shows as booked in the app.");
+        for (int hour = 0; hour < hours; hour++) {
+            LocalTime slot = check.startTime().plusHours(hour);
+            if (sessions.findActiveAt(schedule.id(), check.court(), slot).isPresent()) {
+                throw new ConflictException("Court " + check.court() + " at " + slot + " already shows as booked in the app.");
+            }
+        }
+        List<ReportRepository.SameDayBooking> clashes = reports.activeSessionsForPermits(schedule.id(),
+                normalized.stream().map(Report.Participant::permitNumber).toList());
+        if (!clashes.isEmpty()) {
+            throw new ConflictException(clashes.stream().map(b -> b.fullName() + " (" + b.permitNumber() + ") already has Court " + b.court()
+                    + " at " + b.startTime() + " today.").collect(Collectors.joining(" "))
+                    + " Only one session per day is allowed.");
         }
         TranscriptionService.EntryResult entry = transcriptions.transcribe(venues.require(schedule.venueId()),
                 schedule.date(), List.of(new TranscriptionService.Entry(check.court(), check.startTime().toString(),
-                        TranscriptionService.RowState.BOOKED, "SINGLES")), adminId).get(0);
+                        TranscriptionService.RowState.BOOKED, playType.name(), hours, normalized)), adminId).get(0);
         if (!ConfirmationService.Outcome.CONFIRMED.name().equals(entry.outcome())) {
             throw new ConflictException(where + " could not be marked booked: " + entry.reason());
         }

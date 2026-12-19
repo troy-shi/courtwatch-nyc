@@ -1,0 +1,7 @@
+14|3|Demo Player A, Demo Player B|TODO-DEMO-A  TODO-DEMO-B|1
+15|4|Demo Visitor|VISITOR-01|2
+16|1|Demo Player G, Demo Player H|TODO-DEMO-G  TODO-DEMO-H|0
+15|5|test20, test21|TEST20  TEST21|0
+17|6|test31, test32|TEST31  TEST32|1
+18|3|test33, test21|TEST33  TEST21|2
+19|2|test34, test35|TEST34  TEST35|0
