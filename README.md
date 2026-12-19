@@ -2,7 +2,7 @@
 
 The paper sign-up sheet of NYC permit tennis courts, online. Players sign the sheet at the courts and report their line with a photo; the site checks the sheet's QR code and shows the court as booked on every page, live. Final project for Introduction to Java (CS6103).
 
-**[▶ Live demo](https://77-113-144-116.sslip.io)** &nbsp;·&nbsp; **[User guide](https://troy-shi.github.io/courtwatch-nyc/)** &nbsp;·&nbsp; **[Ten-minute test](https://troy-shi.github.io/courtwatch-nyc/guide/quick-test)** &nbsp;·&nbsp; [Requirements trace](docs/REQUIREMENTS_TRACE.md) &nbsp;·&nbsp; [Proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx)
+**[▶ Live demo](https://77-113-144-116.sslip.io)** &nbsp;·&nbsp; **[User guide](https://troy-shi.github.io/courtwatch-nyc/)** &nbsp;·&nbsp; **[Ten-minute test](https://troy-shi.github.io/courtwatch-nyc/guide/quick-test)** &nbsp;·&nbsp; [Requirements trace](docs/REQUIREMENTS_TRACE.md) &nbsp;·&nbsp; [Proposal](docs/proposal/CourtWatch_NYC_Proposal_V11.docx) &nbsp;·&nbsp; [Presentation slides (Dec 10, 2026)](https://docs.google.com/presentation/d/10_sILcrJKV8B3IKAvfW7uPoBP_oGykcT4sOxTGqf5GM/edit)
 
 | Sign in as | Permit | Password |
 |---|---|---|
