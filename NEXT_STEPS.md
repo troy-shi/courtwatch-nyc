@@ -14,7 +14,12 @@
 - **网站本身不识别手写文字，没有 AI 功能**：照片只读二维码，纸上的名字/许可证号都由 admin 人工看图处理。测试和以后写文档时，用 AI/脚本生成“带手写字的签到表照片”来模拟（见下文 `docs/test-sheets/`）。
 - 用户要求网页保持整洁：**删掉没有意义的说明文字**（重复标题、显而易见、重复出现的提示）；保留规则和后果类说明。新增页面文字时也按这个标准。
 
-## 最新进度（2026-12-18 下午，用量恢复后接着做完）
+## 最新进度（2026-12-18 晚上）：使用说明改成网站
+
+- 使用说明现在是 `site/` 里的 VitePress 网站，中英两种语言，是唯一底稿（见 SESSION_BRIEF）。截图已从 `docs/screenshots/guide-2026-12-18/` 移到 `site/public/screenshots/`；旧的 `docs/screenshots/guide/` 已删除。
+- 还没发布：要合并到 main、在仓库 Settings → Pages 选 GitHub Actions，并解决私有仓库的问题（GitHub Pro 或改公开）。
+
+## 上一段进度（2026-12-18 下午，用量恢复后接着做完）
 
 - **给老师的使用说明文档已写完**：https://claude.ai/artifact/B4RataWtLk2nhnbx7ByTSe （英文）。四节：About、Player guide、Admin guide、Quick test（7 步端到端测试）。插入了 25 张截图。下一步只剩用户通读、提意见。
 - 新拍截图（本地）：p10 sheet check 页（已没有 Office Test Court）、a07 Bookings、a08 Transcribe、a09 打印签到表、a10 Accounts 列表、a11 账号编辑、a12 Venues、a13 Change log、a14 Test clock。共 28 张在 `docs/screenshots/guide-2026-12-18/`；没用进文档的是 p01、p03、p14。

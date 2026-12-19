@@ -6,11 +6,11 @@ Tennis court schedule synchronization and attendance reporting for NYC permit co
 
 ## User guide
 
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md) ([中文](docs/USER_GUIDE.zh.md)) explains every page for players and administrators, with screenshots and a five-minute walkthrough.
+**Full guide:** <https://troy-shi.github.io/courtwatch-nyc/> ([中文](https://troy-shi.github.io/courtwatch-nyc/zh/)): getting started, the player guide, the admin guide, a ten-minute test, and common questions, with screenshots. Its pages are written in [site/](site/) (Markdown, built with VitePress); preview them with `cd site && npm install && npm run dev`.
 
-![Today's court sheet with confirmed singles and doubles bookings](docs/screenshots/guide/player-court-sheet.png)
+<img src="site/public/screenshots/p04-court-sheet.jpg" alt="Today's court sheet with confirmed bookings" width="260"> <img src="site/public/screenshots/p05-report-pick.jpg" alt="Choosing the court and hour on the report page" width="260">
 
-![The administrator compares a player's photo with the app](docs/screenshots/guide/admin-todo.png)
+![The administrator compares a player's photo with the app](site/public/screenshots/a02-sheet-check.jpg)
 
 ## Status
 

@@ -20,8 +20,8 @@
 - 管理员发的警告马上算数、排队发邮件、可申诉一次；只有没签到的警告先待处理。旧的三种核对记录转成备注。
 - 测试用的签到表放在 `Test Picture/`（不进 git，只在那一天有效）。
 - **打印纸质签到表**（管理员专用）：场地页的 Court sheet 和 Admin → Bookings 都有 Print the paper sheet，打开 `sheet.html`，可打印或存成 PDF，带当天二维码；球员看不到按钮，服务器也拒绝给二维码。管理员在场地页不再看到 Report a booking here。以后不用再靠脚本生成签到表。
-- **给老师的图文使用说明（12-18 新版）** 在 Claude Docs：https://claude.ai/artifact/B4RataWtLk2nhnbx7ByTSe （About、Player、Admin、Quick test，25 张截图，截图原图在 `docs/screenshots/guide-2026-12-18/`）。
-- **使用文档** `docs/USER_GUIDE.md`（英文，给老师）和 `docs/USER_GUIDE.zh.md`（中文，内容相同），改功能时两份一起改。12-17 用 Git 里的文件做过一次"老师第一次运行"的测试：一条命令能启动，没配邮箱时验证码和链接写在服务器窗口里，改邮箱和忘记密码都能走通。
+- **使用说明网站（唯一底稿）**：`site/`，VitePress。英文页 `site/guide/`，中文页 `site/zh/guide/`（开始使用、球员、管理员、快速测试、常见问题），截图在 `site/public/screenshots/`。改功能时中英两份一起改。本地预览 `cd site && npm run dev`（launch.json 里的 guide-site）。推到 main 后 `.github/workflows/guide-site.yml` 自动发布到 https://troy-shi.github.io/courtwatch-nyc/ ，但要先在仓库 Settings → Pages 选 GitHub Actions；仓库是私有的，需要 GitHub Pro（学生包免费）或改成公开。`docs/USER_GUIDE.md` / `.zh.md` 现在只是指向网站的目录。Claude Docs 那份（https://claude.ai/artifact/B4RataWtLk2nhnbx7ByTSe）不再维护。
+- 旧版使用文档：12-17 用 Git 里的文件做过一次"老师第一次运行"的测试：一条命令能启动，没配邮箱时验证码和链接写在服务器窗口里，改邮箱和忘记密码都能走通。12-17 用 Git 里的文件做过一次"老师第一次运行"的测试：一条命令能启动，没配邮箱时验证码和链接写在服务器窗口里，改邮箱和忘记密码都能走通。
 
 **12-18 My account 改成个人主页（已提交，12-18 已部署）**：点顶栏名字先看到主页（头像、显示名、简介 + Edit profile / Settings 两个按钮）。Edit profile（`account.html#edit`）只改头像、显示名、简介，选图马上预览，Save 一次保存、Cancel 不保存。Settings（`#settings`）是菜单：← Back 回主页，Change email（`#email`）和 Change password（`#password`）各开一页，最下面 Sign out。纸上姓名球员不能再改（管理员在 Admin → Accounts 改），`POST /api/account/name` 已删。使用文档两份已改。设计和计划在 `docs/superpowers/`。测试 104 个全过。
 
@@ -115,7 +115,7 @@ rm -rf .courtwatch-demo       # 重置演示数据（先停服务器）
 ## 展示（12-10 晚上约 8 点，用户排在最后几个）
 
 - **幻灯片**：Google Slides「CourtWatch NYC」<https://docs.google.com/presentation/d/10_sILcrJKV8B3IKAvfW7uPoBP_oGykcT4sOxTGqf5GM/edit>，现在 19 页，改都改这一份（旧的 Slides artifact 不用了）。顺序：封面、问题、灵感、怎么用、**On the live site（截图）**、四条要求总表、架构、**代码页 1**、并发、**代码页 2**、不能重复约、**代码页 3**、演示、测试（95 / 19）、局限、谢谢、**What comes next**、备用（防作弊）、**备用：账号管理（截图）**。代码页的讲者备注里写了什么时候切 VS Code。用 Google Slides 连接器改：先读 revisionId 再带 `requiredRevisionId` 写；插图要公开网址（截图已放在网站 `/img/slides/`）。
-- **讲稿** `docs/TALK_SCRIPT.md`（中英对照）；**代码讲解** `docs/CODE_TOUR.md`（建议只在并发和实时推送两处切 VS Code）；**截图原图** 在网站 `static/img/slides/`（使用文档的截图在 `docs/screenshots/guide/`）。
+- **讲稿** `docs/TALK_SCRIPT.md`（中英对照）；**代码讲解** `docs/CODE_TOUR.md`（建议只在并发和实时推送两处切 VS Code）；**截图原图** 在网站 `static/img/slides/`（使用说明的截图在 `site/public/screenshots/`）。
 - **演示分设备**：手机登录 test1 / 1 上报和签到，数据线 + QuickTime 投到电脑；电脑登录管理员 ADMIN1 / 1，一个标签页开 6 MetroTech 场地表，一个开管理员页（测试时钟 20:50 → 21:02，结束后 Back to real time）。演示第 2 步拍 Fort Greene 12-10 的表（人不在那里被拒），第 3 步拍 12-09 的旧表（没有当天码被拒）。
 - 问老师的问题：`docs/QUESTIONS_FOR_INSTRUCTOR.md`（剩 6 条）。
 
