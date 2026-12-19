@@ -26,7 +26,7 @@ Three venues are set up: Fort Greene Park, 6 MetroTech Center and 370 Jay Street
 
 | Requirement | How CourtWatch meets it | Where to see it |
 |---|---|---|
-| **1. At least three advanced concepts** | Seven: networking with live updates, multithreading, durable background jobs, JDBC transactions, database-enforced concurrency, security, image processing | [Where each advanced concept lives](#where-each-advanced-concept-lives) |
+| **1. At least three advanced concepts** | Four of the seven: multithreading, a database with JDBC transactions, networking, security | [Advanced concepts](#advanced-concepts-4-of-the-courses-7): each with its code and test |
 | **2. More than CRUD: many users at once, all-or-nothing changes** | The database decides who gets an hour (unique indexes inside transactions); a doubles booking takes both of its hours or none | `ConcurrencyIntegrationTest`: of 50 confirmations for one hour at the same moment, exactly 1 wins and none is lost; `ConfirmationRulesTest` |
 | **3. An hour someone else booked cannot be booked** | The report page greys it out, the server refuses it, and of two reports sent at once only one wins; the other is kept as a conflict, never overwriting | In the demo: book an hour as `TEST1`, then try the same hour as `TEST2`. Tests: `ConfirmationRulesTest`, `ConcurrencyIntegrationTest` |
 | Outside libraries are disclosed | Every library and the one outside service, with what each is used for | [Stack → Third-party libraries](#stack) |
@@ -46,22 +46,90 @@ flowchart LR
 
 The site never reads handwriting: names and permit numbers stay in the photo for an administrator. When the paper and the app disagree, a player sends a sheet check and an administrator fixes the app.
 
-## Where each advanced concept lives
+## Advanced concepts: 4 of the course's 7
 
-| Concept | Code | Proved by |
-|---|---|---|
-| Multi-user concurrency and atomic transactions | Unique and partial unique indexes (`db/migration`), `confirmation/ConfirmationService` | `ConcurrencyIntegrationTest`: of 50 simultaneous confirmations for one hour exactly 1 wins, 0 lost |
-| Multithreading and backpressure | `job/EvidenceExecutor` (bounded pool and queue), `job/JobDispatcher` | `BackpressureTest`: a full queue answers 503 with `Retry-After` |
-| Durable background jobs | `job/JobRepository` (`FOR UPDATE SKIP LOCKED`, lease recovery) | `JobRecoveryTest`: a job left by a crash is finished; no job is claimed twice |
-| Networking: REST and live updates | `*Controller`, `sse/SseRegistry` (Server-Sent Events) | `WebApiTest`, `EvidenceAndSseTest`: an event arrives only after a commit |
-| JDBC with explicit transactions | `TransactionTemplate` in `ConfirmationService`, `SessionChangeService` | `ModificationTest`: 10 simultaneous cancellations end a session once |
-| Security | `account/PepperedPasswordEncoder` (BCrypt + pepper), `config/SecurityConfig` (CSRF, headers) | `WebApiTest`, `AccountAdminTest` |
-| Image processing and signed codes | `evidence/EvidenceProcessor`, `schedule/DailySheetCode` (HMAC, QR decoding) | `SheetCodeTest`, `EvidenceOrientationTest` |
+CourtWatch uses **multithreading**, **a database with JDBC transactions**, **networking** and **security**. Each one below: what it does, the code that does it, and the test that proves it.
+
+### 1. Multithreading
+
+Photos are checked by a fixed pool of background threads, so a player never waits on the upload. When the pool and its queue are full, the site answers "try again in a few seconds" instead of freezing.
+
+```java
+// job/EvidenceExecutor.java: a fixed number of worker threads and a bounded queue
+this.queue = new ArrayBlockingQueue<>(config.queueCapacity());
+this.pool = new ThreadPoolExecutor(config.workers(), config.workers(), 0, TimeUnit.MILLISECONDS, queue,
+        threads, new ThreadPoolExecutor.AbortPolicy());
+
+// report/ReportService.java: refuse a new photo while the pool is full
+if (!executor.hasCapacity()) {
+    throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
+}
+```
+
+**Proved by** `BackpressureTest`: with the queue full, an upload gets `503` with `Retry-After` and nothing is stored.
+
+### 2. Database with JDBC transactions
+
+When many players claim the same court and hour at once, exactly one wins: each court hour is a unique row, and claiming it is one transaction. A doubles booking inserts both of its hours in that transaction, so it gets both or neither.
+
+```sql
+-- db/migration/V1__initial_schema.sql: one row per court hour
+UNIQUE (schedule_id, court_number, slot_time)
+```
+
+```java
+// confirmation/ConfirmationService.java
+try {
+    return transactions.execute(status -> claim(reportId, actorId));      // insert the hour rows
+} catch (DuplicateKeyException duplicate) {                                // someone else holds the hour
+    String reason = conflictReason(duplicate);
+    return transactions.execute(status -> recordConflict(reportId, actorId, reason));
+}
+```
+
+**Proved by** `ConcurrencyIntegrationTest`: 50 confirmations for one hour at the same moment end with exactly 1 booking and 49 conflicts, none lost.
+
+### 3. Networking
+
+The pages talk to REST endpoints, and a Server-Sent Events stream pushes every change: when one player books, the hour turns green on every open page without a refresh. The event is sent only after the booking is committed.
+
+```java
+// schedule/PublicScheduleController.java: today's live stream
+@GetMapping(path = "/schedules/{date}/stream", produces = "text/event-stream")
+public SseEmitter stream(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    schedules.requireToday(date);
+    return sse.subscribe(date);
+}
+
+// sse/ScheduleEvents.java: tell open pages once the transaction has committed
+public void afterCommit() {
+    registry.broadcast(date, reason);
+}
+```
+
+**Proved by** `EvidenceAndSseTest` (pages are told only after a commit) and `WebApiTest` (the event arrives over HTTP).
+
+### 4. Security
+
+Passwords are stored as BCrypt hashes keyed with a secret pepper that lives only on the server. Every change needs a CSRF token, and the admin pages need the administrator role.
+
+```java
+// account/PepperedPasswordEncoder.java: HMAC-SHA256 with the pepper, then BCrypt (cost 12)
+public String encode(CharSequence rawPassword) {
+    return bcrypt.encode(keyed(rawPassword));
+}
+
+// config/SecurityConfig.java
+.csrf(csrf -> csrf.spa())
+.requestMatchers("/api/admin/**").hasRole("ADMIN")
+```
+
+**Proved by** `WebApiTest`: peppered passwords sign in, a request without the CSRF token gets `403`, and a player calling an admin endpoint gets `403`.
 
 Every assignment requirement and proposal promise, with its status and proof: [docs/REQUIREMENTS_TRACE.md](docs/REQUIREMENTS_TRACE.md).
 
 <details>
-<summary><b>All code locations</b></summary>
+<summary><b>Also in the code: background jobs, image processing, signed QR codes, and every file</b></summary>
 
 | Concept | Code |
 |---|---|
