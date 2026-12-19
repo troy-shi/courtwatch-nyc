@@ -23,9 +23,20 @@ Sign in with the permit number (or the email) and the password.
 | Role | Permit number | Email | Password |
 | --- | --- | --- | --- |
 | Administrator | `ADMIN1` | `zs3699@nyu.edu` | `1` |
-| Players | `TEST1` to `TEST50` | `test1@player.com` to `test50@player.com` | `1` |
+| Players | `TEST1` to `TEST50` | `test1@player.com` to `test50@player.com`; TEST1 is `h2414890352@gmail.com` | `1` |
 
-These are synthetic demo accounts. Email to the player addresses is written to the server log, not sent.
+These are demo accounts. The `@player.com` addresses are made up, so their email is written to the server log, not sent; the administrator and TEST1 use real inboxes.
+
+## Try the emails with your own inbox
+
+To receive the codes and links yourself, add a player with your own email:
+
+1. Sign in as `ADMIN1` and open **Admin → Accounts → Add account**.
+2. Enter a name, a permit number of your choice (for example `TEACHER1`) and your email. Under **Password**, keep **Email a link to set it**, then press **Add account**.
+3. Open the link in the email within 24 hours and set a password.
+4. To try **Forgot your password?**, sign out, press it on the sign-in page, and enter that permit number or email: a new link arrives. Changing the email under **My account → Settings** sends a 6-digit code the same way.
+
+The sign-in page does not say whether an account exists, and one account gets at most one reset email a minute.
 
 ## Testing away from the courts
 

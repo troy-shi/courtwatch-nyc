@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -40,25 +41,43 @@ public class MailConfig {
             log.warn("No mail server configured; emails are written to this log{}", properties.demoMode() ? " (demo profile)" : " without content");
             return logged;
         }
-        if (CollectionUtils.isEmpty(mail.onlyTo())) {
-            return smtp(mail);
+        List<String> onlyTo = CollectionUtils.isEmpty(mail.onlyTo()) ? List.of() : mail.onlyTo();
+        List<String> neverTo = CollectionUtils.isEmpty(mail.neverTo()) ? List.of() : mail.neverTo();
+        if (!onlyTo.isEmpty()) {
+            log.warn("Only the {} addresses in COURTWATCH_MAIL_ONLY_TO get real email; the rest is written to this log", onlyTo.size());
         }
-        log.warn("Only the {} addresses in COURTWATCH_MAIL_ONLY_TO get real email; the rest is written to this log", mail.onlyTo().size());
-        return limited(smtp(mail), logged, mail.onlyTo());
+        log.info("Email to {} and to reserved test domains is written to this log, not sent", neverTo);
+        return limited(smtp(mail), logged, onlyTo, neverTo);
     }
 
-    /** Real email for the listed addresses only; everything else goes to the log channel. */
-    static Mailer limited(Mailer channel, Mailer logged, List<String> onlyTo) {
+    /** Domains reserved for tests and examples (RFC 2606): no real inbox can be there. */
+    private static final Set<String> RESERVED = Set.of("example.com", "example.net", "example.org");
+    private static final List<String> RESERVED_ENDINGS = List.of(".test", ".example", ".invalid", ".localhost");
+
+    /**
+     * Real email for real inboxes; everything else goes to the log channel. An address is skipped when its domain is
+     * one of {@code neverTo} (the made-up domains of the demo accounts) or reserved for tests, and, when
+     * {@code onlyTo} lists any addresses, when it is not one of them.
+     */
+    static Mailer limited(Mailer channel, Mailer logged, List<String> onlyTo, List<String> neverTo) {
         Set<String> allowed = onlyTo.stream().map(MailConfig::normalize).collect(Collectors.toSet());
+        Set<String> skipped = neverTo.stream().map(MailConfig::normalize).collect(Collectors.toSet());
+        Predicate<String> real = (to) -> {
+            String address = normalize(to);
+            String domain = address.substring(address.lastIndexOf('@') + 1);
+            boolean madeUp = skipped.contains(domain) || RESERVED.contains(domain)
+                    || RESERVED_ENDINGS.stream().anyMatch(domain::endsWith);
+            return !madeUp && (allowed.isEmpty() || allowed.contains(address));
+        };
         return new Mailer() {
             @Override
             public boolean delivers(String to) {
-                return allowed.contains(normalize(to)) && channel.delivers(to);
+                return real.test(to) && channel.delivers(to);
             }
 
             @Override
             public void send(String to, String subject, String text) {
-                (allowed.contains(normalize(to)) ? channel : logged).send(to, subject, text);
+                (real.test(to) ? channel : logged).send(to, subject, text);
             }
         };
     }
