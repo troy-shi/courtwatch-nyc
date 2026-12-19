@@ -12,7 +12,7 @@ Paths are under `src/main/java/nyu/cs6103/courtwatch/` unless they start with `s
 | More than three-tier CRUD: multi-user concurrency and transactional atomicity | Done | Unique and partial unique indexes (`src/main/resources/db/migration/V1`, `V2`, `V5`, `V7`); doubles insert both hours in one transaction; jobs claimed with `FOR UPDATE SKIP LOCKED` | `ConcurrencyIntegrationTest` (50 simultaneous submissions and confirmations), `ConfirmationRulesTest` (no partial doubles), `ModificationTest` (10 simultaneous cancellations), `EmailVerificationTest` (20 simultaneous activations), `JobRecoveryTest` |
 | A slot reserved by someone else is unavailable | Done | The report page greys out booked hours for the chosen court; `ScheduleService.requireFree` refuses a report for a held hour at once; for two reports sent at the same moment the `confirmed_slots` unique key lets only one win and keeps the other as `CONFLICT`, never overwriting | `ConfirmationRulesTest`, `ConcurrencyIntegrationTest` |
 | Outside libraries are disclosed | Done | README, "Third-party libraries" | — |
-| Five-minute presentation | Done | Presented on 2026-12-10 from Google Slides | Five-minute walkthrough in `docs/USER_GUIDE.md` |
+| Five-minute presentation | Done | Presented on 2026-12-10 from Google Slides | Ten-minute walkthrough in the [user guide](https://troy-shi.github.io/courtwatch-nyc/guide/quick-test) |
 
 ## Proposal: schedule and reports
 
