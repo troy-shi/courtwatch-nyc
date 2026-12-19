@@ -55,14 +55,16 @@ CourtWatch uses **multithreading**, **a database with JDBC transactions**, **net
 Photos are checked by a fixed pool of background threads, so a player never waits on the upload. When the pool and its queue are full, the site answers "try again in a few seconds" instead of freezing.
 
 ```java
-// job/EvidenceExecutor.java: a fixed number of worker threads and a bounded queue
+// job/EvidenceExecutor.java: a fixed number of worker threads, a bounded queue
 this.queue = new ArrayBlockingQueue<>(config.queueCapacity());
-this.pool = new ThreadPoolExecutor(config.workers(), config.workers(), 0, TimeUnit.MILLISECONDS, queue,
+this.pool = new ThreadPoolExecutor(config.workers(), config.workers(),
+        0, TimeUnit.MILLISECONDS, queue,
         threads, new ThreadPoolExecutor.AbortPolicy());
 
 // report/ReportService.java: refuse a new photo while the pool is full
 if (!executor.hasCapacity()) {
-    throw new RetryLaterException("The server is busy processing photos. Please retry in a few seconds.", 5);
+    throw new RetryLaterException(
+            "The server is busy processing photos. Please retry in a few seconds.", 5);
 }
 ```
 
@@ -80,8 +82,10 @@ UNIQUE (schedule_id, court_number, slot_time)
 ```java
 // confirmation/ConfirmationService.java
 try {
-    return transactions.execute(status -> claim(reportId, actorId));      // insert the hour rows
-} catch (DuplicateKeyException duplicate) {                                // someone else holds the hour
+    // one transaction: insert the hour rows
+    return transactions.execute(status -> claim(reportId, actorId));
+} catch (DuplicateKeyException duplicate) {
+    // the unique row already exists: someone else holds the hour
     String reason = conflictReason(duplicate);
     return transactions.execute(status -> recordConflict(reportId, actorId, reason));
 }
@@ -96,7 +100,8 @@ The pages talk to REST endpoints, and a Server-Sent Events stream pushes every c
 ```java
 // schedule/PublicScheduleController.java: today's live stream
 @GetMapping(path = "/schedules/{date}/stream", produces = "text/event-stream")
-public SseEmitter stream(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+public SseEmitter stream(
+        @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
     schedules.requireToday(date);
     return sse.subscribe(date);
 }
