@@ -18,15 +18,11 @@ hero:
 
 features:
   - title: For players
-    details: Find a free court, report a booking with a photo of the sheet, check in at the courts, and appeal a warning.
+    details: Find a court, report a booking, check in.
     link: /guide/player
     linkText: Player guide
   - title: For administrators
-    details: Decide what the paper and the app disagree on, print the day's sheet, and manage accounts and courts.
+    details: Fix what the paper and the app disagree on, print the sheet, manage accounts.
     link: /guide/admin
     linkText: Admin guide
-  - title: No handwriting reading
-    details: The site reads only the QR code on the sheet. Names and permit numbers are always read and chosen by a person.
-    link: /guide/start#what-the-site-does-not-do
-    linkText: How it works
 ---
