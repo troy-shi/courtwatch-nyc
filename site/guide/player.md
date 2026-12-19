@@ -79,7 +79,3 @@ You can appeal each warning that counts once. Three warnings that count pause yo
 Press your initial at the top right. **Edit profile** changes your picture, display name and introduction. **Settings** has **Change email** (a 6-digit code goes to the new address), **Change password** and **Sign out**. Your name as written on the sheet is set by an administrator.
 
 ![My account](/screenshots/p12-account.jpg)
-
-## Language
-
-The footer of every page switches the app between English and Chinese.

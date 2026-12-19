@@ -45,3 +45,16 @@ Test Picture/
 site/node_modules/
 site/.vitepress/cache/
 site/.vitepress/dist/
+
+# Personal working notes in Chinese: kept on this computer, not published.
+/NEXT_STEPS.md
+/docs/AI_WEB_PLAYBOOK.md
+/docs/CLAUDE_HANDOFF.md
+/docs/CODE_MAP.html
+/docs/CODE_TOUR.md
+/docs/DEMO_SCRIPT.md
+/docs/FINAL_SUBMISSION_QUESTION.md
+/docs/QUESTIONS_FOR_INSTRUCTOR.md
+/docs/SESSION_BRIEF.md
+/docs/TALK_SCRIPT.md
+/docs/PROJECT_SUMMARY.md
