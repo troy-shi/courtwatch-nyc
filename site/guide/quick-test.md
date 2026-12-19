@@ -15,3 +15,5 @@ Bookings are for today in New York, and the last hour starts at 21:00. Later in 
 7. **Try a missed check-in (optional).** Book another hour with `TEST4` and `TEST5`, then move the test clock past its end without checking in. **To do** shows the missed check-in under **Warnings and appeals to decide**; confirm or dismiss it. Press **Back to real time** when done.
 
 Every step above appears in **Admin → Change log**.
+
+To test the emailed password link and **Forgot your password?** with your own inbox, see [Try the emails with your own inbox](./start#try-the-emails-with-your-own-inbox).

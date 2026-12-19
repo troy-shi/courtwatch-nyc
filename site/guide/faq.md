@@ -2,7 +2,7 @@
 
 ## Where are the emails?
 
-The demo players' addresses are made up, so their emails are not sent. When you run the demo yourself, every email, with its codes and links, is written to the window where the server runs. The [README](https://github.com/troy-shi/courtwatch-nyc#accounts) explains how to send real ones.
+The demo players' `@player.com` addresses are made up, so their emails are not sent. On the live demo, any account with a real address gets real email: see [Try the emails with your own inbox](./start#try-the-emails-with-your-own-inbox). When you run the demo yourself without a mail server, every email, with its codes and links, is written to the window where the server runs. The [README](https://github.com/troy-shi/courtwatch-nyc#accounts) explains how to send real ones.
 
 ## Why was my report not accepted?
 

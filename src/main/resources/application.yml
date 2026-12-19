@@ -74,8 +74,10 @@ courtwatch:
     username: ${COURTWATCH_MAIL_USERNAME:}
     password: ${COURTWATCH_MAIL_PASSWORD:}
     from: ${COURTWATCH_MAIL_FROM:}
-    # Demo: comma-separated addresses that get real email; everything else is only logged. Empty: everybody.
+    # Optional: comma-separated addresses that alone get real email. Empty: every real address.
     only-to: ${COURTWATCH_MAIL_ONLY_TO:}
+    # Domains of made-up addresses (the demo accounts): their email is only logged. Reserved test domains always are.
+    never-to: ${COURTWATCH_MAIL_NEVER_TO:player.com,courtwatch.test}
   verification:
     code-ttl-minutes: 10
     resend-cooldown-seconds: 60

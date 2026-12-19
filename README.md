@@ -57,12 +57,12 @@ rm -rf .courtwatch-demo
 
 ### Local demo accounts (synthetic test values)
 
-Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. Sign in with the permit number; the live demo has the same permit numbers and passwords. The live demo's administrator email is `zs3699@nyu.edu`; a local copy creates it as `admin@courtwatch.test`.
+Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. Sign in with the permit number; the live demo has the same permit numbers and passwords. On the live demo two accounts use real inboxes: the administrator (`zs3699@nyu.edu`) and TEST1 (`h2414890352@gmail.com`); a local copy creates them as `admin@courtwatch.test` and `test1@player.com`.
 
 | Role | Email | Password | Permit |
 |---|---|---|---|
 | Administrator | `zs3699@nyu.edu` (live) / `admin@courtwatch.test` (local) | `1` | ADMIN1 |
-| Players | `test1@player.com` … `test50@player.com` (name `testN`) | `1` | TEST1 … TEST50 |
+| Players | `test1@player.com` … `test50@player.com` (name `testN`; TEST1 is `h2414890352@gmail.com` on the live demo) | `1` | TEST1 … TEST50 |
 
 Today's sheet is published automatically for every venue in the demo profile. There are three venues: Fort Greene Park, 6 MetroTech Center, and 370 Jay Street; a report or check-in can be tried in person from inside either NYU building (within 150 m), or from anywhere with **Use the venue location (demo only)**. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
 
@@ -91,7 +91,7 @@ COURTWATCH_MAIL_PASSWORD=your-app-password
 
 Other providers work the same way (for QQ Mail: `smtp.qq.com`, port 465, and the SMTP authorization code from QQ Mail settings).
 
-The demo players' addresses are made up, so set `COURTWATCH_MAIL_ONLY_TO` to the addresses that should get real email (comma separated); every other email is only written to the server log, and the pages say so. The live demo works this way.
+The demo players' `@player.com` addresses are made up, so email to them (and to `@courtwatch.test` and other reserved test domains such as `example.com`) is only written to the server log, and the pages say so; every other address gets real email. `COURTWATCH_MAIL_NEVER_TO` changes that list of made-up domains (comma separated), and `COURTWATCH_MAIL_ONLY_TO`, when set, limits real email to the addresses it lists. On the live demo, an account added with a real email address gets real codes and links, so a tester can try the emailed password link and **Forgot your password?** with their own inbox.
 
 Without a mail host, the demo profile prints the code in the server log and the page says so; outside the demo profile, registration is refused rather than left unverified.
 
@@ -127,7 +127,7 @@ Without a mail host, the demo profile prints the code in the server log and the 
 | System | Pause a player's reporting for seven days after their third confirmed warning (counted from the latest one) | The proposal's optional rule; **Warnings** shows the pause and when it ends |
 | Player | Appeal a confirmed warning once, with a reason; it keeps counting until decided | **Warnings → Send appeal**; the administrator upholds or overturns it under **Admin → To do**, and that decision is final |
 
-Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log. `COURTWATCH_MAIL_ONLY_TO` limits real email to the addresses you list.
+Players listed in a session get an email when it is confirmed, cancelled, or revoked, five minutes before a session they must check in to, and again when check-in opens; a warned player gets one when the administrator decides. Each email is a background job stored in the same transaction as the change, so only committed changes are announced, and a failed send is retried. Without a mail server the emails go to the log, and so do emails to the made-up demo addresses.
 
 Other pages: **Courts** (`index.html`) lists the venues like a booking site, with search, today's hours (only today: these courts are booked on the day, at the courts), and **Use my location** to sort by distance (computed in the browser; the location is not sent). Each venue has its own page (`venue.html?v=<slug>`) with a cover photo, introduction, directions, and grid; selecting an empty slot opens **Report** with venue, court, and time filled in. An administrator sees **Publish this sheet** on a day that has none yet. **Usually busy** (the proposal's historical filling trends) shows, per hour, the average number of confirmed courts on the same weekday over the previous eight weeks of published sheets; only finished days count, and bookings nobody reported are not counted, which the page says. `kiosk.html?v=<slug>` is a full-screen, self-updating view for a screen at the courts, with a QR code to the report page. **Account** edits the public profile (display name, picture, short bio). Doubles take 4 to 8 players for one or two hours. Administrators add and edit venues under **Admin → Venues**.
 

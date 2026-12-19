@@ -29,11 +29,12 @@ public record CourtWatchProperties(
     }
 
     /**
-     * SMTP settings; an empty host means no email is sent. {@code onlyTo}: when set, only these addresses get real
-     * email and the rest is logged, because the demo players' addresses are made up and may belong to strangers.
+     * SMTP settings; an empty host means no email is sent. {@code neverTo}: domains whose addresses are made up (the
+     * demo players' {@code player.com} may belong to strangers), so their email is only logged. {@code onlyTo}: when
+     * set, only these addresses get real email.
      */
     public record Mail(String host, int port, boolean ssl, String username, String password, String from,
-            List<String> onlyTo) {
+            List<String> onlyTo, List<String> neverTo) {
     }
 
     public record Verification(int codeTtlMinutes, int resendCooldownSeconds, int maxSendsPerHour, int maxAttempts) {
