@@ -57,11 +57,11 @@ rm -rf .courtwatch-demo
 
 ### Local demo accounts (synthetic test values)
 
-Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. Sign in with the permit number; the live demo has the same permit numbers and passwords.
+Created when the local demo starts with empty data: one administrator and 50 players, with no bookings, reports, or warnings. Sign in with the permit number; the live demo has the same permit numbers and passwords. The live demo's administrator email is `zs3699@nyu.edu`; a local copy creates it as `admin@courtwatch.test`.
 
 | Role | Email | Password | Permit |
 |---|---|---|---|
-| Administrator | `admin@courtwatch.test` | `1` | ADMIN1 |
+| Administrator | `zs3699@nyu.edu` (live) / `admin@courtwatch.test` (local) | `1` | ADMIN1 |
 | Players | `test1@player.com` … `test50@player.com` (name `testN`) | `1` | TEST1 … TEST50 |
 
 Today's sheet is published automatically for every venue in the demo profile. There are three venues: Fort Greene Park, 6 MetroTech Center, and 370 Jay Street; a report or check-in can be tried in person from inside either NYU building (within 150 m), or from anywhere with **Use the venue location (demo only)**. Other players are added by an administrator under **Admin → Accounts**. Players sign in with their permit number or email.
