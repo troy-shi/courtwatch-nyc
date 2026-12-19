@@ -8,6 +8,5 @@ Its pages are the Markdown files in [site/guide/](../site/guide/), and they also
 - [Player guide](../site/guide/player.md)
 - [Admin guide](../site/guide/admin.md)
 - [Quick test](../site/guide/quick-test.md): one booking from start to finish in about ten minutes
-- [Questions](../site/guide/faq.md)
 
 When a feature changes, update its page in `site/guide/`.

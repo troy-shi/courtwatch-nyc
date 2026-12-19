@@ -29,8 +29,7 @@ export default defineConfig({
             { text: 'Getting started', link: '/guide/start' },
             { text: 'Player guide', link: '/guide/player' },
             { text: 'Admin guide', link: '/guide/admin' },
-            { text: 'Quick test', link: '/guide/quick-test' },
-            { text: 'Questions', link: '/guide/faq' }
+            { text: 'Quick test', link: '/guide/quick-test' }
           ]
         }
       ]

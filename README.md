@@ -6,7 +6,7 @@ Tennis court schedule synchronization and attendance reporting for NYC permit co
 
 ## User guide
 
-**Full guide:** <https://troy-shi.github.io/courtwatch-nyc/>: getting started, the player guide, the admin guide, a ten-minute test, and common questions, with screenshots. Its pages are written in [site/](site/) (Markdown, built with VitePress); preview them with `cd site && npm install && npm run dev`.
+**Full guide:** <https://troy-shi.github.io/courtwatch-nyc/>: getting started, the player guide, the admin guide and a ten-minute test, with screenshots. Its pages are written in [site/](site/) (Markdown, built with VitePress); preview them with `cd site && npm install && npm run dev`.
 
 <img src="site/public/screenshots/p04-court-sheet.jpg" alt="Today's court sheet with confirmed bookings" width="260"> <img src="site/public/screenshots/p05-report-pick.jpg" alt="Choosing the court and hour on the report page" width="260">
 
