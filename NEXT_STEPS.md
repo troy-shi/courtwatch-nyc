@@ -16,7 +16,7 @@
 
 ## 最新进度（2026-12-18 晚上）：使用说明改成网站
 
-- 使用说明现在是 `site/` 里的 VitePress 网站，中英两种语言，是唯一底稿（见 SESSION_BRIEF）。截图已从 `docs/screenshots/guide-2026-12-18/` 移到 `site/public/screenshots/`；旧的 `docs/screenshots/guide/` 已删除。
+- 使用说明现在是 `site/` 里的 VitePress 网站，只有英文（用户决定不放中文），是唯一底稿（见 SESSION_BRIEF）。截图已从 `docs/screenshots/guide-2026-12-18/` 移到 `site/public/screenshots/`；旧的 `docs/screenshots/guide/` 已删除。
 - 还没发布：要合并到 main、在仓库 Settings → Pages 选 GitHub Actions，并解决私有仓库的问题（GitHub Pro 或改公开）。
 
 ## 上一段进度（2026-12-18 下午，用量恢复后接着做完）

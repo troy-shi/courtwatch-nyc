@@ -82,4 +82,4 @@ Press your initial at the top right. **Edit profile** changes your picture, disp
 
 ## Language
 
-The footer of every page switches between English and 中文.
+The footer of every page switches the app between English and Chinese.
