@@ -22,7 +22,7 @@ Sign in with the permit number (or the email) and the password.
 
 | Role | Permit number | Email | Password |
 | --- | --- | --- | --- |
-| Administrator | `ADMIN1` | `admin@courtwatch.test` | `1` |
+| Administrator | `ADMIN1` | `zs3699@nyu.edu` | `1` |
 | Players | `TEST1` to `TEST50` | `test1@player.com` to `test50@player.com` | `1` |
 
 These are synthetic demo accounts. Email to the player addresses is written to the server log, not sent.
