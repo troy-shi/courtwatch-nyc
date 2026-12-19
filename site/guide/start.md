@@ -19,4 +19,4 @@ Players with `@player.com` addresses get no real email. To test the password lin
 
 ## Run it on your own computer
 
-See the [README](https://github.com/troy-shi/courtwatch-nyc#run-the-demo-no-database-install-needed): one command starts it at `http://localhost:8080` with the same accounts.
+See the [README](https://github.com/troy-shi/courtwatch-nyc#run-it-locally): one command starts it at `http://localhost:8080` with the same accounts.
