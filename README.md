@@ -37,7 +37,7 @@ Three venues are set up: Fort Greene Park, 6 MetroTech Center and 370 Jay Street
 flowchart LR
     A["Admin prints the day's sheet<br/>with its QR code"] --> B["Players sign the paper<br/>at the courts"]
     B --> C["One player reports the line<br/>with a photo"]
-    C --> DToday's QR code in the photo,<br/>sent within 150 m?
+    C --> D{"Today's QR code in the photo,<br/>sent within 150 m?"}
     D -- yes --> E["Booked on every page,<br/>live"]
     D -- no --> F["Refused, with the reason"]
     E --> G["Players check in<br/>at the start time"]
