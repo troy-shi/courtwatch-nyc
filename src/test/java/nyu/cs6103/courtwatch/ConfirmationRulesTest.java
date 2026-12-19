@@ -14,6 +14,7 @@ import nyu.cs6103.courtwatch.admin.ReviewService;
 import nyu.cs6103.courtwatch.admin.TranscriptionService;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
 import nyu.cs6103.courtwatch.report.Report;
+import nyu.cs6103.courtwatch.report.ReportRepository;
 import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.support.PostgresIntegrationTest;
 import nyu.cs6103.courtwatch.support.SyntheticPhotos;
@@ -139,6 +140,16 @@ class ConfirmationRulesTest extends PostgresIntegrationTest {
         assertThat(result.outcome()).isEqualTo(ConfirmationService.Outcome.CONFLICT);
         assertThat(result.reason()).contains("already has a confirmed session");
         assertThat(count("SELECT COUNT(*) FROM confirmed_slots WHERE court_number = 2")).isZero();
+
+        // The administrator's disputed list names who already plays that day, and where.
+        ReviewService.ReviewItem disputed = reviews.list(Report.Status.CONFLICT).stream()
+                .filter(item -> item.report().id() == second).findFirst().orElseThrow();
+        assertThat(disputed.sameDayBookings()).extracting(ReportRepository.SameDayBooking::permitNumber)
+                .containsExactlyInAnyOrder("TEST-1001", "TEST-1002");
+        assertThat(disputed.sameDayBookings()).allSatisfy(booking -> {
+            assertThat(booking.court()).isEqualTo(1);
+            assertThat(booking.startTime()).isEqualTo(LocalTime.of(9, 0));
+        });
     }
 
     @Test

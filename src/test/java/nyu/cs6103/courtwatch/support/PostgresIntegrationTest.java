@@ -51,7 +51,7 @@ import nyu.cs6103.courtwatch.schedule.VenueRepository;
         "courtwatch.password-pepper=test-only-pepper",
         "spring.datasource.hikari.maximum-pool-size=30",
         "logging.level.io.zonky.test.db.postgres=WARN" })
-@Import(RecordingMailer.class)
+@Import({ RecordingMailer.class, SavedAddressAnswers.class })
 public abstract class PostgresIntegrationTest {
 
     /** A Monday in the venue's time zone; tests move the clock within this day. */

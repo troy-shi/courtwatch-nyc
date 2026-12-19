@@ -34,36 +34,76 @@
       paused.textContent = 'Reporting is paused until ' + new Date(data.reportingPausedUntil).toLocaleString('en-US',
         { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + '.';
     }
-    list.innerHTML = data.warnings.length ? data.warnings.map((w) => {
-      const open = w.status === 'PENDING' || w.status === 'EXPLAINED';
-      // A confirmed warning can be appealed once; the decision on the appeal is final.
-      const appealable = w.status === 'CONFIRMED' && !w.appealedAt;
-      const textBox = (label, action, button) => '<label for="e' + w.id + '">' + label + '</label><textarea id="e' + w.id
-        + '" maxlength="2000" rows="2"></textarea><button data-id="' + w.id + '" data-action="' + action + '">' + button + '</button>';
-      return '<li><strong>' + w.type.replaceAll('_', ' ').toLowerCase() + '</strong> · '
-        + (w.date || new Date(w.createdAt).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }))
-        + (w.court ? ' court ' + w.court + ' ' + w.startTime : '') + ' <span class="badge">' + w.status + '</span>'
-        + (w.comment ? '<br><span class="muted">Comment from the administrator: ' + CW.escape(w.comment) + '</span>' : '')
-        + (w.latestExplanation ? '<br><span class="muted">' + (w.appealedAt ? 'Your appeal: ' : 'Your explanation: ')
-          + CW.escape(w.latestExplanation) + '</span>' : '')
-        + (w.status === 'APPEALED' ? '<br><span class="muted">Your appeal is waiting for an administrator. Until then the warning still counts.</span>'
-          : w.appealedAt ? '<br><span class="muted">Your appeal has been decided. This decision is final.</span>' : '')
-        + (open ? textBox('Explain what happened', 'explanations', 'Send explanation')
-          : appealable ? textBox('Appeal this warning (once): why should it not count?', 'appeal', 'Send appeal') : '')
-        + '</li>';
-    }).join('') : '<li class="muted">No warnings. A warning appears here only if you miss a check-in or an administrator '
-      + 'finds that a booking or report you sent is false.</li>';
+    list.innerHTML = data.warnings.length ? data.warnings.map(warningItem).join('')
+      : '<li class="muted">No warnings. A warning appears here only if you miss a check-in or an administrator '
+        + 'finds that a booking or report you sent is false.</li>';
+  }
+
+  const TYPES = { MISSED_CHECK_IN: 'Missed check-in', SHEET_MISMATCH: 'Sheet mismatch', SUSPECTED_FALSE_REPORT: 'Wrong report' };
+
+  /** The badge and the plain sentence telling the player where this warning stands and whether it counts. */
+  function standing(w) {
+    const appealed = Boolean(w.appealedAt);
+    switch (w.status) {
+      case 'PENDING': return ['Not decided yet', 'wait',
+        'An administrator will decide. It does not count unless they confirm it.'];
+      case 'EXPLAINED': return ['Explanation sent', 'wait',
+        'An administrator will read your explanation and decide. Until then it does not count.'];
+      case 'APPEALED': return ['Appeal waiting', 'wait',
+        'Your appeal is waiting for an administrator. Until then the warning still counts.'];
+      case 'CONFIRMED': return appealed
+        ? ['Appeal refused', 'bad', 'Your appeal was refused. This warning still counts. This decision is final.']
+        : ['Counts', 'bad', 'This warning counts. You can appeal it once.'];
+      default: return appealed
+        ? ['Appeal accepted', 'good', 'Your appeal was accepted. This warning no longer counts. This decision is final.']
+        : ['Dismissed', 'good', 'An administrator dismissed this warning. It does not count.'];
+    }
+  }
+
+  function warningItem(w) {
+    const open = w.status === 'PENDING' || w.status === 'EXPLAINED';
+    // A confirmed warning can be appealed once; the decision on the appeal is final.
+    const appealable = w.status === 'CONFIRMED' && !w.appealedAt;
+    const [label, tone, sentence] = standing(w);
+    // Each piece is its own text node so the Chinese page can translate it.
+    const context = [w.venueName && CW.escape(w.venueName),
+      w.date || new Date(w.createdAt).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
+      w.court && 'Court ' + w.court, w.startTime, 'Warning #' + w.id].filter(Boolean).map((p) => '<span>' + p + '</span>');
+    const textBox = (text, action, button) => '<label for="e' + w.id + '">' + text + '</label><textarea id="e' + w.id
+      + '" maxlength="2000" rows="2"></textarea><button data-id="' + w.id + '" data-action="' + action + '">' + button + '</button>';
+    return '<li><div class="item-head"><strong>' + (TYPES[w.type] || 'Warning') + '</strong>'
+      + '<span class="badge ' + tone + '">' + label + '</span></div>'
+      + '<p class="muted">' + context.join(' · ') + '</p>'
+      + (w.comment ? '<p class="muted">Comment from the administrator: ' + CW.escape(w.comment) + '</p>' : '')
+      + (w.latestExplanation ? '<p class="muted">' + (w.appealedAt ? 'Your appeal: ' : 'Your explanation: ')
+        + CW.escape(w.latestExplanation) + '</p>' : '')
+      + '<p>' + sentence + '</p>'
+      + (open ? textBox('Explain what happened', 'explanations', 'Send explanation')
+        : appealable ? textBox('Appeal this warning (once): why should it not count?', 'appeal', 'Send appeal') : '')
+      + '</li>';
   }
 
   list.addEventListener('click', async (event) => {
-    const { id, action } = event.target.dataset || {};
-    if (!id) return;
+    const button = event.target.closest('button[data-id]');
+    if (!button || button.disabled) return;
+    const { id, action } = button.dataset;
+    const box = document.getElementById('e' + id);
+    if (!box.value.trim()) {
+      CW.show(message, action === 'appeal' ? 'Write why this warning should not count before sending.'
+        : 'Write what happened before sending.', false);
+      box.focus();
+      return;
+    }
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Sending…';
     try {
-      await CW.api('/api/warnings/' + id + '/' + action, { method: 'POST',
-        json: { explanation: document.getElementById('e' + id).value } });
+      await CW.api('/api/warnings/' + id + '/' + action, { method: 'POST', json: { explanation: box.value } });
       CW.show(message, action === 'appeal' ? 'Appeal sent to an administrator.' : 'Explanation sent to an administrator.');
       await load();
     } catch (e) {
+      button.disabled = false;
+      button.textContent = original;
       CW.show(message, e.message, false);
     }
   });

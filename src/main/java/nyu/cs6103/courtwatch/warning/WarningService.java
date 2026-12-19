@@ -87,9 +87,26 @@ public class WarningService {
         audit.record(accountId, "WARNING_APPEALED", "WARNING", warningId, null, now);
     }
 
+    /**
+     * status: CONFIRMED or DISMISSED for the warning decided. When the administrator chose another player, the warning
+     * was moved: the original is DISMISSED, and movedToWarningId is the new confirmed warning of the chosen player.
+     */
+    public record Decided(String status, long warningId, Long movedToWarningId, Long accountId) {
+    }
+
     /** Decides an open warning, or an appeal: CONFIRM upholds the warning, DISMISS overturns it. Both are final. */
     @Transactional
     public String decide(long warningId, long adminId, Decision decision) {
+        return decide(warningId, adminId, decision, null).status();
+    }
+
+    /**
+     * As above, for the player the administrator picked by hand: the handwriting on the sheet is not read, so the person
+     * to warn is always chosen by them. Confirming (or upholding) for a different player than the one on the warning
+     * moves it: the original is dismissed (an appeal overturned) and the chosen player gets the same warning, confirmed.
+     */
+    @Transactional
+    public Decided decide(long warningId, long adminId, Decision decision, Long chosenAccountId) {
         WarningRepository.Warning warning = warnings.lockById(warningId)
                 .orElseThrow(() -> ApiException.notFound("Warning not found."));
         boolean appeal = warning.status().equals("APPEALED");
@@ -97,6 +114,9 @@ public class WarningService {
             throw new ConflictException("This warning has already been decided.");
         }
         OffsetDateTime now = OffsetDateTime.now(clock);
+        if (decision == Decision.CONFIRM && chosenAccountId != null && chosenAccountId != warning.accountId()) {
+            return moveTo(warning, appeal, chosenAccountId, adminId, now);
+        }
         String status = decision == Decision.CONFIRM ? "CONFIRMED" : "DISMISSED";
         if (appeal) {
             warnings.decideAppeal(warningId, status, adminId, now);
@@ -109,7 +129,32 @@ public class WarningService {
         jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", warningId,
                 (appeal ? "warning-appeal:" : "warning-decision:") + warningId);
         dispatcher.wakeAfterCommit();
-        return status;
+        return new Decided(status, warningId, null, warning.accountId());
+    }
+
+    private Decided moveTo(WarningRepository.Warning warning, boolean appeal, long chosenAccountId, long adminId,
+            OffsetDateTime now) {
+        Account chosen = requireWarnable(new NewWarning(chosenAccountId, Reason.SHEET_MISMATCH, null));
+        if (warnings.hasSame(warning.sessionId(), warning.reportId(), chosen.id(), warning.type())) {
+            throw new ConflictException(chosen.fullName() + " (" + chosen.permitNumber()
+                    + ") already has this warning for the same booking.");
+        }
+        String original = accounts.findById(warning.accountId()).map(a -> a.fullName() + " (" + a.permitNumber() + ")")
+                .orElse("account " + warning.accountId());
+        if (appeal) {
+            warnings.decideAppeal(warning.id(), "DISMISSED", adminId, now);
+        } else {
+            warnings.decide(warning.id(), "DISMISSED", adminId, now);
+        }
+        audit.record(adminId, appeal ? "WARNING_APPEAL_OVERTURNED" : "WARNING_DISMISSED", "WARNING", warning.id(),
+                "Moved to " + chosen.fullName() + " (" + chosen.permitNumber() + ")", now);
+        long movedId = warnings.copyConfirmedTo(warning.id(), chosen.id(), adminId, now);
+        audit.record(adminId, "WARNING_CONFIRMED", "WARNING", movedId, "Moved from " + original + ", warning #" + warning.id(), now);
+        jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", warning.id(),
+                (appeal ? "warning-appeal:" : "warning-decision:") + warning.id());
+        jobs.enqueue(BackgroundJob.NOTIFY_WARNING_DECISION, "WARNING", movedId, "warning-decision:" + movedId);
+        dispatcher.wakeAfterCommit();
+        return new Decided("DISMISSED", warning.id(), movedId, chosen.id());
     }
 
     /**

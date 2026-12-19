@@ -37,7 +37,8 @@ public class WarningController {
     public record ExplanationRequest(@NotBlank @Size(max = 2000) String explanation) {
     }
 
-    public record DecisionRequest(@NotNull WarningService.Decision decision) {
+    /** accountId: the player the administrator chose by hand; another player than the warning's moves the warning. */
+    public record DecisionRequest(@NotNull WarningService.Decision decision, Long accountId) {
     }
 
     /** reportingPausedUntil is null unless three confirmed warnings pause the player's reporting right now. */
@@ -73,6 +74,11 @@ public class WarningController {
         return warnings.listByStatuses(status);
     }
 
+    @GetMapping("/api/admin/warnings/recent-decisions")
+    public List<WarningRepository.WarningView> recentDecisions() {
+        return warnings.recentDecisions();
+    }
+
     /** A warning on its own; one that comes with a report's decision is sent with that decision. */
     @PostMapping("/api/admin/warnings")
     @ResponseStatus(HttpStatus.CREATED)
@@ -83,7 +89,9 @@ public class WarningController {
     @PostMapping("/api/admin/warnings/{id}/decision")
     public Map<String, String> decide(@PathVariable long id, @Valid @RequestBody DecisionRequest request,
             Authentication authentication) {
-        String status = warningService.decide(id, currentAccounts.require(authentication).id(), request.decision());
-        return Map.of("status", status);
+        WarningService.Decided decided = warningService.decide(id, currentAccounts.require(authentication).id(),
+                request.decision(), request.accountId());
+        return decided.movedToWarningId() == null ? Map.of("status", decided.status())
+                : Map.of("status", "MOVED", "movedToWarningId", String.valueOf(decided.movedToWarningId()));
     }
 }

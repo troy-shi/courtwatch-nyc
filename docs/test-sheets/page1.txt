@@ -1,0 +1,8 @@
+# hour|court|names|permits|font
+8|5|Demo Player E, Demo Player F|TODO-DEMO-E  TODO-DEMO-F|1
+11|2|test10, test11|TEST10  TEST11|2
+11|3|test1, test2|TEST1  TEST2|0
+12|1|test3, test4|TEST3  TEST4|1
+12|4|test7, test8|TEST7  TEST8|0
+13|5|test9, test1|TEST9  TEST1|2
+13|2|test5, test12|TEST5  TEST12|1

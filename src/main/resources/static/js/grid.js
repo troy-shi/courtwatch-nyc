@@ -18,7 +18,7 @@ window.CourtGrid = (() => {
     const focused = gridEl.contains(document.activeElement) && document.activeElement.matches('button.cell');
     if (focused) remember(gridEl, document.activeElement);
     let html = '<table class="grid"><thead><tr><th scope="col">Time</th>';
-    for (const court of grid.courts) html += '<th scope="col">Court ' + court + '</th>';
+    for (const court of grid.courts) html += '<th scope="col"><span class="court-word">Court </span>' + court + '</th>';
     html += '</tr></thead><tbody>';
     for (const hour of grid.hours) {
       html += '<tr id="t' + hour + '"><th scope="row">' + hour + '</th>';
@@ -32,14 +32,15 @@ window.CourtGrid = (() => {
         if (cell.observedAt) extra.push('seen ' + time(cell.observedAt));
         if (cell.pendingReports && !checking) extra.push(cell.pendingReports + ' checking');
         if (cell.conflictingReports) extra.push(cell.conflictingReports + ' disputed');
-        // Unknown is the most common state; a quiet dot keeps booked and available cells easy to spot. Screen readers still hear the word.
+        // A visible dash distinguishes missing reports from confirmed availability without filling every cell with text.
         const content = cell.state === 'UNKNOWN' && !extra.length && !checking
-          ? '<span class="dot" aria-hidden="true">·</span><span class="sr-only">' + label + '</span>'
+          ? '<span class="unknown-mark" aria-hidden="true">—</span><span class="sr-only">' + label + '</span>'
           : (checking ? '<span class="pulse" aria-hidden="true"></span>' : '') + label
             + (extra.length ? '<br><small>' + CW.escape(extra.join(' · ')) + '</small>' : '');
         html += '<td class="' + cell.state + (checking ? ' checking' : '') + '">' + (clickable
           ? '<button type="button" class="cell" tabindex="-1" data-court="' + court + '" data-time="' + hour + '" data-state="'
-            + cell.state + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
+            + cell.state + '" title="' + (cell.state === 'UNKNOWN' && !checking ? 'No report yet does not mean available.' : label)
+            + '" aria-label="Court ' + court + ' at ' + hour + ': ' + label + '">' + content + '</button>'
           : content) + '</td>';
       }
       html += '</tr>';
@@ -62,6 +63,8 @@ window.CourtGrid = (() => {
     const current = hour && document.getElementById('t' + hour);
     if (current) {
       current.classList.add('now');
+      // Hours that are over fade back, so the eye goes to what is still to come.
+      for (let row = current.previousElementSibling; row; row = row.previousElementSibling) row.classList.add('past');
       if (!scrolled) {
         const head = gridEl.querySelector('thead');
         gridEl.scrollTop += current.getBoundingClientRect().top - gridEl.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
@@ -108,15 +111,18 @@ window.CourtGrid = (() => {
   }
 
   /**
-   * Loads one venue's grid for date() now and on every server push, then calls onLoad(grid);
-   * returns a function that reloads it (the kiosk calls it when the day changes). now() gives the server's clock
-   * time, so the current hour is marked and the sheet opens there.
+   * Loads venue()'s grid for date() now and on every server push, then calls onLoad(grid); returns a function that
+   * reloads it (the kiosk calls it when the day changes, the report page when another venue is chosen). now() gives the
+   * server's clock time, so the current hour is marked and the sheet opens there.
    */
   function mount({ gridEl, statusEl, venue, date, now = () => null, clickable = false, onLoad = () => {} }) {
     if (clickable) enableKeyboard(gridEl);
     let stream;
+    let loadSequence = 0;
     const load = async () => {
-      const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue) + '/schedules/' + date());
+      const request = ++loadSequence;
+      const grid = await CW.api('/api/public/venues/' + encodeURIComponent(venue()) + '/schedules/' + date());
+      if (request !== loadSequence) return;
       render(grid, gridEl, clickable, now());
       onLoad(grid);
     };

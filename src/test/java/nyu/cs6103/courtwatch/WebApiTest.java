@@ -95,13 +95,13 @@ class WebApiTest extends PostgresIntegrationTest {
 
     @Test
     void longPasswordsWorkAndOlderHashesStillMatch() throws Exception {
-        // 72 characters, the longest allowed, and 216 bytes in UTF-8: far past BCrypt's 72-byte input.
-        String longest = "网球".repeat(36);
+        // 72 characters (3 bytes each in UTF-8), the longest allowed, and 216 bytes: far past BCrypt's 72-byte input.
+        String longest = "€€".repeat(36);
         accounts.insert("Avery Test", "TEST-1001", "avery@courtwatch.test", passwords.encode(longest), Account.Role.PLAYER);
         mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery@courtwatch.test")
                 .param("password", longest)).andExpect(status().isOk());
         mvc.perform(post("/api/auth/login").with(csrf()).param("email", "avery@courtwatch.test")
-                .param("password", "网球".repeat(35) + "网")).andExpect(status().isUnauthorized());
+                .param("password", "€€".repeat(35) + "€")).andExpect(status().isUnauthorized());
 
         // A hash made before the HMAC step (BCrypt of password + pepper) keeps working.
         String older = new BCryptPasswordEncoder(12).encode("long-enough-1" + "test-only-pepper");

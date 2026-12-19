@@ -10,41 +10,55 @@
 <body class="narrow">
 <header></header>
 <main>
-  <section class="panel">
-    <h1>My account</h1>
-    <p id="summary" class="muted"></p>
-    <div class="actions"><button type="button" class="secondary" id="signOut">Sign out</button></div>
-    <div id="message" class="message" role="status"></div>
+  <div id="message" class="message" role="status"></div>
+
+  <section class="panel" id="profileView">
+    <div class="profile-head">
+      <span id="profileAvatar"></span>
+      <div>
+        <h1 id="profileName"></h1>
+        <p class="muted" id="noDisplayName" hidden>No display name yet</p>
+        <p class="profile-bio" id="profileBio"></p>
+      </div>
+    </div>
+    <div class="actions profile-actions">
+      <button type="button" class="secondary" data-view="edit">Edit profile</button>
+      <button type="button" class="secondary" data-view="settings">Settings</button>
+    </div>
   </section>
 
-  <form class="panel" id="profileForm">
-    <h2>Public profile</h2>
+  <form class="panel" id="editView" hidden>
+    <h1>Edit profile</h1>
     <p class="muted">Anyone can see your display name and picture next to your bookings. Your name on the sheet is shown only
       to signed-in users, and your permit number only to administrators.</p>
-    <div class="people"><div style="display:flex;gap:12px;align-items:center" id="avatarPreview"></div></div>
+    <div class="profile-head"><span id="editAvatar"></span></div>
     <label for="avatar">Profile picture (JPEG or PNG)</label>
     <input id="avatar" type="file" accept="image/jpeg,image/png">
-    <div class="actions">
-      <button type="button" class="secondary" id="uploadAvatar">Upload picture</button>
-      <button type="button" class="secondary" id="removeAvatar">Remove picture</button>
-    </div>
+    <button type="button" class="secondary" id="removeAvatar">Remove picture</button>
     <label for="displayName">Display name</label>
     <input id="displayName" required minlength="3" maxlength="40" autocomplete="nickname">
     <label for="bio">About you (optional)</label>
     <textarea id="bio" maxlength="300" rows="3" placeholder="Level 3.5, usually mornings at Fort Greene"></textarea>
-    <button type="submit">Save profile</button>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <button type="button" class="secondary" data-back="">Cancel</button>
+    </div>
   </form>
 
-  <form class="panel" id="nameForm">
-    <h2>Name</h2>
-    <p class="muted">Use the name you write on the paper sheet. New reports are matched against it.</p>
-    <label for="fullName">Name as written on the sheet</label>
-    <input id="fullName" required maxlength="100">
-    <button type="submit">Save name</button>
-  </form>
+  <section class="panel" id="settingsView" hidden>
+    <button type="button" class="secondary back" data-back="">← Back</button>
+    <h1>Settings</h1>
+    <p class="muted"><span>Signed in as</span> <strong id="signedInAs"></strong></p>
+    <div class="settings-list">
+      <button type="button" class="secondary" data-view="email">Change email</button>
+      <button type="button" class="secondary" data-view="password">Change password</button>
+      <button type="button" class="secondary" id="signOut">Sign out</button>
+    </div>
+  </section>
 
-  <form class="panel" id="emailForm">
-    <h2>Email</h2>
+  <form class="panel" id="emailView" hidden>
+    <button type="button" class="secondary back" data-back="settings">← Back</button>
+    <h1>Change email</h1>
     <p class="muted">We send a code to the new address. After the change, sign in again with the new email or your permit number.</p>
     <label for="newEmail">New email</label>
     <input id="newEmail" data-field="email" type="email" required maxlength="254" autocomplete="email">
@@ -55,8 +69,9 @@
     <button type="submit">Change email</button>
   </form>
 
-  <form class="panel" id="passwordForm">
-    <h2>Password</h2>
+  <form class="panel" id="passwordView" hidden>
+    <button type="button" class="secondary back" data-back="settings">← Back</button>
+    <h1>Change password</h1>
     <input id="pwUser" name="username" autocomplete="username" hidden>
     <label for="currentPassword">Current password</label>
     <input id="currentPassword" type="password" required autocomplete="current-password">
@@ -74,59 +89,109 @@
     CW.showErrors(document.querySelector('main'), message, e);
     message.scrollIntoView({ block: 'nearest' });
   };
+  let user;
+  let profile;
+  // Picture changes wait for Save: a new file, or removing the current picture.
+  let newPicture = null;
+  let removePicture = false;
 
-  async function load() {
-    const user = await CW.requireSignIn();
-    $('summary').textContent = user.fullName + ' · permit ' + user.permitNumber + ' · ' + user.email;
-    $('fullName').value = user.fullName;
-    $('pwUser').value = user.email;
-    const profile = await CW.api('/api/account/profile');
-    $('displayName').value = profile.displayName || '';
-    $('bio').value = profile.bio || '';
-    $('avatarPreview').innerHTML = CW.avatar(profile.displayName || user.fullName, profile.avatarName, 64)
-      + '<span><strong>' + CW.escape(profile.displayName || 'No display name yet') + '</strong><br><span class="muted">'
-      + CW.escape(profile.bio || '') + '</span></span>';
-    $('removeAvatar').disabled = !profile.avatarName;
+  /** account.html shows the profile; the part after # picks another view. Back in the browser works. */
+  const VIEWS = { '': 'profileView', edit: 'editView', settings: 'settingsView', email: 'emailView', password: 'passwordView' };
+  let note = '';
+  function showView() {
+    const hash = location.hash.slice(1);
+    const view = Object.hasOwn(VIEWS, hash) ? hash : '';
+    for (const [name, id] of Object.entries(VIEWS)) $(id).hidden = name !== view;
+    message.className = 'message';
+    if (note) ok(note);
+    note = '';
+    if (view === 'edit') fillEdit();
+    if (view === 'email' || view === 'password') {
+      $(VIEWS[view]).reset();
+      $('codeNote').textContent = '';
+    }
+    window.scrollTo(0, 0);
   }
 
-  // The header caches /api/auth/me; reload so the new name or picture shows everywhere.
-  const refresh = () => location.reload();
+  function fillEdit() {
+    $('editView').reset();
+    newPicture = null;
+    removePicture = false;
+    $('displayName').value = profile.displayName || '';
+    $('bio').value = profile.bio || '';
+    previewPicture(profile.avatarName);
+  }
 
-  $('profileForm').addEventListener('submit', async (event) => {
+  function previewPicture(avatarName) {
+    $('editAvatar').innerHTML = newPicture
+      ? '<img class="avatar" style="width:96px;height:96px" alt="" src="' + URL.createObjectURL(newPicture) + '">'
+      : CW.avatar(profile.displayName || user.fullName, avatarName, 96);
+    $('removeAvatar').disabled = !newPicture && !avatarName;
+  }
+
+  /** Opens a view one level down; the browser remembers it, so Back returns here. */
+  function go(view) {
+    history.pushState({ inPage: true }, '', '#' + view);
+    showView();
+  }
+
+  /** ← Back, Cancel and Save go one level up: like the browser's Back when we came from there. */
+  function goBack(view) {
+    if (history.state && history.state.inPage) {
+      history.back();
+    } else {
+      history.replaceState(null, '', view ? '#' + view : 'account.html');
+      showView();
+    }
+  }
+
+  async function load() {
+    user = await CW.requireSignIn();
+    profile = await CW.api('/api/account/profile');
+    $('profileAvatar').innerHTML = CW.avatar(profile.displayName || user.fullName, profile.avatarName, 96);
+    $('profileName').textContent = profile.displayName || user.fullName;
+    $('noDisplayName').hidden = !!profile.displayName;
+    $('profileBio').textContent = profile.bio || '';
+    $('signedInAs').textContent = 'permit ' + user.permitNumber + ' · ' + user.email;
+    $('pwUser').defaultValue = user.email;
+  }
+
+  document.querySelectorAll('[data-view]').forEach((button) =>
+    button.addEventListener('click', () => go(button.dataset.view)));
+  document.querySelectorAll('[data-back]').forEach((button) =>
+    button.addEventListener('click', () => goBack(button.dataset.back)));
+  window.addEventListener('popstate', showView);
+
+  $('avatar').addEventListener('change', () => {
+    newPicture = $('avatar').files[0] || null;
+    removePicture = false;
+    previewPicture(profile.avatarName);
+  });
+
+  $('removeAvatar').addEventListener('click', () => {
+    newPicture = null;
+    removePicture = true;
+    $('avatar').value = '';
+    previewPicture(null);
+  });
+
+  // The name is checked first (it must be unique), so a taken name saves nothing.
+  $('editView').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       await CW.api('/api/account/profile', { method: 'PUT', json: { displayName: $('displayName').value, bio: $('bio').value } });
-      refresh();
-    } catch (e) { fail(e); }
-  });
-
-  $('uploadAvatar').addEventListener('click', async () => {
-    const file = $('avatar').files[0];
-    if (!file) return fail(new Error('Choose a picture first.'));
-    const form = new FormData();
-    form.append('avatar', file);
-    try {
-      await CW.api('/api/account/avatar', { method: 'POST', form });
-      refresh();
-    } catch (e) { fail(e); }
-  });
-
-  $('removeAvatar').addEventListener('click', async () => {
-    try {
-      await CW.api('/api/account/avatar', { method: 'DELETE' });
-      refresh();
-    } catch (e) { fail(e); }
-  });
-
-  $('nameForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    try {
-      await CW.api('/api/account/name', { method: 'POST', json: { fullName: $('fullName').value } });
-      // Read the account again: the header and the summary above show the saved name, not the one cached at page load.
+      if (newPicture) {
+        const form = new FormData();
+        form.append('avatar', newPicture);
+        await CW.api('/api/account/avatar', { method: 'POST', form });
+      } else if (removePicture && profile.avatarName) {
+        await CW.api('/api/account/avatar', { method: 'DELETE' });
+      }
+      // The header caches /api/auth/me: read it again so the new name or picture shows there too.
       await CW.me(true);
       await CW.renderHeader('account.html');
       await load();
-      ok('Name saved.');
+      goBack('');
     } catch (e) { fail(e); }
   });
 
@@ -145,7 +210,7 @@
     } catch (e) { fail(e); }
   });
 
-  $('emailForm').addEventListener('submit', async (event) => {
+  $('emailView').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       await CW.api('/api/account/email', { method: 'POST',
@@ -155,19 +220,20 @@
     } catch (e) { fail(e); }
   });
 
-  $('passwordForm').addEventListener('submit', async (event) => {
+  $('passwordView').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       await CW.api('/api/account/password', { method: 'POST',
         json: { currentPassword: $('currentPassword').value, newPassword: $('newPassword').value } });
-      $('passwordForm').reset();
-      ok('Password changed.');
+      note = 'Password changed.';
+      goBack('settings');
     } catch (e) { fail(e); }
   });
 
   (async () => {
     await CW.renderHeader('account.html');
     await load();
+    showView();
   })().catch(fail);
 </script>
 </body>

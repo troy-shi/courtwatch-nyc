@@ -101,6 +101,47 @@ class SheetCheckTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void markingBookedKeepsTheNamesTheAdministratorReadOnTheSheet() {
+        Account admin = admin();
+        publishDay(admin);
+        Account reporter = player("Rae Reporter", "SC-1");
+        Account ana = player("Ana Sheet", "SC-2");
+
+        long id = waitingCheck(reporter, 3, "11:00");
+        reviews.markBooked(id, admin.id(), Report.PlayType.SINGLES, 1,
+                List.of(new Report.Participant(1, " Ana Sheet ", "sc-2"), new Report.Participant(2, "Sam Visitor", "VISITOR-9")));
+
+        assertThat(reportStatus(id)).isEqualTo("RESOLVED");
+        assertThat(activeSessionsAt(3, "11:00")).isEqualTo(1);
+        // The permit is matched to Ana's account, so the booking is hers; the visitor has no account.
+        assertThat(count("SELECT COUNT(*) FROM session_participants WHERE account_id = " + ana.id()
+                + " AND permit_number = 'SC-2' AND released_at IS NULL")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM session_participants WHERE permit_number = 'VISITOR-9' AND account_id IS NULL"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void markingBookedRefusesAPlayerWhoAlreadyPlaysThatDayAndSavesNothing() {
+        Account admin = admin();
+        publishDay(admin);
+        Account reporter = player("Rae Reporter", "SC-1");
+        Account bea = player("Bea Twice", "SC-3");
+        confirmedBooking(bea, 1, "09:00");
+
+        long id = waitingCheck(reporter, 4, "11:00");
+        assertThatThrownBy(() -> reviews.markBooked(id, admin.id(), Report.PlayType.SINGLES, 1,
+                List.of(new Report.Participant(1, "Bea Twice", "SC-3"))))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already has Court 1 at 09:00");
+        assertThatThrownBy(() -> reviews.markBooked(id, admin.id(), Report.PlayType.SINGLES, 1,
+                List.of(new Report.Participant(1, "Pat One", "SC-8"), new Report.Participant(2, "Pat Two", "sc-8"))))
+                .isInstanceOf(ApiException.class).hasMessageContaining("different permit");
+
+        assertThat(reportStatus(id)).isEqualTo("PENDING_REVIEW");
+        assertThat(activeSessionsAt(4, "11:00")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM reports WHERE source = 'ADMIN_TRANSCRIPTION'")).isZero();
+    }
+
+    @Test
     void aMismatchWarnsTheChosenPlayerAndKeepsTheBooking() {
         Account admin = admin();
         publishDay(admin);

@@ -6,11 +6,11 @@ Tennis court schedule synchronization and attendance reporting for NYC permit co
 
 ## User guide
 
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md) ([中文](docs/USER_GUIDE.zh.md)) explains every page for players and administrators, with screenshots and a five-minute walkthrough.
+**Full guide:** <https://troy-shi.github.io/courtwatch-nyc/>: getting started, the player guide, the admin guide, a ten-minute test, and common questions, with screenshots. Its pages are written in [site/](site/) (Markdown, built with VitePress); preview them with `cd site && npm install && npm run dev`.
 
-![Today's court sheet with confirmed singles and doubles bookings](docs/screenshots/guide/player-court-sheet.png)
+<img src="site/public/screenshots/p04-court-sheet.jpg" alt="Today's court sheet with confirmed bookings" width="260"> <img src="site/public/screenshots/p05-report-pick.jpg" alt="Choosing the court and hour on the report page" width="260">
 
-![The administrator compares a player's photo with the app](docs/screenshots/guide/admin-todo.png)
+![The administrator compares a player's photo with the app](site/public/screenshots/a02-sheet-check.jpg)
 
 ## Status
 
@@ -34,6 +34,8 @@ All application logic is written for this project; these libraries come from Mav
 | ZXing `com.google.zxing:core` | Making QR codes (`web/ShareController`) and reading the day's sheet QR code from a report photo (`schedule/DailySheetCode`) |
 | `io.zonky.test:embedded-postgres` (test scope) | Real PostgreSQL for tests and the local demo without installing a database |
 | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test (test scope) | Tests |
+
+One outside web service is used: administrators' **Add a court** asks OpenStreetMap's free address search (Nominatim, `schedule/AddressLookup`) where a mailing address is. Only the address is sent, with the site's name; tests use saved answers instead of the network.
 
 No front-end libraries, fonts, or CDNs are used: pages are plain HTML, CSS, and JavaScript written for this project. The photos in `static/img` (`courts-nyc.jpg`, `venues/fort-greene-park.jpg`) were taken by the author, and the icon was drawn for the project. The Maven wrapper (`mvnw`) comes from Apache Maven.
 

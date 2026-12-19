@@ -42,9 +42,6 @@ public class AccountController {
         this.accounts = accounts;
     }
 
-    public record NameRequest(@NotBlank @Size(max = 100) String fullName) {
-    }
-
     public record PasswordRequest(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {
     }
 
@@ -88,12 +85,6 @@ public class AccountController {
 
     public record EmailChangeRequest(@NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Pattern(regexp = "\\d{6}", message = "enter the 6-digit code from the email") String verificationCode) {
-    }
-
-    @PostMapping("/name")
-    public Map<String, String> changeName(@Valid @RequestBody NameRequest request, Authentication authentication) {
-        accountService.changeName(currentAccounts.require(authentication), request.fullName());
-        return Map.of("status", "UPDATED");
     }
 
     @PostMapping("/password")

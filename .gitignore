@@ -40,3 +40,24 @@ src/main/resources/static/img/hero.jpg
 # Dated sign-up sheets carry that day's signed QR code: print them, do not publish them.
 docs/print/sign sheet/
 Test Picture/
+
+# Guide site (VitePress) build output
+site/node_modules/
+site/.vitepress/cache/
+site/.vitepress/dist/
+
+# Personal working notes in Chinese: kept on this computer, not published.
+/NEXT_STEPS.md
+/docs/AI_WEB_PLAYBOOK.md
+/docs/CLAUDE_HANDOFF.md
+/docs/CODE_MAP.html
+/docs/CODE_TOUR.md
+/docs/DEMO_SCRIPT.md
+/docs/FINAL_SUBMISSION_QUESTION.md
+/docs/QUESTIONS_FOR_INSTRUCTOR.md
+/docs/SESSION_BRIEF.md
+/docs/TALK_SCRIPT.md
+/docs/PROJECT_SUMMARY.md
+
+# Saved copies of the deleted GitHub issues (in Chinese): kept on this computer only.
+/docs/github-issues-backup/

@@ -39,6 +39,8 @@ import nyu.cs6103.courtwatch.web.ConflictException;
  */
 @AutoConfigureMockMvc
 class AccountAdminTest extends PostgresIntegrationTest {
+    @Autowired
+    private nyu.cs6103.courtwatch.audit.AuditRepository audit;
 
     private static final Pattern LINK = Pattern.compile("/set-password\\.html#([A-Za-z0-9_-]+)");
 
@@ -263,6 +265,42 @@ class AccountAdminTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(5));
         mvc.perform(as(admin, get("/api/admin/accounts?q=page-2")))
                 .andExpect(jsonPath("$.total").value(6));
+    }
+
+    @Test
+    void accountsFilterByStatusAndKeepTotalsOnAnEmptyPage() throws Exception {
+        Account admin = admin();
+        Account disabled = player("Disabled player", "DISABLED-1");
+        player("Active player", "ACTIVE-1");
+        accountAdmin.setStatus(disabled.id(), Account.Status.DISABLED, admin.id());
+        mvc.perform(as(admin, get("/api/admin/accounts").param("status", "DISABLED")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(disabled.id()));
+        mvc.perform(as(admin, get("/api/admin/accounts").param("status", "DISABLED").param("page", "8")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(as(admin, get("/api/admin/accounts").param("status", "ACTIVE").param("q", "DISABLED-1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void activityHistoryFiltersAndPaginatesAcrossNewYorkDates() throws Exception {
+        Account admin = admin();
+        Account target = player("History target", "HISTORY-1");
+        var at = java.time.OffsetDateTime.parse("2026-11-16T13:00:00Z");
+        for (int i = 0; i < 23; i++) audit.record(admin.id(), "ACCOUNT_UPDATED", "ACCOUNT", target.id(), "Change " + i, at.plusSeconds(i));
+        // This UTC date is Nov 15 in New York, so it must not enter the Nov 16 filter.
+        audit.record(admin.id(), "VENUE_UPDATED", "VENUE", venue().id(), "100% checked", java.time.OffsetDateTime.parse("2026-11-16T00:30:00Z"));
+        mvc.perform(as(admin, get("/api/admin/audit/search").param("date", DAY.toString()).param("type", "ACCOUNT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(23))
+                .andExpect(jsonPath("$.items.length()").value(20))
+                .andExpect(jsonPath("$.items[0].targetName").value("History target"));
+        mvc.perform(as(admin, get("/api/admin/audit/search").param("date", DAY.toString()).param("page", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(3));
+        mvc.perform(as(admin, get("/api/admin/audit/search").param("date", DAY.minusDays(1).toString()).param("q", "%")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].targetName").value(venue().name()));
+        mvc.perform(get("/api/admin/audit/search").with(user(target.email()).roles("PLAYER"))).andExpect(status().isForbidden());
     }
 
     @Test

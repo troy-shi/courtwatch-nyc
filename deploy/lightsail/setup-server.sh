@@ -4,7 +4,7 @@
 # the server. Usage on the server: sudo bash setup-server.sh <public-host>, e.g. 3-85-12-34.sslip.io
 set -euo pipefail
 HOST="${1:?Usage: sudo bash setup-server.sh <public-host>}"
-# demo: test accounts test1-test50, demo text recognition, adjustable clock. Use "default" for a real launch.
+# demo: test accounts test1-test50, demo shortcuts, adjustable clock. Use "default" for a real launch.
 PROFILE="${COURTWATCH_PROFILE:-demo}"
 
 apt-get update

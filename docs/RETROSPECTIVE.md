@@ -1,48 +1,49 @@
-# CourtWatch NYC 项目复盘：踩过的坑和做得好的地方
+# CourtWatch NYC retrospective: mistakes made and what worked
 
-写给以后的自己，也可以放进单独的 GitHub 仓库。只写过程和方法，不含任何真实姓名、许可证号、密码或照片。
+Notes on the process and methods of building this project with an AI assistant. They contain no real names, permit numbers, passwords or photos.
 
-## 一、踩过的坑，下次怎么避免
+## 1. Mistakes, and how to avoid them next time
 
-| # | 坑 | 后果 | 下次怎么做 |
+| # | Mistake | Result | Next time |
 |---|---|---|---|
-| 1 | **交付前没有自己测**。动画里的小人被卡片挡住，是用户先发现的。 | 来回多次，浪费时间，也降低信任。 | 每次交付前，在用户实际的窗口尺寸下截图，并用代码量一下元素位置是否重叠。"我测过了"要有截图或数字作证。 |
-| 2 | **时间的边界值**。把"营业到 24:00"存成时钟时间，导致：关门时间设成 23:59 会让时段循环停不下来；23:00 开始的场次加 1 小时变成 00:00，上报一律被拒。 | 晚上展示时最后一个时段完全不能用，而且很难当场发现。 | 跨午夜、24:00、0 点这类时间，用"带日期的时间"或"从午夜起的分钟数"计算，不用纯时钟时间加减。专门为 23:00、24:00、跨天写测试。 |
-| 3 | **修一个问题，引入另一个**。给读屏加的隐藏文字是绝对定位，跑出滚动框，手机上整页变宽。 | 手机自动缩小页面，字变得很小。 | 每一轮改完都跑同一套检查：页面宽度是否等于屏幕宽度、控制台有没有报错、截图看一眼。 |
-| 4 | **前端用浏览器时间，后端用服务器时间**。首页按电脑时间隐藏过去的时段，演示时钟调到晚上也不跟着变。 | 演示时两个页面说的"现在"不一样。 | "今天"和"现在"一律从服务器拿，前端不自己判断。 |
-| 5 | **理解需求有偏差**。"把每个时间都写满"、"加入我的内容"、"首页改成 v2"都出现过理解错或拖延。 | 用户需要重复解释，还会觉得被敷衍。 | 有歧义时先说出自己的理解并直接做一小步给用户看；只有真的会做错方向时才停下来问，而且只问一个问题。 |
-| 6 | **演示服务器残留进程**。关掉终端标签页后，数据库进程还在，占着锁，重启失败。 | 重启前要先排查。 | 启动前先查端口和锁文件；用 Ctrl-C 正常关闭，不直接关标签页。 |
-| 7 | **预览工具的限制**。内置浏览器直接打开本地 HTML 时，不加载同目录的脚本和图片，看起来像页面坏了。 | 误以为代码有问题。 | 用本地 http 服务器测试本地页面。 |
-| 8 | **图片版权**。想用球星照片时，网上找到的大多是通讯社图片。 | 放进作业或公开仓库可能侵权。 | 优先用 Wikimedia Commons 等有授权的图片，保留作者和授权信息；来源不明的图片只自己看，不提交、不公开。 |
-| 9 | **一次做 5 个假数据原型**，接到真实网站时要重做。 | 原型和真实页面两套东西，用户看到的始终不是真网站。 | 直接在真实页面上做设计变量（颜色、字体、圆角、布局），5 个版本只是 5 套变量，所有功能天然都在。 |
-| 10 | **首页文案容易"写得比实际好"**，例如"一键预约"，而网站其实是"记录纸质表上的预约"。 | 老师对照功能会发现夸大。 | 首页只写网站真实能做的事；限制（比如真实照片要人工审核）要如实写出来。 |
+| 1 | **Not testing before handing over.** The user was the first to notice a figure in an animation hidden behind a card. | Several rounds back and forth, lost time and trust. | Before each handover, take a screenshot at the user's real window size and measure in code whether elements overlap. "I tested it" needs a screenshot or a number behind it. |
+| 2 | **Time edge cases.** Storing "open until 24:00" as a clock time meant a 23:59 closing time made the hour loop never stop, and a session starting at 23:00 plus one hour became 00:00, so every report was refused. | The last hour of the evening was unusable during a demo, and hard to spot on the spot. | Compute times around midnight, 24:00 and 0:00 with dated times or minutes since midnight, not clock arithmetic. Write tests for 23:00, 24:00 and crossing into the next day. |
+| 3 | **Fixing one problem caused another.** Hidden screen-reader text was absolutely positioned, escaped its scroll box, and made the whole page wider on phones. | Phones shrank the page and the text became tiny. | After every round run the same checks: page width equals screen width, no console errors, and a look at a screenshot. |
+| 4 | **Browser time in the front end, server time in the back end.** The home page hid past hours by the computer's clock, so moving the demo clock to the evening did not change it. | Two pages disagreed about "now" during a demo. | Take "today" and "now" from the server; the front end never decides them on its own. |
+| 5 | **Misreading requests.** "Fill in every time", "add my content" and "make the home page v2" were each misunderstood or delayed. | The user had to explain again and felt brushed off. | When something is unclear, state the reading and show a small step at once; stop to ask only when a wrong guess would waste real work, and ask one question. |
+| 6 | **Leftover demo server processes.** Closing a terminal tab left the database process running and holding its lock, so restarts failed. | Time spent tracking it down before each restart. | Check the port and lock file before starting; stop with Ctrl-C rather than closing the tab. |
+| 7 | **Preview tool limits.** The built-in browser opening a local HTML file directly did not load the scripts and images next to it, so the page looked broken. | The code was wrongly suspected. | Test local pages through a local HTTP server. |
+| 8 | **Image rights.** Most photos found online of tennis players were news agency pictures. | Using them in coursework or a public repository could infringe copyright. | Prefer licensed images such as Wikimedia Commons, and keep the author and license; images of unknown origin stay private and are never committed. |
+| 9 | **Five mock-data prototypes at once**, which had to be redone on the real site. | Two separate things; the user never saw the real site. | Design on the real pages with design variables (colors, fonts, corner radius, layout): five versions are just five sets of variables, and every feature is there for free. |
+| 10 | **Home page copy that oversells**, such as "book in one tap", when the site actually records bookings made on the paper sheet. | The instructor would find the claim does not match the features. | The home page says only what the site really does, and states its limits plainly. |
 
-## 二、做得好的地方，值得保留
+## 2. What worked, and is worth keeping
 
-1. **并发正确性交给数据库**：同一时段只能确认一条、每人每场地每天一场，都用唯一约束和事务保证，而不是在代码里先查再写。有专门的并发测试。
-2. **需求清单 + 一次性处理**：想到的问题先记进 GitHub issue，清单齐了再统一修改，每条写上对应的提交。不会改到一半又被新需求打断。
-3. **交接文档**：`PROJECT_SUMMARY.md`（中文需求和决定）和 `CLAUDE_HANDOFF.md`（技术细节）让新对话几分钟内就能接手，不用重新解释。
-4. **每次提交前跑全部测试并如实报告**：测试从 65 个增加到 71 个，全部跑在真实的 PostgreSQL 上。
-5. **设计变量**：深色/浅色、5 个设计版本、手机和电脑，都只是同一套 CSS 变量的不同取值，改一处全站生效。
-6. **迭代日志**：每一轮写"改了什么 → 怎么检查的 → 发现了什么问题"，问题进入下一轮。21 轮里有 2 个问题是检查自己之前的改动时发现的。
-7. **规则写下来给 AI 遵守**：不加署名、只用虚构数据、用中文回答、改动后列出可能多余的功能。规则写清楚以后，AI 每次都按同样的方式工作。
+1. **The database guarantees concurrency rules**: only one confirmed booking per slot and one session per person per day are enforced by unique constraints and transactions, not by checking in code and then writing. Dedicated concurrency tests cover them.
+2. **One list, handled at once**: issues go into a GitHub issue first, and are fixed together when the list is complete, each with its commit. Work is not interrupted halfway by new requests.
+3. **Handoff notes**: short notes on the requirements, decisions and technical details let a new conversation take over in minutes without explaining everything again.
+4. **Run every test before each commit and report the result honestly**, on a real PostgreSQL database.
+5. **Design variables**: dark and light, several design versions, phone and desktop are all values of one set of CSS variables, so one change applies across the site.
+6. **An iteration log**: each round records what changed → how it was checked → what problems were found, and the problems go into the next round. Some problems were found by checking earlier changes.
+7. **Written rules for the AI**: no attribution lines, only made-up data, a list of possibly unneeded features after big changes. Once the rules are written down, the AI works the same way every time.
 
-## 三、单独做一个"AI 协作经验"仓库，有没有意义？
+## 3. Is a separate "working with AI" repository worth it?
 
-有意义，但要做成"以后能直接复用的东西"，而不只是一篇日记。建议这样组织：
+Yes, if it holds things that can be reused directly rather than a diary:
 
 ```
 ai-collaboration-notes/
-├── README.md            这个仓库是什么、怎么用
-├── lessons/             每个项目一篇复盘（就是这份文档）
-├── rules/               可以直接复制进 CLAUDE.md 的规则，例如"交付前先自测"
-├── checklists/          交付前检查清单：手机宽度、控制台报错、边界时间、深浅色
-└── templates/           交接文档、需求清单、展示脚本的模板
+├── README.md            what the repository is and how to use it
+├── lessons/             one retrospective per project (like this one)
+├── rules/               rules to paste into CLAUDE.md, such as "test before handing over"
+├── checklists/          handover checks: phone width, console errors, edge times, dark and light
+└── templates/           templates for handoff notes, request lists and talk scripts
 ```
 
-对以后用 AI 的帮助：
-- **规则可以复用**：下一个项目开头直接把 `rules/` 贴给 AI，很多坑一开始就能避开。
-- **检查清单让 AI 自己测**：把"交付前要检查什么"写清楚，AI 就会照着检查，而不是等你发现问题。
-- **作品集**：GitHub 上能看出你会规划、会验证、会复盘，这比只放代码更有说服力。
+How it helps later:
 
-注意：仓库里不要放真实姓名、许可证号、密码、邮箱、真实签到表照片，也不要放来源不明的图片。
+- **Reusable rules**: give `rules/` to the AI at the start of the next project and many mistakes are avoided from the beginning.
+- **Checklists let the AI test itself**: once the checks are written down, the AI runs them instead of waiting for you to find problems.
+- **A portfolio**: it shows on GitHub that you plan, verify and review your work, which says more than code alone.
+
+Keep real names, permit numbers, passwords, emails, real sign-in sheet photos and images of unknown origin out of it.

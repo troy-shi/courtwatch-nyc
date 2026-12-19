@@ -21,6 +21,7 @@ import nyu.cs6103.courtwatch.audit.AuditRepository;
 import nyu.cs6103.courtwatch.confirmation.ConfirmationService;
 import nyu.cs6103.courtwatch.report.Report;
 import nyu.cs6103.courtwatch.report.ReportRepository;
+import nyu.cs6103.courtwatch.report.ReportService;
 import nyu.cs6103.courtwatch.schedule.Schedule;
 import nyu.cs6103.courtwatch.schedule.ScheduleRepository;
 import nyu.cs6103.courtwatch.schedule.ScheduleService;
@@ -39,16 +40,24 @@ public class TranscriptionService {
     /** CLEAR withdraws an earlier blank observation, so the slot shows as unknown again. */
     public enum RowState { BOOKED, BLANK, CLEAR }
 
-    /** durationHours applies to booked doubles (1 or 2); singles are always one hour. */
+    /**
+     * durationHours applies to booked doubles (1 or 2); singles are always one hour. players: the names and permit
+     * numbers the administrator could read on the sheet, if any.
+     */
     public record Entry(
             @Min(1) @Max(30) int court,
             @NotBlank String startTime,
             @NotNull RowState state,
             String playType,
-            Integer durationHours) {
+            Integer durationHours,
+            List<Report.Participant> players) {
 
         public Entry(int court, String startTime, RowState state, String playType) {
-            this(court, startTime, state, playType, null);
+            this(court, startTime, state, playType, null, null);
+        }
+
+        public Entry(int court, String startTime, RowState state, String playType, Integer durationHours) {
+            this(court, startTime, state, playType, durationHours, null);
         }
     }
 
@@ -78,7 +87,7 @@ public class TranscriptionService {
     }
 
     /** A row that passed validation; nothing is saved until every row has. */
-    private record Row(Entry entry, LocalTime start, Report.PlayType playType, int hours) {
+    private record Row(Entry entry, LocalTime start, Report.PlayType playType, int hours, List<Report.Participant> players) {
     }
 
     public List<EntryResult> transcribe(Venue venue, LocalDate date, List<Entry> entries, long adminId) {
@@ -101,7 +110,9 @@ public class TranscriptionService {
                 throw ApiException.badRequest(where + "invalid time " + entry.startTime()
                         + (playType == null ? "." : " for " + playType + "."));
             }
-            rows.add(new Row(entry, start, playType, hours));
+            List<Report.Participant> players = playType == null ? List.of()
+                    : ReportService.validateSheetPlayers(playType, entry.players());
+            rows.add(new Row(entry, start, playType, hours, players));
         }
 
         List<EntryResult> results = new ArrayList<>();
@@ -130,7 +141,9 @@ public class TranscriptionService {
                 long id = reports.insert(new ReportRepository.NewReport(schedule.id(), adminId, entry.court(), start,
                         row.playType(), row.hours(), null, null, false, null, Report.Status.PENDING_REVIEW, null,
                         Report.Source.ADMIN_TRANSCRIPTION, now));
-                audit.record(adminId, "SHEET_BOOKING_TRANSCRIBED", "REPORT", id, null, now);
+                row.players().forEach(player -> reports.insertParticipant(id, player));
+                audit.record(adminId, "SHEET_BOOKING_TRANSCRIBED", "REPORT", id, row.players().isEmpty() ? null
+                        : "players=" + row.players().stream().map(p -> p.fullName() + " (" + p.permitNumber() + ")").toList(), now);
                 return id;
             });
             ConfirmationService.Result result = confirmations.confirm(reportId, adminId);

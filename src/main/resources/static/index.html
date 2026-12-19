@@ -95,24 +95,33 @@
 </script>
 <header></header>
 <main>
-  <p class="back intro-back"><a href="?intro"><span aria-hidden="true">← </span><span>Back to welcome</span></a></p>
+  <section class="panel today-tasks" id="todayTasks" aria-labelledby="todayTasksTitle" hidden>
+    <div class="item-head"><h2 id="todayTasksTitle">My day</h2><a href="checkin.html">Today's sessions</a></div>
+    <p class="muted" id="todayTasksStatus" role="status">Loading…</p>
+    <ul class="list" id="todayTasksList"></ul>
+    <button type="button" class="secondary" id="retryTasks" hidden>Try again</button>
+  </section>
   <section class="hero-home">
     <h1>Find a court.</h1>
-    <p class="lead">NYC permit courts and what their paper sheets say. Bookings are confirmed from players' photos of the sheet.</p>
-    <form class="search-row" id="searchForm" role="search">
-      <input id="search" type="search" placeholder="Search by park or address" aria-label="Search courts" autocomplete="off"
-        enterkeyhint="search">
-      <button type="submit">Search</button>
-    </form>
+    <p class="lead">Today's paper sheets for NYC permit courts, live from players' photos.</p>
+    <div class="find">
+      <form class="search-row" id="searchForm" role="search">
+        <input id="search" type="search" placeholder="Search by park or address" aria-label="Search courts" autocomplete="off"
+          enterkeyhint="search">
+        <button type="submit">Search</button>
+      </form>
+      <button type="button" class="link near" id="near">Use my location</button>
+    </div>
     <p class="search-note" id="searchNote" role="status" hidden></p>
-    <button type="button" class="secondary near" id="near">Use my location</button>
-    <p class="muted day-note">Only today's sheet is shown: these courts are booked on the day, at the courts.</p>
     <p class="muted" id="sortNote" role="status"></p>
   </section>
-  <div class="legend key-legend" aria-label="What the bars mean">
-    <span style="--swatch: var(--confirmed)">Booked</span>
-    <span style="--swatch: var(--free-mark)">Seen free by an administrator</span>
-    <span style="--swatch: var(--unknown-mark)">No report yet (not necessarily free)</span>
+  <div class="courts-head">
+    <h2>Courts today</h2>
+    <div class="legend key-legend" aria-label="What the bars mean">
+      <span style="--swatch: var(--confirmed)">Booked</span>
+      <span style="--swatch: var(--free-mark)">Available</span>
+      <span class="unknown">No report yet (may be taken)</span>
+    </div>
   </div>
   <!-- A grey placeholder card keeps the layout still while the courts load. -->
   <div class="venues" id="venues" aria-busy="true"><article class="venue-card skeleton" aria-hidden="true"><div class="cover"></div>
@@ -121,41 +130,32 @@
     <h2 id="howTitle">How it works</h2>
     <ol class="steps">
       <li><strong>Get your account</strong>
-        <span>An administrator adds you with your permit number, the name you write on the sheet, and your email.
-          You sign in with the permit number or the email.</span></li>
+        <span>An administrator adds you; sign in with your permit number or email.</span></li>
       <li><strong>Sign the paper sheet</strong>
-        <span>At the courts, write your name and permit number on the sheet, as you always do.</span></li>
+        <span>Write your name and permit number at the courts, as always.</span></li>
       <li><strong>Report it with a photo</strong>
-        <span>Inside the court area, send a photo of the sheet that shows today's QR code at the bottom.
-          If it is today's sheet for these courts, the booking is confirmed at once.</span>
+        <span>Photograph today's sheet at the courts; its QR code confirms the booking.</span>
         <a href="report.html">Report a booking</a></li>
       <li><strong>Check in when you play</strong>
-        <span>After the start time, check in from the courts. A missed check-in creates a warning that an administrator reviews.</span>
+        <span>Check in after the start time, or an administrator reviews a warning.</span>
         <a href="checkin.html">Check in</a></li>
     </ol>
   </section>
-  <section class="panel share" id="share">
+  <section class="share" id="share">
     <img alt="QR code that opens CourtWatch NYC" id="qr">
     <div>
       <h2>Open on your phone</h2>
-      <p class="muted">Scan the code with your phone's camera.</p>
       <code id="shareUrl"></code>
     </div>
   </section>
 </main>
 <script src="js/app.js"></script>
+<script src="js/my-day.js"></script>
 <script>
   const els = Object.fromEntries(['search', 'searchForm', 'searchNote', 'near', 'sortNote', 'venues', 'qr', 'shareUrl']
     .map((id) => [id, document.getElementById(id)]));
   let cards = [];
   let here = null;
-
-  // One bar per hour: booked, seen free and not yet reported courts, in that order.
-  function bar(h, courts) {
-    const unknown = Math.max(0, courts - h.booked - h.seenFree);
-    const part = (cls, n) => (n > 0 ? '<i class="' + cls + '" style="flex:' + n + '"></i>' : '');
-    return '<span class="bar" aria-hidden="true">' + part('b', h.booked) + part('f', h.seenFree) + part('u', unknown) + '</span>';
-  }
 
   // Current hour on the server clock (so the demo test clock counts), advanced by the time the page has been open.
   let serverMinutes;
@@ -164,21 +164,25 @@
   /** Under a tenth of a mile, miles say 0.0: feet (rounded to 50) tell near from very near. */
   const distanceText = (miles) => miles < 0.1 ? Math.max(50, Math.round(miles * 5280 / 50) * 50) + ' ft away' : miles.toFixed(1) + ' mi away';
 
-  function hourChips(card) {
-    if (!card.published) return '<p class="muted">No sheet published for today yet.</p>';
-    const upcoming = card.hours.filter((h) => Number(h.time.slice(0, 2)) >= serverHour());
-    if (!upcoming.length) return '<p class="muted">No more hours today.</p>';
-    if (!upcoming.some((h) => h.booked || h.seenFree)) return '<p class="muted">No bookings reported for the rest of today yet.</p>';
+  /**
+   * Today at a glance: one thin bar per opening hour, filled from the bottom by the share of courts booked and seen free.
+   * Hours that are over fade, the current hour is outlined, and each bar opens that hour on the court sheet.
+   */
+  function todayStrip(card) {
+    if (!card.published) return '<p class="today-note">No sheet published for today yet.</p>';
     const courts = card.venue.courtCount;
-    return '<div class="chips">' + upcoming.map((h) => {
-      const full = h.booked >= courts;
-      // With no report at all, "0/6 booked" would read as "all free"; say what is actually known.
-      const text = full ? 'All booked' : !h.booked && !h.seenFree ? 'No reports' : h.booked + '/' + courts + ' booked';
+    const hour = serverHour();
+    const bars = card.hours.map((h) => {
+      const start = Number(h.time.slice(0, 2));
       const label = h.time + ': ' + h.booked + ' of ' + courts + ' courts booked' + (h.seenFree ? ', ' + h.seenFree + ' seen free' : '');
-      return '<a class="chip' + (full ? ' full' : '') + '" aria-label="' + label + '" href="venue.html?v='
-        + encodeURIComponent(card.venue.slug) + '#t' + h.time + '">' + h.time
-        + bar(h, courts) + '<small>' + text + '</small></a>';
-    }).join('') + '</div>';
+      return '<a class="hour' + (start < hour ? ' past' : start === hour ? ' now' : '') + '" href="venue.html?v='
+        + encodeURIComponent(card.venue.slug) + '#t' + h.time + '" title="' + label + '" aria-label="' + label + '" style="--booked:'
+        + (h.booked / courts).toFixed(3) + ';--free:' + (h.seenFree / courts).toFixed(3) + '"></a>';
+    }).join('');
+    const booked = card.hours.reduce((n, h) => n + h.booked, 0);
+    const note = booked ? booked + (booked === 1 ? ' booking' : ' bookings') + ' reported today' : 'No bookings reported yet today';
+    return '<div class="strip">' + bars + '</div><p class="today-note"><span>' + card.hours[0].time.slice(0, 2) + '</span>' + note
+      + '<span>' + CW.clock(card.venue.closes).slice(0, 2) + '</span></p>';
   }
 
   /** Lower case, accents and everything but letters and digits removed: "6 MetroTech" and "6metrotech" compare equal. */
@@ -242,20 +246,20 @@
     els.venues.innerHTML = list.length ? list.map((c) => {
       const v = c.venue;
       const link = 'venue.html?v=' + encodeURIComponent(v.slug);
-      const pills = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes), 'Permit required']
+      const facts = [v.courtCount + ' courts', v.opens.slice(0, 5) + '–' + CW.clock(v.closes)]
         .concat(c.distance !== undefined ? [distanceText(c.distance)] : []);
       const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + v.latitude + ',' + v.longitude;
       return '<article class="venue-card">'
         + (v.coverImage ? '<img class="cover" alt="" src="' + CW.escape(v.coverImage) + '">' : '<div class="cover"></div>')
         + '<div class="body"><h2><a href="' + link + '">' + CW.escape(v.name) + '</a></h2>'
-        + '<div class="muted">' + CW.escape(v.address) + ' · <a href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></div>'
-        + '<div class="pills">' + pills.map((p) => '<span class="pill">' + CW.escape(p) + '</span>').join('') + '</div>'
-        + hourChips(c)
-        + '<a class="button card-cta" href="' + link + '">Open the court sheet</a></div></article>';
+        + '<p class="facts">' + CW.escape(v.address) + '</p>'
+        + '<p class="facts">' + facts.map((f) => '<span>' + CW.escape(f) + '</span>').join(' ')
+        + ' <a class="directions" href="' + directions + '" target="_blank" rel="noopener">Directions ↗</a></p>'
+        + todayStrip(c) + '</div></article>';
     }).join('') : '<p class="panel muted">No courts to show. Try another word, or show all courts.</p>';
     els.venues.removeAttribute('aria-busy');
     // The colors are explained only while some card shows bars.
-    document.querySelector('.key-legend').hidden = !els.venues.querySelector('.chips');
+    document.querySelector('.key-legend').hidden = !els.venues.querySelector('.strip');
   }
 
   async function load() {
@@ -287,10 +291,11 @@
   });
 
   (async () => {
-    await CW.renderHeader('index.html');
+    const user = await CW.renderHeader('index.html');
     const cfg = await CW.config();
     CW.reloadOnNewDay(cfg.today);
     serverMinutes = CW.serverClock(cfg.now);
+    if (user.authenticated && user.role === 'PLAYER') MyDay.mount();
     els.qr.src = '/api/public/qr.svg?path=' + encodeURIComponent('/index.html');
     els.shareUrl.textContent = (await CW.api('/api/public/share?path=' + encodeURIComponent('/index.html'))).url;
     await load();

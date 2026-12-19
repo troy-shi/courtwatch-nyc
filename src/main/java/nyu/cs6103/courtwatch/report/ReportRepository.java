@@ -179,6 +179,52 @@ public class ReportRepository {
         return result;
     }
 
+    /** A player of a report who already holds another active session on the same sheet: the one-session-per-day clash. */
+    public record SameDayBooking(String permitNumber, String fullName, int court, LocalTime startTime) {
+    }
+
+    /** Active sessions on this sheet that already hold one of these permits (normalized), with the name on that session. */
+    public List<SameDayBooking> activeSessionsForPermits(long scheduleId, Collection<String> permits) {
+        if (permits.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT sp.permit_number, sp.display_label, cs.court_number, cs.start_time
+                FROM session_participants sp JOIN confirmed_sessions cs ON cs.id = sp.session_id
+                WHERE sp.schedule_id = :schedule AND sp.permit_number IN (:permits) AND sp.released_at IS NULL
+                ORDER BY sp.permit_number
+                """)
+                .param("schedule", scheduleId)
+                .param("permits", permits)
+                .query((rs, row) -> new SameDayBooking(rs.getString("permit_number"), rs.getString("display_label"),
+                        rs.getInt("court_number"), rs.getObject("start_time", LocalTime.class)))
+                .list();
+    }
+
+    /** For each report, its current players' other active sessions on the same sheet, so a dispute can name them. */
+    public Map<Long, List<SameDayBooking>> sameDayBookingsFor(Collection<Long> reportIds) {
+        Map<Long, List<SameDayBooking>> result = new HashMap<>();
+        if (reportIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                SELECT r.id AS report_id, rp.permit_number, rp.full_name, cs.court_number, cs.start_time
+                FROM reports r
+                JOIN report_participants rp ON rp.report_id = r.id AND rp.superseded_at IS NULL
+                JOIN session_participants sp ON sp.schedule_id = r.schedule_id
+                     AND sp.permit_number = rp.permit_number AND sp.released_at IS NULL
+                JOIN confirmed_sessions cs ON cs.id = sp.session_id
+                WHERE r.id IN (:ids) AND cs.source_report_id IS DISTINCT FROM r.id
+                ORDER BY r.id, rp.position_number
+                """)
+                .param("ids", reportIds)
+                .query((rs, row) -> result.computeIfAbsent(rs.getLong("report_id"), id -> new ArrayList<>())
+                        .add(new SameDayBooking(rs.getString("permit_number"), rs.getString("full_name"),
+                                rs.getInt("court_number"), rs.getObject("start_time", LocalTime.class))))
+                .list();
+        return result;
+    }
+
     public record Waiting(int sheetChecks, int reviews, int disputes) {
     }
 
